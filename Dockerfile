@@ -15,8 +15,22 @@ COPY basketball_stats_rust ./basketball_stats_rust
 # Install maturin to build the python wheel
 RUN pip install maturin
 
+# Target the prod CPU (Intel Haswell i5-4278U: AVX2 + FMA + BMI) on x86_64 so
+# LLVM auto-vectorizes the numeric kernels with 256-bit SIMD. Do NOT ship this
+# as a portable wheel: a pre-Haswell x86_64 host would SIGILL. Other
+# architectures (e.g. arm64 dev machines) must not receive an x86 target-cpu,
+# so they fall back to `native`. Override with:
+#   docker compose build --build-arg RUST_TARGET_CPU=x86-64-v2
+ARG RUST_TARGET_CPU
+
 # Build the Rust library into a Python wheel
-RUN cd basketball_stats_rust && \
+RUN case "$(uname -m)" in \
+        x86_64) cpu="${RUST_TARGET_CPU:-haswell}" ;; \
+        *)      cpu="${RUST_TARGET_CPU:-native}" ;; \
+    esac; \
+    export RUSTFLAGS="-C target-cpu=$cpu"; \
+    echo "Building Rust with target-cpu=$cpu"; \
+    cd basketball_stats_rust && \
     maturin build --release --out ../dist
 
 # STAGE 2: Final Image

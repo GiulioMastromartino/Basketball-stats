@@ -80,13 +80,22 @@ def _smooth(x, y, resolution=300):
 
 # ── Shot charts ──────────────────────────────────────────────────────────────
 
-def generate_shot_chart(player_name, game_ids, db_session=None, theme="dark"):
+def generate_shot_chart(player_name, game_ids, db_session=None, theme="dark", shots=None):
     """Player shot chart as base64 PNG.
 
     Args:
         theme: "dark" (default, web dashboards) or "light" (print/PDF pages
             with a white background, e.g. the game-summary PDF).
+        shots: optional preloaded ShotEvent rows for this player. When given,
+            the database query is skipped.
     """
+    if shots is not None:
+        coordinated = [
+            s for s in shots if s.x_loc is not None and s.y_loc is not None
+        ][:MAX_SHOTS_PER_CHART]
+        if not coordinated:
+            return ""
+        return _create_court_plot(coordinated, theme=theme)
     session = db_session or db.session
     query = session.query(ShotEvent).filter(ShotEvent.player_name == player_name)
     if game_ids is not None:
@@ -100,6 +109,44 @@ def generate_shot_chart(player_name, game_ids, db_session=None, theme="dark"):
     if not shots:
         return ""
     return _create_court_plot(shots, theme=theme)
+
+
+def generate_shot_charts_for_game(game_id, player_names, db_session=None, theme="dark"):
+    """Shot charts for a whole game with ONE query.
+
+    Returns {"team": b64, "players": {name: b64}}. Players without
+    coordinated shots map to "". Replaces N per-player generate_shot_chart
+    calls (N queries) in game PDF builders.
+    """
+    session = db_session or db.session
+    shots = (
+        session.query(ShotEvent)
+               .filter(ShotEvent.game_id == game_id)
+               .filter(ShotEvent.x_loc.isnot(None))
+               .filter(ShotEvent.y_loc.isnot(None))
+               .order_by(ShotEvent.id.asc())
+               .all()
+    )
+    if not shots:
+        return {"team": "", "players": {name: "" for name in player_names}}
+    by_player = {}
+    for s in shots:
+        by_player.setdefault(s.player_name, []).append(s)
+    players = {
+        name: (
+            _create_court_plot(
+                by_player[name][:MAX_SHOTS_PER_CHART], theme=theme
+            )
+            if name in by_player else ""
+        )
+        for name in player_names
+    }
+    return {
+        "team": _create_court_plot(
+            shots[:MAX_SHOTS_PER_CHART], is_team=True, theme=theme
+        ),
+        "players": players,
+    }
 
 
 def generate_team_shot_chart(game_ids, db_session=None, theme="dark"):

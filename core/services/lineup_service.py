@@ -376,7 +376,7 @@ def build_lineup_segments(
         current_lineup = []
 
         if starting_lineup:
-            current_lineup = list(starting_lineup)
+            current_lineup = [p for p in starting_lineup if p]
         else:
             current_lineup = infer_starting_lineup_from_events(events)
 
@@ -392,8 +392,15 @@ def build_lineup_segments(
         segment_start_timestamp = None
         current_quarter = None
 
-        # Optimization: Pre-filter SUB_IN events to speed up matching
-        sub_in_events = [e for e in events if e.event_type == "SUB_IN"]
+        # Optimization: Pre-filter SUB_IN events to speed up matching.
+        # Nameless SUBs (dirty imports / partial console payloads) carry no
+        # actionable player, and a None in current_lineup would TypeError the
+        # lineup hash and roll back the whole game save — skip them.
+        sub_in_events = [
+            e
+            for e in events
+            if e.event_type == "SUB_IN" and e.player_name
+        ]
 
         for i, event in enumerate(events):
             if current_segment is None:
@@ -464,10 +471,38 @@ def build_lineup_segments(
                     )
 
             elif (
-                event.event_type == "SUB_IN" and event.player_name not in current_lineup
+                event.event_type == "SUB_IN"
+                and event.player_name
+                and event.player_name not in current_lineup
             ):
                 if len(current_lineup) < 5:
+                    # Recover from an unmatched SUB_OUT (often a nameless
+                    # SUB_IN was filtered above): close the incomplete
+                    # segment and start a fresh one with the new five.
+                    if (
+                        current_segment is not None
+                        and current_segment.end_timestamp is None
+                    ):
+                        current_segment.end_timestamp = event.timestamp
+                        db.session.flush()
+
                     current_lineup.append(event.player_name)
+                    lineup = get_or_create_lineup(current_lineup, team_id=team_id)
+                    current_segment = LineupSegment(
+                        game_id=game_id,
+                        start_timestamp=event.timestamp,
+                        end_timestamp=None,
+                        quarter=event.quarter,
+                        players=list(current_lineup),
+                        lineup_hash=generate_lineup_hash(current_lineup),
+                        points_scored=0,
+                        points_allowed=0,
+                        possessions=0,
+                        lineup_id=lineup.id if lineup else None,
+                    )
+                    db.session.add(current_segment)
+                    db.session.flush()
+                    segment_ids.append(current_segment.id)
 
         if current_segment and current_segment.end_timestamp is None:
             last_event = events[-1] if events else None
