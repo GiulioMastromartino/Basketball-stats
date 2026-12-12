@@ -1451,62 +1451,83 @@ def generate_game_pdf_bytes(game_id):
     )
 
     try:
-        # Aggregate once, slice twice: the full ranking is identical for
-        # every rank_by (only the sort key differs), so one query +
-        # aggregation serves both offensive and defensive views.
-        _all_lineups = LineupAnalytics.get_game_lineup_rankings(
+        top_lineups_off = LineupAnalytics.get_game_lineup_rankings(
             game_id,
-            top_n=None,
+            top_n=3,
+            rank_by="offensive",
+            min_possessions=MIN_GAME_LINEUP_POSSESSIONS,
             total_pts_scored_override=game.team_score,
             total_pts_allowed_override=game.opponent_score,
             total_possessions_override=team_poss,
         )
-        top_lineups_off = sorted(
-            _all_lineups,
-            key=lambda x: (x["impact"]["offense_delta"], x["total_seconds"]),
-            reverse=True,
-        )[:3]
-        top_lineups_def = sorted(
-            _all_lineups,
-            key=lambda x: (x["impact"]["defense_delta"], x["total_seconds"]),
-            reverse=True,
-        )[:3]
+        top_lineups_def = LineupAnalytics.get_game_lineup_rankings(
+            game_id,
+            top_n=3,
+            rank_by="defensive",
+            min_possessions=MIN_GAME_LINEUP_POSSESSIONS,
+            total_pts_scored_override=game.team_score,
+            total_pts_allowed_override=game.opponent_score,
+            total_possessions_override=team_poss,
+        )
     except Exception:
         top_lineups_off = []
         top_lineups_def = []
 
-    def _top_combos(combination_type, rank_key):
-        try:
-            # One aggregation per combination_type (require_positive=False
-            # keeps the full list, so re-sorting == separate rank_by calls).
-            rows = LineupAnalytics.get_combination_net_differentials(
-                combination_type=combination_type,
-                game_ids=[game_id],
-                min_possessions=10,
-                top_n=None,
-                require_positive=False,
-                total_pts_scored_override=game.team_score,
-                total_pts_allowed_override=game.opponent_score,
-                total_possessions_override=team_poss,
-            )
-            return sorted(
-                rows,
-                key=lambda item: (
-                    item["impact"][rank_key],
-                    item["on"]["minutes"],
-                ),
-                reverse=True,
-            )[:3]
-        except Exception:
-            return []
+    try:
+        top_duos_off = LineupAnalytics.get_combination_net_differentials(
+            combination_type="duo",
+            game_ids=[game_id],
+            min_possessions=10,
+            top_n=3,
+            require_positive=False,
+            total_pts_scored_override=game.team_score,
+            total_pts_allowed_override=game.opponent_score,
+            total_possessions_override=team_poss,
+            rank_by="offensive",
+        )
+        top_duos_def = LineupAnalytics.get_combination_net_differentials(
+            combination_type="duo",
+            game_ids=[game_id],
+            min_possessions=10,
+            top_n=3,
+            require_positive=False,
+            total_pts_scored_override=game.team_score,
+            total_pts_allowed_override=game.opponent_score,
+            total_possessions_override=team_poss,
+            rank_by="defensive",
+        )
+    except Exception:
+        top_duos_off = []
+        top_duos_def = []
 
-    top_duos_off = _top_combos("duo", "offense_delta")
-    top_duos_def = _top_combos("duo", "defense_delta")
-    top_trios_off = _top_combos("trio", "offense_delta")
-    top_trios_def = _top_combos("trio", "defense_delta")
+    try:
+        top_trios_off = LineupAnalytics.get_combination_net_differentials(
+            combination_type="trio",
+            game_ids=[game_id],
+            min_possessions=10,
+            top_n=3,
+            require_positive=False,
+            total_pts_scored_override=game.team_score,
+            total_pts_allowed_override=game.opponent_score,
+            total_possessions_override=team_poss,
+            rank_by="offensive",
+        )
+        top_trios_def = LineupAnalytics.get_combination_net_differentials(
+            combination_type="trio",
+            game_ids=[game_id],
+            min_possessions=10,
+            top_n=3,
+            require_positive=False,
+            total_pts_scored_override=game.team_score,
+            total_pts_allowed_override=game.opponent_score,
+            total_possessions_override=team_poss,
+            rank_by="defensive",
+        )
+    except Exception:
+        top_trios_off = []
+        top_trios_def = []
 
-    shot_events = ShotEvent.query.filter_by(game_id=game_id).first()
-    shot_chart = generate_team_shot_chart([game_id], db.session, theme="light") if shot_events else ""
+    shot_chart = _charts["team"]
 
     # Single-pass play analysis (was: 4 independent full recomputations).
     _play_analysis = get_summary_play_analysis(game_id, play_type="Offense")

@@ -539,7 +539,6 @@ class AdvancedPDFReports:
             .order_by(Game.sort_date)
             .all()
         )
-        game_by_id = {g.id: g for g in games}
         stats_by_player = defaultdict(list)
         for s in all_stats:
             stats_by_player[s.player_name].append(s)
