@@ -16,12 +16,16 @@ Matplotlib chart benches are opt-in via --charts (they are slow).
 
 import argparse
 import json
+import math
 import random
 import statistics
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(0, ".")
+_REPO_ROOT = Path(__file__).resolve().parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 from core import rust_analytics
 from core.rust_analytics import RUST_AVAILABLE
@@ -29,13 +33,15 @@ from core.rust_analytics import RUST_AVAILABLE
 
 def bench(name, new_fn, old_fn, reps=5):
     new_times, old_times = [], []
-    for _ in range(reps):
-        t0 = time.perf_counter()
-        new_fn()
-        new_times.append((time.perf_counter() - t0) * 1000)
-        t0 = time.perf_counter()
-        old_fn()
-        old_times.append((time.perf_counter() - t0) * 1000)
+    for i in range(reps):
+        # Alternate order so cache/clock drift does not bias one side.
+        order = [(new_fn, new_times), (old_fn, old_times)]
+        if i % 2:
+            order.reverse()
+        for fn, sink in order:
+            t0 = time.perf_counter()
+            fn()
+            sink.append((time.perf_counter() - t0) * 1000)
     new_med = statistics.median(new_times)
     old_med = statistics.median(old_times)
     speedup = old_med / new_med if new_med > 0 else float("inf")
@@ -43,7 +49,7 @@ def bench(name, new_fn, old_fn, reps=5):
     return {"name": name, "new_ms": new_med, "old_ms": old_med, "speedup": speedup}
 
 
-def bench_pure(scale):
+def bench_pure(scale, reps=5):
     from core.rust_analytics import (
         _python_aggregate_combinatorial_stats,
         _python_parse_time_to_seconds,
@@ -61,8 +67,8 @@ def bench_pure(scale):
         }
         for _ in range(scale)
     ]
-    # Production uses scalar PyO3 calls here: measured ~10x faster than the
-    # JSON batch API (serde round-trip dominates the trivial predicate).
+    # Production uses scalar PyO3 calls here: measured faster than the typed
+    # batch wrapper (per-call marshalling dominates the trivial predicate).
     results.append(
         bench(
             f"shot zones scalar-vs-batch x{scale}",
@@ -71,6 +77,7 @@ def bench_pure(scale):
                 for s in shots
             ],
             lambda: rust_analytics.classify_shot_zones_batch(shots),
+            reps=reps,
         )
     )
 
@@ -79,13 +86,14 @@ def bench_pure(scale):
          "result": rng.choice(["made", "missed"])}
         for s in shots
     ]
-    # Production uses plain-Python aggregation: measured ~2.7x faster than
-    # the Rust JSON-batch API at every realistic scale.
+    # Production uses plain-Python aggregation: measured faster than the
+    # typed Rust batch wrapper at every realistic scale.
     results.append(
         bench(
             f"hexbins python-vs-rust x{scale}",
             lambda: _py_hexbins(hex_shots, 50),
             lambda: rust_analytics.aggregate_hexbins(hex_shots, 50),
+            reps=reps,
         )
     )
 
@@ -99,6 +107,7 @@ def bench_pure(scale):
             lambda: rust_analytics.calculate_possessions_batch(entries),
             lambda: [float(e[0]) + 0.44 * float(e[1]) - float(e[2]) + float(e[3])
                      for e in entries],
+            reps=reps,
         )
     )
 
@@ -108,6 +117,7 @@ def bench_pure(scale):
             f"batch_is_clutch x{scale}",
             lambda: rust_analytics.batch_is_clutch(margins),
             lambda: [abs(m) <= 5 and s <= 300 for m, s in margins],
+            reps=reps,
         )
     )
 
@@ -120,6 +130,7 @@ def bench_pure(scale):
             f"parse_times_batch x{scale}",
             lambda: rust_analytics.parse_times_batch(times),
             lambda: [_python_parse_time_to_seconds(t) for t in times],
+            reps=reps,
         )
     )
 
@@ -132,6 +143,7 @@ def bench_pure(scale):
             f"parse_details_batch x{scale}",
             lambda: rust_analytics.parse_details_batch(details),
             lambda: [_py_parse_detail(d) for d in details],
+            reps=reps,
         )
     )
 
@@ -152,6 +164,7 @@ def bench_pure(scale):
             f"aggregate_combinatorial_stats x{len(segments)}",
             lambda: rust_analytics.aggregate_combinatorial_stats(segments),
             lambda: _python_aggregate_combinatorial_stats(segments),
+            reps=reps,
         )
     )
     return results
@@ -309,6 +322,11 @@ def main():
     ap.add_argument("--json", default=None, help="write results JSON here")
     ap.add_argument("--charts", action="store_true", help="include matplotlib benches")
     ap.add_argument("--skip-db", action="store_true")
+    ap.add_argument(
+        "--fail-on-regression",
+        action="store_true",
+        help="exit 1 if any benchmark's first callable is slower",
+    )
     args = ap.parse_args()
 
     scale = 500 if args.quick else 5000
@@ -316,7 +334,7 @@ def main():
     print(f"Rust engine: {'LOADED' if RUST_AVAILABLE else 'MISSING (Python fallback)'}")
     print(f"scale={scale} reps={reps}\n")
 
-    results = bench_pure(scale)
+    results = bench_pure(scale, reps)
 
     if not args.skip_db:
         from web import create_app, db
@@ -338,15 +356,25 @@ def main():
                 db.drop_all()
 
     if args.json:
+        serializable = [
+            {**r, "speedup": r["speedup"] if math.isfinite(r["speedup"]) else None}
+            for r in results
+        ]
         with open(args.json, "w") as f:
-            json.dump(results, f, indent=2)
+            json.dump(serializable, f, indent=2)
         print(f"\nwrote {args.json}")
     slow = [r for r in results if r["speedup"] < 1.0]
     if slow:
-        print(f"\nNOTE: {len(slow)} bench(es) show the new path slower:")
+        print(
+            f"\nNOTE: {len(slow)} bench(es) have the first callable slower "
+            "than its comparison:"
+        )
         for r in slow:
             print(f"  - {r['name']}: x{r['speedup']:.2f}")
+        if args.fail_on_regression:
+            return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

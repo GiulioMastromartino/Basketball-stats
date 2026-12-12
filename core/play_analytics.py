@@ -362,11 +362,13 @@ def _summary_finalize(name, payload, estimated=False, entity_id=None):
 
 
 def _consume_matching_shot(remaining_index, event):
-    """O(1) indexed version of shot matching.
+    """Indexed shot matching.
 
     remaining_index maps (play_id, player, quarter, shot_type) -> deque of
-    shots in ShotEvent.id order, plus (..., result) exact keys. Preserves the
-    exact-then-broad consumption semantics of the legacy list scans.
+    shots in ShotEvent.id order, plus (..., result) exact keys. The bucket
+    lookup is O(1); removal from the sibling deque is bounded by the shots in
+    that one bucket and is guarded, so a desync degrades instead of aborting
+    the whole report. Semantics match the legacy exact-then-broad list scans.
     """
     player_name = event.player_name or ""
     expected_type = "3pt" if event.event_type == "SHOT_3PT" else "2pt"

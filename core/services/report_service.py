@@ -35,6 +35,7 @@ from core.services.schema4_evolution_report_service import (
     Schema4EvolutionReportService,
 )
 from core.charts import (
+    MAX_SHOTS_PER_CHART,
     generate_shot_chart,
     generate_shot_charts_for_game,
     generate_team_shot_chart,
@@ -207,7 +208,16 @@ def build_bulk_preload(game_ids, session=None):
         )
         .all()
     )
-    plays_by_id = {p.id: p for p in session.query(Play).all()}
+    play_ids = {
+        row.play_id
+        for rows in (play_shots, play_events, play_possessions)
+        for row in rows
+    }
+    plays_by_id = (
+        {p.id: p for p in session.query(Play).filter(Play.id.in_(play_ids)).all()}
+        if play_ids
+        else {}
+    )
 
     rankings_all = AnalyticsService.calculate_team_rankings_all(game_ids, session)
 
@@ -568,7 +578,12 @@ def _build_player_box_detail(stats, games_played, preload=None):
     player_name = stats[0].player_name if stats else None
     stat_reb_conceded = sum(s.reb_conceded or 0 for s in stats)
     if preload is not None and player_name:
-        _rows = preload.lineup_rows_by_player.get(player_name, [])
+        eligible_games = set(game_ids)
+        _rows = [
+            row
+            for row in preload.lineup_rows_by_player.get(player_name, [])
+            if row[1].game_id in eligible_games
+        ]
         lineup_reb_conceded = {
             "total": int(sum((r[0].reb_conceded or 0) for r in _rows)),
             "tracked_games": len({r[1].game_id for r in _rows}),
@@ -2045,7 +2060,7 @@ def _generate_player_report_data(
             s
             for s in preload.shots_by_player.get(player_name, [])
             if s.x_loc is not None and s.y_loc is not None
-        ][:5000]
+        ][:MAX_SHOTS_PER_CHART]
         shot_chart = generate_shot_chart(player_name, game_ids, session, shots=_preloaded_shots)
     else:
         shot_chart = generate_shot_chart(player_name, game_ids, session)

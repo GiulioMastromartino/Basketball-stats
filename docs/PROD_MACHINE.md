@@ -46,10 +46,12 @@ Host: Ubuntu Server, bare metal (not a VM). Docker runs natively.
   work, so the AVX2 gain is unproven — benchmark `-C target-cpu=x86-64`
   against `haswell` before relying on it.
 - **Rayon is NOT correctly sized by default here.** The pool is
-  per-process, so 6 gunicorn processes x 4 threads = ~24 rayon threads
-  on 4 logical CPUs, alongside Python threads, WeasyPrint render
-  threads, Postgres and microk8s. Tune `RAYON_NUM_THREADS` explicitly
-  (start at 2) rather than accepting the default.
+  per-process: 6 gunicorn worker processes (3 replicas x 2 workers), each
+  defaulting to 4 Rayon threads (one per logical CPU), means ~24 Rayon
+  threads on 4 logical CPUs. That sits on top of 12 Python request threads
+  (6 processes x 2 gunicorn threads), WeasyPrint render threads, Postgres
+  and microk8s. Tune `RAYON_NUM_THREADS` explicitly (start at 2) rather
+  than accepting the default.
 - Because the box is saturated, replica/worker/thread counts
   (3 replicas x 2 workers x 2 threads) are the dominant latency factor,
   ahead of any Python- or Rust-level optimization.

@@ -757,6 +757,8 @@ def get_hexbin_data():
     player_name = request.args.get("player")
     game_type = request.args.get("game_type", "ALL")
     hex_size = request.args.get("hex_size", 50, type=int)
+    if hex_size <= 0:
+        return jsonify({"error": "hex_size must be positive"}), 400
     team_id = _current_team_id()
 
     game_ids = _team_game_ids(team_id, game_type)

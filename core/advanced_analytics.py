@@ -1551,8 +1551,9 @@ class ShotChartAnalytics:
 
         shots = query.all()
 
-        # Scalar PyO3 call per shot: measured ~10x faster than the JSON
-        # batch API here (serde round-trip dominates the trivial predicate).
+        # Scalar PyO3 call per shot: benchmarked faster than the typed batch
+        # wrapper because per-call dict/list marshalling costs more than the
+        # trivial zone predicate itself.
         zones = [
             classify_shot_zone(s.x_loc, s.y_loc, s.shot_type or "") for s in shots
         ]
@@ -1620,17 +1621,23 @@ class ShotChartAnalytics:
         Generate hexbin data for shot chart visualization.
         """
         query = ShotEvent.query
-        if game_ids:
+        if game_ids is not None:
+            if len(game_ids) == 0:
+                return []
             query = query.filter(ShotEvent.game_id.in_(game_ids))
         if player_name:
             query = query.filter(ShotEvent.player_name == player_name)
         shots = query.all()
 
-        # Plain-Python aggregation: measured ~2.7x faster than the Rust
-        # JSON-batch API at every realistic scale (serde + rayon overhead
-        # dominate this trivial per-row work). The Rust aggregate_hexbins
-        # stays available for direct use; it is just not the fast path here.
-        hs = hex_size or 50
+        # Plain-Python aggregation: measured faster than the typed Rust
+        # batch wrapper at realistic scales (per-row dict/list marshalling
+        # dominates this trivial work). The Rust aggregate_hexbins stays
+        # available for direct use; it is just not the fast path here.
+        if hex_size is None:
+            hex_size = 50
+        if hex_size <= 0:
+            raise ValueError("hex_size must be positive")
+        hs = hex_size
         half = hs // 2
         hexbins = defaultdict(lambda: {"makes": 0, "attempts": 0, "points": 0})
 

@@ -104,6 +104,15 @@ from core.services.report_service import (
     build_bulk_preload,
 )
 
+
+def _pdf_base_url():
+    """Resolve relative template assets (fonts) from the project root."""
+    project_root = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
+    return f"file://{project_root}/"
+
+
 reports_bp = Blueprint("reports", __name__)
 
 VALID_GAME_TYPES = {"ALL", "Season", "Friendly"}
@@ -349,7 +358,7 @@ def _render_chunk(pending, zipf, logger, get_mem, total, max_workers=2):
     from weasyprint import HTML as _HTML
 
     def _render(html):
-        return _HTML(string=html).write_pdf()
+        return _HTML(string=html, base_url=_pdf_base_url()).write_pdf()
 
     count = 0
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
@@ -415,7 +424,9 @@ def download_all_reports():
 
     team_avg = AnalyticsService.calculate_team_averages(game_ids, db.session)
     # One-shot shared queries for the whole bulk run (was: re-issued per player).
-    preload = build_bulk_preload(game_ids, db.session)
+    # Built inside the try below so a DB error becomes the JSON 500 response,
+    # and skipped when there are no player reports to render.
+    preload = None
     pending = []
     zip_path = None
 
@@ -424,12 +435,14 @@ def download_all_reports():
     def get_mem():
         return process.memory_info().rss / 1024 / 1024
 
-    results = []
     current_app.logger.info(
         f"Processing {len(player_names)} players (bulk preload + parallel render). Initial Mem: {get_mem():.1f}MB"
     )
 
     try:
+        if player_names:
+            preload = build_bulk_preload(game_ids, db.session)
+
         with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
             zip_path = tmp.name
 
@@ -439,7 +452,9 @@ def download_all_reports():
             try:
                 team_context = _build_team_report_context(game_type, games, game_ids)
                 team_html = render_template("team_report_pdf.html", **team_context)
-                team_pdf = HTML(string=team_html).write_pdf()
+                team_pdf = HTML(
+                    string=team_html, base_url=_pdf_base_url()
+                ).write_pdf()
                 if team_pdf:
                     zipf.writestr(f"Team_Report_{game_type}.pdf", team_pdf)
                     success_count += 1
@@ -469,11 +484,12 @@ def download_all_reports():
                     del context
 
                     if len(pending) >= BULK_CHUNK_SIZE:
+                        chunk = pending
+                        pending = []
                         success_count += _render_chunk(
-                            pending, zipf, current_app.logger, get_mem, len(player_names),
+                            chunk, zipf, current_app.logger, get_mem, len(player_names),
                             max_workers=BULK_PDF_WORKERS,
                         )
-                        pending = []
                         gc.collect()
 
                 except Exception as e:
@@ -481,12 +497,18 @@ def download_all_reports():
                     continue
 
             if pending:
+                chunk = pending
+                pending = []
                 success_count += _render_chunk(
-                    pending, zipf, current_app.logger, get_mem, len(player_names),
+                    chunk, zipf, current_app.logger, get_mem, len(player_names),
                     max_workers=BULK_PDF_WORKERS,
                 )
-                pending = []
                 gc.collect()
+
+            # Release the season-wide preload before building the response.
+            preload = None
+            db.session.expunge_all()
+            gc.collect()
 
             if success_count == 0:
                 if zip_path and os.path.exists(zip_path):
@@ -541,8 +563,7 @@ def _get_games(game_type, season_id="ALL"):
 
 
 def _render_pdf(html, filename):
-    project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    html_doc = HTML(string=html, base_url=f"file://{project_root}/")
+    html_doc = HTML(string=html, base_url=_pdf_base_url())
     pdf_bytes = html_doc.write_pdf()
     pdf_io = BytesIO(pdf_bytes)
     pdf_io.seek(0)

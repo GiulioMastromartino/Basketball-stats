@@ -178,8 +178,10 @@ fn zone_stats_to_py(py: Python<'_>, z: &ZoneStats) -> PyResult<PyObject> {
 
 fn str_map_to_py(py: Python<'_>, m: &HashMap<String, f64>) -> PyResult<PyObject> {
     let d = PyDict::new_bound(py);
-    for (k, v) in m {
-        d.set_item(k.as_str(), *v)?;
+    let mut keys: Vec<&String> = m.keys().collect();
+    keys.sort();
+    for k in keys {
+        d.set_item(k.as_str(), m[k])?;
     }
     Ok(d.to_object(py))
 }
@@ -250,8 +252,10 @@ fn shot_quality_to_py(py: Python<'_>, r: &ShotQualityResult) -> PyResult<PyObjec
     d.set_item("shot_quality_delta", r.shot_quality_delta)?;
     d.set_item("ppps", r.ppps)?;
     let zb = PyDict::new_bound(py);
-    for (zone, stats) in &r.zone_breakdown {
-        zb.set_item(zone.as_str(), zone_stats_to_py(py, stats)?)?;
+    let mut zones: Vec<&String> = r.zone_breakdown.keys().collect();
+    zones.sort();
+    for zone in zones {
+        zb.set_item(zone.as_str(), zone_stats_to_py(py, &r.zone_breakdown[zone])?)?;
     }
     d.set_item("zone_breakdown", zb)?;
     Ok(d.to_object(py))
@@ -260,12 +264,16 @@ fn shot_quality_to_py(py: Python<'_>, r: &ShotQualityResult) -> PyResult<PyObjec
 fn combined_result_to_py(py: Python<'_>, r: &CombinedResult) -> PyResult<PyObject> {
     let d = PyDict::new_bound(py);
     let duos = PyDict::new_bound(py);
-    for (k, v) in &r.duos {
-        duos.set_item(k.as_str(), aggregated_stats_to_py(py, v)?)?;
+    let mut duo_keys: Vec<&String> = r.duos.keys().collect();
+    duo_keys.sort();
+    for k in duo_keys {
+        duos.set_item(k.as_str(), aggregated_stats_to_py(py, &r.duos[k])?)?;
     }
     let trios = PyDict::new_bound(py);
-    for (k, v) in &r.trios {
-        trios.set_item(k.as_str(), aggregated_stats_to_py(py, v)?)?;
+    let mut trio_keys: Vec<&String> = r.trios.keys().collect();
+    trio_keys.sort();
+    for k in trio_keys {
+        trios.set_item(k.as_str(), aggregated_stats_to_py(py, &r.trios[k])?)?;
     }
     d.set_item("duos", duos)?;
     d.set_item("trios", trios)?;
@@ -863,12 +871,15 @@ pub fn calculate_impact_metrics(py: Python<'_>, segments: Vec<LineupSegmentData>
                 ("net".to_string(), (on_net * 10.0).round() / 10.0),
                 ("possessions".to_string(), (stats.possessions * 10.0).round() / 10.0),
                 ("minutes".to_string(), (stats.duration_seconds as f64 / 60.0 * 10.0).round() / 10.0),
+                ("points_scored".to_string(), stats.points_scored as f64),
+                ("points_allowed".to_string(), stats.points_allowed as f64),
                 ("reb_conceded".to_string(), stats.reb_conceded as f64),
             ]),
             off: HashMap::from_iter([
                 ("ortg".to_string(), (off_ortg * 10.0).round() / 10.0),
                 ("drtg".to_string(), (off_drtg * 10.0).round() / 10.0),
                 ("net".to_string(), (off_net * 10.0).round() / 10.0),
+                ("possessions".to_string(), (off_poss * 10.0).round() / 10.0),
                 ("reb_conceded".to_string(), off_reb_conceded as f64),
             ]),
             impact: HashMap::from_iter([
@@ -1071,7 +1082,9 @@ fn json_value_to_py(py: Python<'_>, v: &serde_json::Value) -> PyResult<PyObject>
 }
 
 /// Batch parse event detail blobs (JSON strings, dicts, or null) into dicts.
-/// Rust serde_json is far faster than Python json.loads + ast.literal_eval per event.
+/// Rust serde_json is far faster than Python json.loads per event.
+/// Python-repr strings are returned as empty dicts here; the Python wrapper
+/// fills those in with ast.literal_eval so both paths agree.
 #[pyfunction]
 pub fn parse_details_batch(py: Python<'_>, details: Vec<Bound<'_, PyAny>>) -> PyResult<Vec<PyObject>> {
     let mut out: Vec<PyObject> = Vec::with_capacity(details.len());
@@ -1104,9 +1117,9 @@ pub fn parse_details_batch(py: Python<'_>, details: Vec<Bound<'_, PyAny>>) -> Py
 /// Output: list of {x, y, attempts, makes, fg_pct, points} dicts.
 #[pyfunction]
 pub fn aggregate_hexbins(py: Python<'_>, shots: Vec<HexShot>, hex_size: f64) -> PyResult<PyObject> {
-    let hs = if hex_size > 0.0 { hex_size } else { 50.0 };
-    let half = (hs / 2.0) as i32;
+    let hs = if hex_size >= 1.0 { hex_size } else { 50.0 };
     let hs_i = hs as i32;
+    let half = hs_i / 2;
 
     let mut bins: FxHashMap<(i32, i32), (i32, i32, i32)> = FxHashMap::default();
     for s in &shots {
@@ -1114,8 +1127,8 @@ pub fn aggregate_hexbins(py: Python<'_>, shots: Vec<HexShot>, hex_size: f64) -> 
             (Some(x), Some(y)) => (x, y),
             _ => continue,
         };
-        let hx = (x as i32 / hs_i) * hs_i + half;
-        let hy = (y as i32 / hs_i) * hs_i + half;
+        let hx = (x / hs).floor() as i32 * hs_i + half;
+        let hy = (y / hs).floor() as i32 * hs_i + half;
         let e = bins.entry((hx, hy)).or_insert((0, 0, 0));
         e.0 += 1;
         e.2 += s.points;

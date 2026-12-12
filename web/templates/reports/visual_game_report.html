@@ -326,11 +326,12 @@
                         <div class="bar-fill" style="width: {{ ([four_factors.orb_pct|default(0), 100] | min) }}%"></div>
                     </div>
                 </div>
+                {% set ftr_pct = (four_factors.ft_rate|default(0)) * 100 %}
                 <div class="factor-box">
-                    <div class="value">{{ four_factors.ft_rate|default('--') }}%</div>
+                    <div class="value">{{ ftr_pct|round(1) }}%</div>
                     <div class="label">FT Rate</div>
                     <div class="bar">
-                        <div class="bar-fill" style="width: {{ ([four_factors.ft_rate|default(0), 100] | min) }}%"></div>
+                        <div class="bar-fill" style="width: {{ ([ftr_pct, 100] | min) }}%"></div>
                     </div>
                 </div>
             </div>

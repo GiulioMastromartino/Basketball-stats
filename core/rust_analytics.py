@@ -2,6 +2,7 @@
 Basketball Stats Rust - High-performance analytics Python wrapper
 """
 
+import ast
 import json
 import logging
 from typing import Dict, List, Optional
@@ -134,7 +135,7 @@ def _shot_data(s: Dict) -> Dict:
     nullability is fine (Option fields). Cheap dict build, no serialization.
     """
     return {
-        "points": s.get("points", 0) or 0,
+        "points": int(s.get("points", 0) or 0),
         "x_loc": s.get("x_loc"),
         "y_loc": s.get("y_loc"),
         "shot_type": s.get("shot_type") or "",
@@ -255,12 +256,11 @@ def _python_calculate_impact_metrics(segments: List[Dict], combination_type: str
         on_net = on_ortg - on_drtg
         
         off_poss = total_possessions - on_poss
-        if off_poss <= 0:
-            continue
-            
         off_pts_scored = total_points_scored - on_pts_scored
         off_pts_allowed = total_points_allowed - on_pts_allowed
-        
+        on_reb_conceded = float(on_stats.get("reb_conceded", 0) or 0)
+        off_reb_conceded = float(totals.get("reb_conceded", 0) or 0) - on_reb_conceded
+
         off_ortg = (off_pts_scored / off_poss * 100) if off_poss > 0 else 0
         off_drtg = (off_pts_allowed / off_poss * 100) if off_poss > 0 else 0
         off_net = off_ortg - off_drtg
@@ -274,18 +274,21 @@ def _python_calculate_impact_metrics(segments: List[Dict], combination_type: str
                 "possessions": round(on_poss, 1),
                 "minutes": round(float(on_stats.get("duration_seconds", 0)) / 60, 1),
                 "points_scored": on_pts_scored,
-                "points_allowed": on_pts_allowed
+                "points_allowed": on_pts_allowed,
+                "reb_conceded": on_reb_conceded
             },
             "off": {
                 "ortg": round(off_ortg, 1),
                 "drtg": round(off_drtg, 1),
                 "net": round(off_net, 1),
-                "possessions": round(off_poss, 1)
+                "possessions": round(off_poss, 1),
+                "reb_conceded": off_reb_conceded
             },
             "impact": {
                 "offense_delta": round(on_ortg - off_ortg, 1),
                 "defense_delta": round(off_drtg - on_drtg, 1),
-                "net_differential": round(on_net - off_net, 1)
+                "net_differential": round(on_net - off_net, 1),
+                "reb_conceded_delta": off_reb_conceded - on_reb_conceded
             },
             "segments": on_stats.get("segments", 0)
         })
@@ -332,20 +335,34 @@ def calculate_shot_quality_score(shots):
         except Exception: pass
     # Python fallback implementation for shot quality score
     if not shots: return {"total_shots": 0, "total_points": 0, "expected_points": 0.0, "shot_quality_delta": 0.0, "ppps": 0.0, "zone_breakdown": {}}
-    total_pts = sum(s.get('points', 0) for s in shots)
+    total_pts = 0
     total_exp = 0.0
+    zone_breakdown = {}
     for s in shots:
+        points = int(s.get('points', 0) or 0)
         z = _python_classify_shot_zone(s.get('x_loc'), s.get('y_loc'), s.get('shot_type', '2pt'))
-        total_exp += _python_get_expected_value(z)
+        expected = _python_get_expected_value(z)
+        total_pts += points
+        total_exp += expected
+        entry = zone_breakdown.setdefault(
+            z, {"makes": 0, "attempts": 0, "points": 0, "expected": 0.0}
+        )
+        entry["attempts"] += 1
+        entry["points"] += points
+        entry["expected"] += expected
+        if points > 0:
+            entry["makes"] += 1
     return {
         "total_shots": len(shots),
         "total_points": total_pts,
         "expected_points": round(total_exp, 2),
         "shot_quality_delta": round(total_pts - total_exp, 2),
-        "ppps": round(total_pts / len(shots), 2)
+        "ppps": round(total_pts / len(shots), 2),
+        "zone_breakdown": zone_breakdown,
     }
 
 def parse_time_to_seconds(time_str):
+    """Parse ``MM:SS`` (or plain seconds) to seconds; invalid/blank -> 0."""
     if RUST_AVAILABLE:
         try:
             return rust_parse_time_to_seconds(time_str if time_str is not None else "")
@@ -355,6 +372,7 @@ def parse_time_to_seconds(time_str):
 
 
 def _python_parse_time_to_seconds(time_str):
+    """Python fallback: invalid/blank input returns 0 seconds."""
     try:
         if time_str is None:
             return 0
@@ -382,11 +400,17 @@ def is_clutch_situation(margin, seconds):
     return abs(margin) <= 5 and seconds <= 300
 
 def safe_percentage(n, d, decimals=1):
+    # Normalize once so the Rust and Python paths agree on None / bad input.
     try:
-        if RUST_AVAILABLE:
-            return round(rust_safe_percentage(float(n or 0), float(d or 0)), decimals)
+        n = float(n or 0)
+        d = float(d or 0)
     except (TypeError, ValueError):
-        pass
+        n = d = 0.0
+    if RUST_AVAILABLE:
+        try:
+            return round(rust_safe_percentage(n, d), decimals)
+        except (TypeError, ValueError):
+            pass
     return round(_python_safe_percentage(n, d), decimals)
 
 def calculate_possessions(fga, fta, oreb, tov):
@@ -621,7 +645,19 @@ def parse_details_batch(details):
         return []
     if RUST_AVAILABLE and rust_parse_details_batch is not None:
         try:
-            return rust_parse_details_batch(list(details))
+            parsed = rust_parse_details_batch(list(details))
+            # Rust parses JSON objects only; legacy event details also store
+            # Python-repr dicts. Fill those in Python so the two paths agree.
+            out = []
+            for original, value in zip(details, parsed):
+                if isinstance(original, str) and original and not value:
+                    try:
+                        literal = ast.literal_eval(original)
+                    except (ValueError, SyntaxError):
+                        literal = None
+                    value = literal if isinstance(literal, dict) else {}
+                out.append(value)
+            return out
         except Exception as e:
             log.debug("Rust parse-details batch error: %s", e)
     out = []

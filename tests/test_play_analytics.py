@@ -339,12 +339,27 @@ def test_summary_play_stats_fall_back_when_possession_numbers_are_missing(db_ses
 
 
 @pytest.mark.integration
-def test_summary_play_analysis_matches_individual_getters(db_session):
-    """Combined single-pass getter must equal the individual getters."""
+def test_summary_play_analysis_matches_individual_getters(db_session, mocker):
+    """Combined single-pass getter must equal the individual getters.
+
+    The individual getters delegate to the same collector, so equality alone
+    is tautological. Spy on the collector to prove the combined call really
+    performs one pass, then pin concrete values.
+    """
+    from core import play_analytics
+
+    spy = mocker.patch(
+        "core.play_analytics._collect_summary_play_analysis",
+        wraps=play_analytics._collect_summary_play_analysis,
+    )
+
     game, _horns, _delay = _seed_game_with_player(db_session)
 
     combined = get_summary_play_analysis(game.id)
 
+    assert spy.call_count == 1
     assert combined["plays"] == get_summary_play_stats(game.id)
     assert combined["play_players"] == get_summary_play_player_stats(game.id)
     assert combined["player_plays"] == get_summary_player_play_stats(game.id)
+    assert combined["plays"]
+    assert sum(row["points"] for row in combined["plays"]) == 7

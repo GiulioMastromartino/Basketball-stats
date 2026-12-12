@@ -476,7 +476,33 @@ def build_lineup_segments(
                 and event.player_name not in current_lineup
             ):
                 if len(current_lineup) < 5:
+                    # Recover from an unmatched SUB_OUT (often a nameless
+                    # SUB_IN was filtered above): close the incomplete
+                    # segment and start a fresh one with the new five.
+                    if (
+                        current_segment is not None
+                        and current_segment.end_timestamp is None
+                    ):
+                        current_segment.end_timestamp = event.timestamp
+                        db.session.flush()
+
                     current_lineup.append(event.player_name)
+                    lineup = get_or_create_lineup(current_lineup, team_id=team_id)
+                    current_segment = LineupSegment(
+                        game_id=game_id,
+                        start_timestamp=event.timestamp,
+                        end_timestamp=None,
+                        quarter=event.quarter,
+                        players=list(current_lineup),
+                        lineup_hash=generate_lineup_hash(current_lineup),
+                        points_scored=0,
+                        points_allowed=0,
+                        possessions=0,
+                        lineup_id=lineup.id if lineup else None,
+                    )
+                    db.session.add(current_segment)
+                    db.session.flush()
+                    segment_ids.append(current_segment.id)
 
         if current_segment and current_segment.end_timestamp is None:
             last_event = events[-1] if events else None

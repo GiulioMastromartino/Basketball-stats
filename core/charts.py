@@ -90,7 +90,9 @@ def generate_shot_chart(player_name, game_ids, db_session=None, theme="dark", sh
             the database query is skipped.
     """
     if shots is not None:
-        coordinated = [s for s in shots if s.x_loc is not None and s.y_loc is not None]
+        coordinated = [
+            s for s in shots if s.x_loc is not None and s.y_loc is not None
+        ][:MAX_SHOTS_PER_CHART]
         if not coordinated:
             return ""
         return _create_court_plot(coordinated, theme=theme)

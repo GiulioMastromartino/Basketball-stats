@@ -392,9 +392,10 @@ class AdvancedPDFReports:
         # Index duos by frozenset pair: O(D) build instead of O(P^2*D) scans.
         by_pair = {}
         for duo in duos:
-            by_pair[frozenset((duo["player1"], duo["player2"]))] = duo.get(
-                "compatibility", duo.get("net_rating")
-            )
+            key = frozenset((duo["player1"], duo["player2"]))
+            # First row wins, matching the legacy scan's ``break``.
+            if key not in by_pair:
+                by_pair[key] = duo.get("compatibility", duo.get("net_rating"))
 
         # Build matrix
         matrix = {}
@@ -651,7 +652,7 @@ class AdvancedPDFReports:
         )
 
         # One query for all games (was: one query per game). Per-event
-        # checks stay scalar: measured faster than JSON-batch round-trips
+        # checks stay scalar: measured faster than the typed batch wrapper
         # for this trivial predicate (0.27ms vs 1.01ms per 2000 events).
         from core.advanced_analytics import parse_time_to_seconds
 
@@ -659,6 +660,7 @@ class AdvancedPDFReports:
             GameEvent.game_id.in_(game_ids),
             GameEvent.score_margin.isnot(None),
             GameEvent.player_name.isnot(None),
+            GameEvent.player_name != "",
         ).all()
 
         for event in events:

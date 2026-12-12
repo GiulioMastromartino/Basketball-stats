@@ -87,6 +87,30 @@ def test_rust_safe_percentage_float():
     assert rust.safe_percentage(1.5, 3.0) == pytest.approx(50.0)
     assert rust.safe_percentage(1.0, 0.0) == 0.0
 
+def test_safe_percentage_none_inputs():
+    from core import rust_analytics as ra
+
+    assert ra.safe_percentage(None, 5) == 0.0
+    assert ra.safe_percentage(5, None) == 0.0
+
+
+def test_impact_metrics_fallback_keeps_full_possession_duo(monkeypatch):
+    """The Python fallback must not drop a combo with off_poss == 0."""
+    from core import rust_analytics as ra
+
+    segments = [
+        {"players": ["A", "B"], "points_scored": 10, "points_allowed": 5,
+         "possessions": 5.0, "reb_conceded": 0, "duration_seconds": 300},
+        {"players": ["A", "B"], "points_scored": 4, "points_allowed": 6,
+         "possessions": 5.0, "reb_conceded": 0, "duration_seconds": 300},
+    ]
+    monkeypatch.setattr(ra, "RUST_AVAILABLE", False)
+    impact = ra.calculate_impact_metrics(segments, "duo", 0.0)
+
+    assert impact and impact[0]["players"] == ["A", "B"]
+    assert impact[0]["off"]["possessions"] == 0.0
+
+
 def test_rust_calculate_impact_metrics():
     segments = [
         {
