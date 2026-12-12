@@ -49,7 +49,14 @@ def app():
     on collection order. A fresh app per test keeps engines isolated.
     """
     test_app = create_app("testing")
-    yield test_app
+    try:
+        yield test_app
+    finally:
+        # Release the per-test in-memory engine promptly; the app object
+        # graph has cycles and would otherwise wait for the collector.
+        with test_app.app_context():
+            db.session.remove()
+            db.engine.dispose()
 
 
 @pytest.fixture(scope="function")
