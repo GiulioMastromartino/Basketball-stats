@@ -52,15 +52,15 @@ jobs:
       - name: Smoke test
         run: |
           docker run --rm --entrypoint python "$IMAGE" -c "
-import platform, sys
-from core.rust_analytics import RUST_AVAILABLE
-from web import create_app
+          import platform, sys
+          from core.rust_analytics import RUST_AVAILABLE
+          from web import create_app
 
-assert RUST_AVAILABLE, 'Rust extension missing'
-app = create_app('testing')
-routes = list(app.url_map.iter_rules())
-print('python', sys.version.split()[0], 'arch', platform.machine(), 'routes', len(routes))
-"
+          assert RUST_AVAILABLE, 'Rust extension missing'
+          app = create_app('testing')
+          routes = list(app.url_map.iter_rules())
+          print('python', sys.version.split()[0], 'arch', platform.machine(), 'routes', len(routes))
+          "
 
       # The two deselects are failures that already exist on beta:
       #   - /health/sync is not registered, so TestSyncProbe.test_shape 404s
