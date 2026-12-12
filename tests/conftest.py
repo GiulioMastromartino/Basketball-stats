@@ -66,7 +66,10 @@ def db_session(app):
     ctx.push()
     db.create_all()
     yield db.session
-    db.session.rollback()
+    # ``remove()`` rolls back and discards the session. ``rollback()`` alone
+    # can hit a connection that a previous ``create_app()`` disposed, which
+    # makes the whole suite order-dependent.
+    db.session.remove()
     db.drop_all()
     ctx.pop()
 
