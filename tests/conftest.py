@@ -39,9 +39,15 @@ from core.models import (
 # =============================================================================
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="function")
 def app():
-    """Create application for testing session."""
+    """Create an isolated application (and engine) for each test.
+
+    A session-scoped app shares one in-memory SQLite engine across the whole
+    suite; tests that call ``create_app`` themselves dispose that engine, so
+    later tests can see ``no such table`` / closed-database errors depending
+    on collection order. A fresh app per test keeps engines isolated.
+    """
     test_app = create_app("testing")
     yield test_app
 
