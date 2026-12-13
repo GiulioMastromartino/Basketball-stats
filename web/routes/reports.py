@@ -1,3 +1,4 @@
+import functools
 import os
 import time
 import zipfile
@@ -703,6 +704,31 @@ def clutch_report_pdf():
     )
 
 
+@functools.lru_cache(maxsize=1)
+def _halftime_font_faces():
+    """Vendored display faces as data URIs for the halftime PDF page 2.
+
+    Inlined so WeasyPrint needs no network fetch or base_url; the files
+    are small (8-15 KB each) and cached for the process lifetime.
+    """
+    import base64
+
+    fonts_dir = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "web", "static", "vendor", "fonts",
+    )
+    faces = {}
+    for key, name in (
+        ("bebas", "bebas-neue-400-normal-latin.woff2"),
+        ("barlow600", "barlow-condensed-600-normal-latin.woff2"),
+        ("barlow700", "barlow-condensed-700-normal-latin.woff2"),
+        ("barlow800", "barlow-condensed-800-normal-latin.woff2"),
+    ):
+        with open(os.path.join(fonts_dir, name), "rb") as f:
+            faces[key] = "data:font/woff2;base64," + base64.b64encode(f.read()).decode()
+    return faces
+
+
 @reports_bp.route("/live/halftime-pdf", methods=["POST"])
 @login_required
 @team_access_required
@@ -764,6 +790,11 @@ def live_halftime_pdf():
         top_performers=summary["top_performers"],
         team_aggregates=summary["team_aggregates"],
         quarterly_stats=summary["quarterly_stats"],
+        shot_maps=summary["shot_maps"],
+        team_shooting=summary["team_shooting"],
+        opp_shooting=summary["opp_shooting"],
+        opp_stats=summary["opp_stats"],
+        font_faces=_halftime_font_faces(),
         generated_date=datetime.now().strftime("%B %d, %Y at %H:%M"),
         schema_version=schema_version,
         is_live=True,

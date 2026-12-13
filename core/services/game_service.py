@@ -1527,6 +1527,20 @@ def create_game_from_live_data(data, team_id: int = None, season_id: int = None)
             zone = get_nested_value(e_data, "zone", "Zone")
             detail_parsed = _parse_detail_dict(detail)
 
+            # LIVE payloads keep opponent shot coordinates/zone inside the
+            # detail blob (the tracker mirrors them at top level, but rescue
+            # files and older payloads may not). Mirror the nested-import
+            # behaviour so a located miss/make is never dropped.
+            if detail_parsed:
+                if x is None:
+                    x = detail_parsed.get("x_loc") or detail_parsed.get("x")
+                if y is None:
+                    y = detail_parsed.get("y_loc") or detail_parsed.get("y")
+                if zone is None:
+                    zone = detail_parsed.get("zone")
+                if zone is None:
+                    zone = infer_zone_from_coords(x, y)
+
             matched_shot = None
             if is_schema4 and event_type in ("SHOT_2PT", "SHOT_3PT"):
                 matched_shot = _match_schema4_shot_record(

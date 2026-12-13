@@ -407,5 +407,13 @@
         <div class="footer">
             Half-Time Summary | {{ date }} vs {{ opponent }} | Generated: {{ generated_date }}
         </div>
+
+        {# Page 2: shot maps + zone analytics (scoped fragment).
+           include_page2=false lets the preview script compose alternatives. #}
+        {% if include_page2|default(true) %}
+        <div style="page-break-before: always;">
+            {% include "reports/halftime_page2_b.html" %}
+        </div>
+        {% endif %}
     </body>
 </html>

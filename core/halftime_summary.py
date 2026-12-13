@@ -17,6 +17,7 @@ PDF endpoint down with a 500.
 
 import ast
 import json
+import math
 
 from core.utils import calculate_efg_percent, parse_minutes
 
@@ -539,18 +540,307 @@ def _build_top_performers(stats):
     }
 
 
+def _shot_coords(entry):
+    """Return (x, y) in the 500x470 half-court SVG space, or None."""
+    x = entry.get("x_loc", entry.get("x"))
+    y = entry.get("y_loc", entry.get("y"))
+    if x is None or y is None:
+        return None
+    try:
+        x, y = float(x), float(y)
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= x <= 500 and 0 <= y <= 470):
+        return None
+    return x, y
+
+
+def _zone_of(x, y):
+    """Classify a court point against the tracker's half-court drawing.
+
+    Paint = the key rectangle; 3pt = outside the drawn arc (corner strips
+    above y=140, beyond radius 220 from (250,140) below it); everything
+    else inside the arc is mid-range.
+    """
+    if 170 <= x <= 330 and y <= 190:
+        return "paint"
+    if y <= 140:
+        return "3pt" if (x < 30 or x > 470) else "mid"
+    return "3pt" if math.hypot(x - 250, y - 140) > 220 else "mid"
+
+
+def _map_shot(entry, made, shot_type, quarter, player=None):
+    coords = _shot_coords(entry)
+    shot = {
+        "made": bool(made),
+        "type": shot_type,
+        "quarter": quarter,
+        "player": player or "",
+        "x": None,
+        "y": None,
+        "zone": None,
+    }
+    if coords:
+        shot["x"], shot["y"] = coords
+        shot["zone"] = _zone_of(*coords)
+    return shot
+
+
+def _build_shot_maps(data):
+    """Collect located + unlocated field-goal attempts for both teams.
+
+    Our shots come from ``shot_locations`` (legacy tracker), ``shot_events``
+    (rescue/DB export) or canonical ``SHOT_*`` rows; opponent shots from
+    ``OPP_SCORE`` / ``OPP_MISS`` rows. Only Q1/Q2 belong in a halftime report.
+    """
+    team_shots = []
+    opp_shots = []
+
+    shots = data.get("shot_locations")
+    if not isinstance(shots, list) or not shots:
+        shots = data.get("shot_events")
+    if isinstance(shots, list):
+        for shot in shots:
+            if not isinstance(shot, dict) or _is_opponent_entry(shot):
+                continue
+            quarter = _entry_quarter(shot)
+            if quarter is None:
+                continue
+            team_shots.append(
+                _map_shot(
+                    shot,
+                    _shot_made(shot),
+                    _shot_type(shot),
+                    quarter,
+                    shot.get("shooter") or shot.get("player_name"),
+                )
+            )
+
+    events = data.get("game_events")
+    events = events if isinstance(events, list) else []
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        quarter = _entry_quarter(event)
+        if quarter is None:
+            continue
+        event_type = _event_type(event)
+        detail = _parse_detail(event.get("detail", event.get("Detail")))
+        merged = dict(detail)
+        for key in ("x_loc", "y_loc", "x", "y", "result", "shot_type", "points"):
+            if event.get(key) is not None:
+                merged.setdefault(key, event.get(key))
+
+        if event_type in _SHOT_EVENT_TYPES and not _is_opponent_entry(event):
+            if not team_shots:
+                team_shots.append(
+                    _map_shot(
+                        merged,
+                        _event_made(event, event_type),
+                        _SHOT_EVENT_TYPES[event_type],
+                        quarter,
+                        event.get("player") or event.get("player_name"),
+                    )
+                )
+        elif event_type in {"OPP_SCORE", "OPP_MISS", "OPP_SHOT"}:
+            shot_type = merged.get("shot_type") or merged.get("type") or ""
+            shot_type = str(shot_type).lower()
+            if "ft" in shot_type or "free" in shot_type:
+                continue  # free throws have no court spot
+            made = _made_value(merged.get("result"))
+            if made is None:
+                made = _num(merged.get("points")) > 0
+            kind = "3pt" if "3" in shot_type else "2pt"
+            opp_shots.append(_map_shot(merged, made, kind, quarter))
+
+    return {"team": team_shots, "opponent": opp_shots}
+
+
+def _shooting_line(shots):
+    """FG/2P/3P made-attempt lines plus zone counts for a shot list."""
+    line = {
+        "fgm": 0, "fga": 0, "tpm": 0, "tpa": 0,
+        "zones": {
+            zone: {"made": 0, "att": 0} for zone in ("paint", "mid", "3pt")
+        },
+        "located": 0,
+    }
+    for shot in shots:
+        line["fga"] += 1
+        if shot["type"] == "3pt":
+            line["tpa"] += 1
+        if shot["made"]:
+            line["fgm"] += 1
+            if shot["type"] == "3pt":
+                line["tpm"] += 1
+        if shot["zone"]:
+            line["located"] += 1
+            bucket = line["zones"][shot["zone"]]
+            bucket["att"] += 1
+            if shot["made"]:
+                bucket["made"] += 1
+    line["fg_pct"] = (line["fgm"] / line["fga"] * 100) if line["fga"] else 0
+    line["tp_pct"] = (line["tpm"] / line["tpa"] * 100) if line["tpa"] else 0
+    two_m = line["fgm"] - line["tpm"]
+    two_a = line["fga"] - line["tpa"]
+    line["two_pct"] = (two_m / two_a * 100) if two_a else 0
+    for bucket in line["zones"].values():
+        bucket["pct"] = (
+            bucket["made"] / bucket["att"] * 100 if bucket["att"] else 0
+        )
+    return line
+
+
+def _build_opponent_stats(data):
+    """Opponent team totals from OPP_SCORE / OPP_OREB rows (Q1/Q2 only)."""
+    totals = {
+        "points": 0, "fgm": 0, "fga": 0, "tpm": 0, "tpa": 0,
+        "ftm": 0, "fta": 0, "oreb": 0,
+        "q1_points": 0, "q2_points": 0,
+    }
+    events = data.get("game_events")
+    events = events if isinstance(events, list) else []
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        quarter = _entry_quarter(event)
+        if quarter is None:
+            continue
+        event_type = _event_type(event)
+        detail = _parse_detail(event.get("detail", event.get("Detail")))
+        if event_type == "OPP_OREB":
+            totals["oreb"] += 1
+            continue
+        if event_type not in {"OPP_SCORE", "OPP_MISS", "OPP_SHOT"}:
+            continue
+        shot_type = str(detail.get("shot_type") or "").lower()
+        points = _num(detail.get("points"))
+        made = _made_value(detail.get("result"))
+        if made is None:
+            made = points > 0
+        if "ft" in shot_type or "free" in shot_type:
+            totals["fta"] += 1
+            if made:
+                totals["ftm"] += 1
+                totals["points"] += 1
+                totals[f"q{quarter}_points"] += 1
+            continue
+        totals["fga"] += 1
+        is_three = "3" in shot_type
+        if is_three:
+            totals["tpa"] += 1
+        if made:
+            totals["fgm"] += 1
+            if is_three:
+                totals["tpm"] += 1
+            totals["points"] += points or (3 if is_three else 2)
+            totals[f"q{quarter}_points"] += points or (3 if is_three else 2)
+    totals["fg_pct"] = (
+        totals["fgm"] / totals["fga"] * 100 if totals["fga"] else 0
+    )
+    totals["tp_pct"] = (
+        totals["tpm"] / totals["tpa"] * 100 if totals["tpa"] else 0
+    )
+    totals["ft_pct"] = (
+        totals["ftm"] / totals["fta"] * 100 if totals["fta"] else 0
+    )
+    return totals
+
+
+def _pct(made, att):
+    return (made / att * 100) if att else 0
+
+
+def _build_halftime_insights(team_line, opp_line, opp_stats, stats, quarterly):
+    """Short data-driven coaching notes for the page-2 brief."""
+    notes = []
+    ours = team_line["zones"]
+    theirs = opp_line["zones"]
+
+    if ours["paint"]["att"]:
+        notes.append(
+            "Paint attack: %d/%d (%.0f%%) at the rim%s."
+            % (
+                ours["paint"]["made"], ours["paint"]["att"],
+                ours["paint"]["pct"],
+                " — keep feeding it" if ours["paint"]["pct"] >= 55
+                else " — finish stronger",
+            )
+        )
+    if theirs["paint"]["att"] and opp_line["fga"]:
+        share = theirs["paint"]["att"] / opp_line["fga"] * 100
+        located_only = (
+            " of located attempts" if opp_line["located"] < opp_line["fga"]
+            else " of their attempts"
+        )
+        notes.append(
+            "Opponent shot diet: %.0f%%%s in the paint (%d/%d, %.0f%%)."
+            % (
+                share, located_only,
+                theirs["paint"]["made"], theirs["paint"]["att"],
+                theirs["paint"]["pct"],
+            )
+        )
+    if team_line["tpa"] or opp_line["tpa"]:
+        notes.append(
+            "Three-point battle: us %d/%d (%.0f%%) vs them %d/%d (%.0f%%)."
+            % (
+                team_line["tpm"], team_line["tpa"], team_line["tp_pct"],
+                opp_line["tpm"], opp_line["tpa"], opp_line["tp_pct"],
+            )
+        )
+    our_oreb = sum(row["oreb"] for row in stats)
+    if our_oreb or opp_stats["oreb"]:
+        edge = our_oreb - opp_stats["oreb"]
+        notes.append(
+            "Offensive boards: %d-%d %s."
+            % (
+                our_oreb, opp_stats["oreb"],
+                "our edge" if edge > 0 else ("their edge" if edge < 0 else "even"),
+            )
+        )
+    our_tov = sum(row["tov"] for row in stats)
+    our_stl = sum(row["stl"] for row in stats)
+    notes.append(
+        "Ball security: %d turnovers, %d steals forced." % (our_tov, our_stl)
+    )
+    q1 = quarterly.get("1", {})
+    q2 = quarterly.get("2", {})
+    if q1 and q2:
+        notes.append(
+            "Momentum: Q1 %d-%d, Q2 %d-%d."
+            % (
+                q1.get("pts", 0), opp_stats["q1_points"],
+                q2.get("pts", 0), opp_stats["q2_points"],
+            )
+        )
+    return notes
+
+
 def build_halftime_summary(data):
     """Return the template context for the halftime PDF summary."""
     data = _as_dict(data)
     stats = _build_player_stats(data.get("player_stats"))
+    shot_maps = _build_shot_maps(data)
+    team_line = _shooting_line(shot_maps["team"])
+    opp_line = _shooting_line(shot_maps["opponent"])
+    opp_stats = _build_opponent_stats(data)
+    quarterly = _build_quarterly_stats(
+        data.get("game_events"), data.get("shot_locations")
+    )
 
     return {
         "stats": stats,
         "top_performers": _build_top_performers(stats),
         "team_aggregates": _build_team_aggregates(stats),
-        "quarterly_stats": _build_quarterly_stats(
-            data.get("game_events"), data.get("shot_locations")
-        ),
+        "quarterly_stats": quarterly,
         "team_score": _num(data.get("team_score")),
         "opp_score": _num(data.get("opp_score")),
+        "shot_maps": shot_maps,
+        "team_shooting": team_line,
+        "opp_shooting": opp_line,
+        "opp_stats": opp_stats,
+        "insights": _build_halftime_insights(
+            team_line, opp_line, opp_stats, stats, quarterly
+        ),
     }

@@ -1,0 +1,98 @@
+<!doctype html>
+{# Variant A — "Court Vision": two big shot maps + head-to-head team bars. #}
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+    @page { size: A4; margin: 0.8cm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1a202c; font-size: 10px; line-height: 1.4; }
+    .p2-header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px solid #f59e0b; padding-bottom: 6px; margin-bottom: 10px; }
+    .p2-header h1 { margin: 0; font-size: 18px; color: #f59e0b; text-transform: uppercase; letter-spacing: 2px; }
+    .p2-header .sub { font-size: 10px; color: #4a5568; }
+    .maps { display: flex; }
+    .map-col { flex: 1; margin-right: 14px; }
+    .map-col:last-child { margin-right: 0; }
+    .map-title { background: #2c3e50; color: #fff; padding: 4px 8px; font-size: 11px; font-weight: bold; border-radius: 3px; margin-bottom: 5px; display: flex; justify-content: space-between; }
+    .map-title .record { color: #fde68a; }
+    .splits { display: flex; margin-top: 6px; }
+    .split { flex: 1; background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 4px; text-align: center; padding: 4px 2px; margin-right: 6px; }
+    .split:last-child { margin-right: 0; }
+    .split .v { font-size: 12px; font-weight: 800; color: #2c3e50; }
+    .split .l { font-size: 7px; text-transform: uppercase; color: #718096; letter-spacing: 0.5px; }
+    .section-title { background: #2c3e50; color: white; padding: 4px 8px; font-size: 11px; font-weight: bold; margin: 12px 0 6px 0; border-radius: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 9px; }
+    td { padding: 4px 6px; border-bottom: 1px solid #e2e8f0; }
+    .h2h-label { width: 16%; font-weight: 700; color: #4a5568; }
+    .h2h-val { width: 12%; text-align: center; font-weight: 800; font-size: 10px; }
+    .bar-cell { width: 60%; }
+    .bar-track { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: #edf2f7; }
+    .bar-us { background: #16a34a; height: 10px; }
+    .bar-opp { background: #ea580c; height: 10px; }
+    .footer { margin-top: 10px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 8px; color: #718096; text-align: center; }
+</style>
+</head>
+<body>
+{% from "reports/_halftime_court.html" import court, legend %}
+<div class="p2-header">
+    <h1>Court Vision</h1>
+    <div class="sub">{{ date }} vs {{ opponent }} &nbsp;·&nbsp; <b>{{ team_score }} – {{ opp_score }}</b> at the half</div>
+</div>
+
+<div class="maps">
+    <div class="map-col">
+        <div class="map-title"><span>OUR SHOTS</span><span class="record">{{ team_shooting.fgm }}/{{ team_shooting.fga }} FG</span></div>
+        {{ court(shot_maps.team, '#16a34a') }}
+        {{ legend('#16a34a', 'Made') }}
+        <div class="splits">
+            <div class="split"><div class="v">{{ team_shooting.fg_pct|round(0)|int }}%</div><div class="l">FG</div></div>
+            <div class="split"><div class="v">{{ team_shooting.two_pct|round(0)|int }}%</div><div class="l">2PT</div></div>
+            <div class="split"><div class="v">{{ team_shooting.tp_pct|round(0)|int }}%</div><div class="l">3PT</div></div>
+            <div class="split"><div class="v">{{ stats|map(attribute='ftm')|sum }}/{{ stats|map(attribute='fta')|sum }}</div><div class="l">FT</div></div>
+        </div>
+    </div>
+    <div class="map-col">
+        <div class="map-title"><span>{{ opponent|upper }} SHOTS</span><span class="record">{{ opp_shooting.fgm }}/{{ opp_shooting.fga }} FG</span></div>
+        {{ court(shot_maps.opponent, '#ea580c') }}
+        {{ legend('#ea580c', 'Made') }}
+        <div class="splits">
+            <div class="split"><div class="v">{{ opp_shooting.fg_pct|round(0)|int }}%</div><div class="l">FG</div></div>
+            <div class="split"><div class="v">{{ opp_shooting.two_pct|round(0)|int }}%</div><div class="l">2PT</div></div>
+            <div class="split"><div class="v">{{ opp_shooting.tp_pct|round(0)|int }}%</div><div class="l">3PT</div></div>
+            <div class="split"><div class="v">{{ opp_stats.ftm }}/{{ opp_stats.fta }}</div><div class="l">FT</div></div>
+        </div>
+    </div>
+</div>
+
+<div class="section-title">Head-to-Head — first half</div>
+<table>
+    {% set us_oreb = stats|map(attribute='oreb')|sum %}
+    {% set rows = [
+        ('Points', team_score, opp_score, none),
+        ('FG%', team_shooting.fg_pct, opp_shooting.fg_pct, '%'),
+        ('3PT%', team_shooting.tp_pct, opp_shooting.tp_pct, '%'),
+        ('FT%', (stats|map(attribute='ftm')|sum / stats|map(attribute='fta')|sum * 100) if stats|map(attribute='fta')|sum else 0, opp_stats.ft_pct, '%'),
+        ('Off. Rebounds', us_oreb, opp_stats.oreb, none)
+    ] %}
+    {% for label, us, them, unit in rows %}
+    {% set total = (us + them) if (us + them) > 0 else 1 %}
+    <tr>
+        <td class="h2h-label">{{ label }}</td>
+        <td class="h2h-val" style="color: #16a34a;">{{ us|round(0)|int if unit else us }}{{ unit or '' }}</td>
+        <td class="bar-cell">
+            <div class="bar-track">
+                <div class="bar-us" style="width: {{ (us / total * 100)|round(1) }}%;"></div>
+                <div class="bar-opp" style="width: {{ (them / total * 100)|round(1) }}%;"></div>
+            </div>
+        </td>
+        <td class="h2h-val" style="color: #ea580c;">{{ them|round(0)|int if unit else them }}{{ unit or '' }}</td>
+    </tr>
+    {% endfor %}
+</table>
+<div style="font-size: 8px; color: #718096; margin-top: 4px;">
+    <span style="margin-right: 14px;"><span style="display:inline-block;width:9px;height:9px;background:#16a34a;border-radius:2px;margin-right:4px;"></span>Us</span>
+    <span><span style="display:inline-block;width:9px;height:9px;background:#ea580c;border-radius:2px;margin-right:4px;"></span>{{ opponent }}</span>
+</div>
+
+<div class="footer">Halftime Court Report · {{ date }} vs {{ opponent }} · Page 2</div>
+</body>
+</html>

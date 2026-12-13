@@ -124,16 +124,6 @@ EXTERNAL_REFERENCE_ALLOWLIST = {
         "preconnect hint for the WeasyPrint PDF font - see above."
     ),
     (
-        "web/templates/live_game.html",
-        "code.jquery.com",
-    ): (
-        "Redundant duplicate: base_live.html (the parent layout of this "
-        "template) already loads the vendored /static/vendor/jquery-3.6.0 "
-        "copy, so the page works offline.  The stale CDN tag is left in place "
-        "because live_game.html is owned by another work stream; removing it is "
-        "a one-line follow-up."
-    ),
-    (
         "web/templates/landing.html",
         "fonts.googleapis.com",
     ): (

@@ -1,0 +1,215 @@
+{# Halftime page 2 — "Court Report" (variant B, refined).
+   Scoped fragment: included by halftime_summary_pdf.html after a page
+   break, or wrapped in a bare HTML document by the preview script.
+   Aesthetic: athletic box-score broadsheet on page 1's palette —
+   Bebas Neue display, Barlow Condensed numerals, ink hairlines,
+   amber accent. No zebra rows, no rounded pill cards.
+   Context: shot_maps, team_shooting, opp_shooting, opp_stats,
+   quarterly_stats, top_performers, stats, team_score, opp_score,
+   opponent, date, font_faces {bebas, barlow600, barlow700, barlow800}. #}
+<style>
+    @font-face { font-family: 'Bebas Neue'; font-weight: 400; src: url('{{ font_faces.bebas }}') format('woff2'); }
+    @font-face { font-family: 'Barlow Condensed'; font-weight: 600; src: url('{{ font_faces.barlow600 }}') format('woff2'); }
+    @font-face { font-family: 'Barlow Condensed'; font-weight: 700; src: url('{{ font_faces.barlow700 }}') format('woff2'); }
+    @font-face { font-family: 'Barlow Condensed'; font-weight: 800; src: url('{{ font_faces.barlow800 }}') format('woff2'); }
+
+    .p2 { --ink: #1a202c; --slate: #2c3e50; --amber: #f59e0b; --amber-deep: #92400e;
+          --hair: #e2e8f0; --hair-dark: #cbd5e0; --mute: #718096;
+          --good: #28a745; --bad: #dc3545; --us: #28a745; --them: #ea580c;
+          --court: #faf5e9;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+          color: var(--ink); font-size: 9.5px; line-height: 1.4; }
+    .p2 .display { font-family: 'Bebas Neue', 'Barlow Condensed', sans-serif; font-weight: 400; }
+    .p2 .cond { font-family: 'Barlow Condensed', sans-serif; }
+
+    /* Masthead: title left, scoreboard right, double rule beneath. */
+    .p2 .masthead { display: flex; justify-content: space-between; align-items: flex-end; }
+    .p2 .kicker { font-family: 'Barlow Condensed'; font-weight: 700; font-size: 8px; letter-spacing: 2px; color: var(--amber-deep); text-transform: uppercase; }
+    .p2 .masthead h1 { margin: 0; font-family: 'Bebas Neue'; font-size: 33px; line-height: 1; color: var(--slate); letter-spacing: 1px; }
+    .p2 .masthead .sub { font-size: 8.5px; color: var(--mute); margin-top: 2px; }
+    .p2 .scoreblock { text-align: right; }
+    .p2 .scoreblock .teams { font-family: 'Barlow Condensed'; font-weight: 600; font-size: 8px; letter-spacing: 1.2px; color: var(--mute); text-transform: uppercase; }
+    .p2 .scoreblock .figures { font-family: 'Bebas Neue'; font-size: 33px; line-height: 1; color: var(--slate); }
+    .p2 .scoreblock .figures .colon { color: var(--amber); padding: 0 4px; }
+    .p2 .rule-double { border-top: 3px solid var(--amber); margin-top: 6px; }
+    .p2 .rule-double::after { content: ""; display: block; border-top: 1px solid var(--slate); margin-top: 2px; }
+
+    /* Shot maps */
+    .p2 .maps { display: flex; margin-top: 10px; }
+    .p2 .map-col { flex: 1; margin-right: 14px; }
+    .p2 .map-col:last-child { margin-right: 0; }
+    .p2 .map-cap { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--slate); padding-bottom: 2px; margin-bottom: 4px; }
+    .p2 .map-cap .name { font-family: 'Barlow Condensed'; font-weight: 800; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--slate); }
+    .p2 .map-cap .rec { font-family: 'Bebas Neue'; font-size: 15px; color: var(--amber-deep); }
+    .p2 .legend { font-size: 7.5px; color: var(--mute); margin-top: 4px; }
+    .p2 .legend .item { display: inline-block; margin-right: 12px; }
+    .p2 .legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+    .p2 .legend .ring { display: inline-block; width: 7px; height: 7px; border-radius: 50%; border: 2px solid var(--bad); margin-right: 4px; vertical-align: middle; }
+
+    /* Section bars: page 1's slate bar, condensed caps + amber notch. */
+    .p2 .bar { background: var(--slate); color: #fff; border-left: 3px solid var(--amber); border-radius: 3px;
+               padding: 3px 8px; margin: 12px 0 6px 0;
+               font-family: 'Barlow Condensed'; font-weight: 600; font-size: 10.5px; letter-spacing: 1.5px; text-transform: uppercase; }
+
+    /* Ledger tables: hairlines, no zebra, condensed numerals. */
+    .p2 table { width: 100%; border-collapse: collapse; }
+    .p2 th { font-family: 'Barlow Condensed'; font-weight: 600; font-size: 8px; letter-spacing: 1px; text-transform: uppercase;
+             color: var(--mute); text-align: center; padding: 2px 3px 3px; border-bottom: 2px solid var(--slate); }
+    .p2 th.l, .p2 td.l { text-align: left; }
+    .p2 td { padding: 5px 3px; border-bottom: 1px solid var(--hair); text-align: center;
+             font-family: 'Barlow Condensed'; font-weight: 700; font-size: 12.5px; color: var(--ink); }
+    .p2 td.zone { font-weight: 800; font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; color: var(--slate); }
+    .p2 .good { color: var(--good); }
+    .p2 .bad { color: var(--bad); }
+    .p2 .footnote { font-size: 7.5px; color: var(--mute); margin-top: 3px; }
+
+    /* Shot diet */
+    .p2 .diet-row { display: flex; align-items: center; margin-bottom: 5px; }
+    .p2 .diet-label { width: 84px; margin-right: 8px; font-family: 'Barlow Condensed'; font-weight: 700; font-size: 9.5px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--slate); }
+    .p2 .diet-track { flex: 1; display: flex; height: 13px; background: #f1f5f9; }
+    .p2 .diet-seg { height: 13px; font-family: 'Barlow Condensed'; font-weight: 700; font-size: 8px; line-height: 13px; text-align: center; color: #fff; overflow: hidden; white-space: nowrap; }
+    .p2 .diet-legend { font-size: 7.5px; color: var(--mute); margin-top: 2px; }
+    .p2 .diet-legend .sw { display: inline-block; width: 8px; height: 8px; margin-right: 4px; }
+    .p2 .diet-legend .item { display: inline-block; margin-right: 12px; }
+
+    /* Body grid: zones + diet left, momentum + leaders right. */
+    .p2 .body { display: flex; }
+    .p2 .body-left { flex: 3; margin-right: 16px; }
+    .p2 .body-right { flex: 2; }
+    .p2 .body .bar:first-child { margin-top: 0; }
+
+    /* Leaders: ranked stat lines with big display figures. */
+    .p2 .leader { display: flex; align-items: center; border-bottom: 1px solid var(--hair); padding: 6px 0; }
+    .p2 .leader:last-child { border-bottom: none; }
+    .p2 .leader .rank { font-family: 'Bebas Neue'; font-size: 16px; color: var(--amber); width: 16px; margin-right: 6px; }
+    .p2 .leader .who { flex: 1; padding-right: 10px; }
+    .p2 .leader .who .n { font-family: 'Barlow Condensed'; font-weight: 700; font-size: 12.5px; color: var(--slate); }
+    .p2 .leader .who .s { font-size: 7.5px; color: var(--mute); }
+    .p2 .leader .figwrap { width: 42px; text-align: right; }
+    .p2 .leader .fig { font-family: 'Bebas Neue'; font-size: 25px; line-height: 1; color: var(--slate); }
+    .p2 .leader .fig-label { font-family: 'Barlow Condensed'; font-weight: 600; font-size: 7px; letter-spacing: 1px; color: var(--mute); text-transform: uppercase; }
+
+    .p2 .folio { margin-top: 12px; padding-top: 5px; border-top: 1px solid var(--hair-dark); font-size: 8px; color: var(--mute); text-align: center; }
+</style>
+
+<div class="p2">
+    <div class="masthead">
+        <div>
+            <div class="kicker">Halftime · Page 2</div>
+            <h1>Court Report</h1>
+            <div class="sub">{{ date }} vs {{ opponent }}</div>
+        </div>
+        <div class="scoreblock">
+            <div class="teams">Team &nbsp;·&nbsp; {{ opponent }}</div>
+            <div class="figures">{{ team_score }}<span class="colon">:</span>{{ opp_score }}</div>
+        </div>
+    </div>
+    <div class="rule-double"></div>
+
+    <div class="maps">
+        <div class="map-col">
+            <div class="map-cap"><span class="name">Our shots</span><span class="rec">{{ team_shooting.fgm }}/{{ team_shooting.fga }} · {{ team_shooting.fg_pct|round(0)|int }}%</span></div>
+            {% from "reports/_halftime_court.html" import court, legend %}
+            {{ court(shot_maps.team, '#28a745') }}
+            {{ legend('#28a745', 'Made') }}
+        </div>
+        <div class="map-col">
+            <div class="map-cap"><span class="name">{{ opponent }}</span><span class="rec">{{ opp_shooting.fgm }}/{{ opp_shooting.fga }} · {{ opp_shooting.fg_pct|round(0)|int }}%</span></div>
+            {{ court(shot_maps.opponent, '#ea580c') }}
+            {{ legend('#ea580c', 'Made') }}
+        </div>
+    </div>
+
+    <div class="body" style="margin-top: 12px;">
+        <div class="body-left">
+            <div class="bar">Shot zones — first half</div>
+            <table>
+                <thead>
+                    <tr><th class="l">Zone</th><th>Us M/A</th><th>Us %</th><th>Them M/A</th><th>Them %</th><th>Edge</th></tr>
+                </thead>
+                <tbody>
+                    {% for zone, label in [('paint', 'Paint'), ('mid', 'Mid-range'), ('3pt', '3PT')] %}
+                    {% set uz = team_shooting.zones[zone] %}
+                    {% set tz = opp_shooting.zones[zone] %}
+                    <tr>
+                        <td class="l zone">{{ label }}</td>
+                        <td>{{ uz.made }}/{{ uz.att }}</td>
+                        <td class="{{ 'good' if uz.pct >= (55 if zone == 'paint' else (40 if zone == 'mid' else 33)) else 'bad' }}">{{ uz.pct|round(0)|int }}%</td>
+                        <td>{{ tz.made }}/{{ tz.att }}</td>
+                        <td>{{ tz.pct|round(0)|int }}%</td>
+                        <td class="{{ 'good' if uz.pct > tz.pct else ('bad' if uz.pct < tz.pct else '') }}">
+                            {% if uz.pct > tz.pct %}▲ +{{ (uz.pct - tz.pct)|round(0)|int }}% us{% elif uz.pct < tz.pct %}▼ +{{ (tz.pct - uz.pct)|round(0)|int }}% them{% else %}— even{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div class="footnote">Zone rows count located attempts only. Older games may lack miss locations, which inflates the opponent's zone percentages.</div>
+
+            <div class="bar">Shot diet — share of attempts</div>
+            {% for label, line in [('Us', team_shooting), (opponent, opp_shooting)] %}
+            {% set total = line.fga if line.fga else 1 %}
+            <div class="diet-row">
+                <div class="diet-label">{{ label }}</div>
+                <div class="diet-track">
+                    {% for zone, color, txt in [('paint', '#2c3e50', '#fff'), ('mid', '#f59e0b', '#1a202c'), ('3pt', '#cbd5e0', '#1a202c')] %}
+                    {% set att = line.zones[zone].att %}
+                    {% if att %}
+                    <div class="diet-seg" style="width: {{ (att / total * 100)|round(1) }}%; background: {{ color }}; color: {{ txt }};">{{ (att / total * 100)|round(0)|int }}%</div>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+            <div class="diet-legend">
+                <span class="item"><span class="sw" style="background:#2c3e50;"></span>Paint</span>
+                <span class="item"><span class="sw" style="background:#f59e0b;"></span>Mid-range</span>
+                <span class="item"><span class="sw" style="background:#cbd5e0;"></span>3PT</span>
+                <span style="color:#a0aec0;">(blank = unlocated)</span>
+            </div>
+        </div>
+
+        <div class="body-right">
+            <div class="bar">Momentum</div>
+            <table>
+                <thead><tr><th class="l">Quarter</th><th>Us</th><th>Them</th><th>Margin</th></tr></thead>
+                <tbody>
+                    {% for q in [1, 2] %}
+                    {% set us = quarterly_stats[q|string].pts|default(0) %}
+                    {% set them = opp_stats['q' ~ q ~ '_points'] %}
+                    <tr>
+                        <td class="l zone">Q{{ q }}</td>
+                        <td>{{ us }}</td>
+                        <td>{{ them }}</td>
+                        <td class="{{ 'good' if us > them else ('bad' if us < them else '') }}">
+                            {% if us > them %}▲ +{{ us - them }}{% elif us < them %}▼ {{ them - us }}{% else %}— 0{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <div class="bar">Our leaders</div>
+            {% set leaders = [
+                ('PTS', top_performers.points, 'points', none),
+                ('EFF', top_performers.efficiency, 'eff', none),
+                ('REB', top_performers.rebounds, 'reb', none)
+            ] %}
+            {% for label, p, attr, _ in leaders %}{% if p %}
+            <div class="leader">
+                <span class="rank">{{ loop.index }}</span>
+                <span class="who">
+                    <span class="n">{{ p.player_name }}</span><br>
+                    <span class="s">{{ p.points }} pts · {{ p.reb }} reb · {{ p.ast }} ast · {{ p.fgm }}/{{ p.fga }} FG</span>
+                </span>
+                <span class="figwrap">
+                    <span class="fig">{{ p[attr] }}</span><br>
+                    <span class="fig-label">{{ label }}</span>
+                </span>
+            </div>
+            {% endif %}{% endfor %}
+        </div>
+    </div>
+
+    <div class="folio">Halftime Court Report · {{ date }} vs {{ opponent }} · Generated {{ generated_date }}</div>
+</div>

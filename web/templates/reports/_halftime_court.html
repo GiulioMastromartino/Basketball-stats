@@ -1,0 +1,37 @@
+{# Half-court shot map shared by the halftime page-2 variants.
+   shots: list of {x, y, made, type, zone}; coordinates in 500x470 space.
+   made_color: fill for made shots; misses are hollow red rings with a
+   cross (shape-coded, not color-only). Ink lines on warm paper. #}
+{% macro court(shots, made_color) %}
+<svg viewBox="0 0 500 470" width="100%" preserveAspectRatio="xMidYMid meet" style="background: #faf5e9; border: 1px solid #cbd5e0; border-radius: 2px;">
+    <rect x="0" y="0" width="500" height="470" fill="#faf5e9" stroke="none" />
+    <path d="M 30,0 L 30,140 A 220,220 0 0,0 470,140 L 470,0" fill="none" stroke="#2c3e50" stroke-width="2.5" />
+    <rect x="170" y="0" width="160" height="190" fill="none" stroke="#2c3e50" stroke-width="2.5" />
+    <circle cx="250" cy="190" r="60" fill="none" stroke="#2c3e50" stroke-width="2.5" />
+    <line x1="220" y1="40" x2="280" y2="40" stroke="#2c3e50" stroke-width="2.5" />
+    <circle cx="250" cy="55" r="7.5" fill="none" stroke="#dc3545" stroke-width="2" />
+    <line x1="0" y1="0" x2="500" y2="0" stroke="#2c3e50" stroke-width="4" />
+    {% for s in shots %}{% if s.x is not none %}
+    {% if s.made %}
+    <circle cx="{{ s.x|round(1) }}" cy="{{ s.y|round(1) }}" r="8" fill="{{ made_color }}" stroke="#ffffff" stroke-width="1.5" />
+    {% else %}
+    <circle cx="{{ s.x|round(1) }}" cy="{{ s.y|round(1) }}" r="7" fill="none" stroke="#dc3545" stroke-width="2.5" />
+    <line x1="{{ (s.x - 3)|round(1) }}" y1="{{ (s.y - 3)|round(1) }}" x2="{{ (s.x + 3)|round(1) }}" y2="{{ (s.y + 3)|round(1) }}" stroke="#dc3545" stroke-width="1.5" />
+    <line x1="{{ (s.x - 3)|round(1) }}" y1="{{ (s.y + 3)|round(1) }}" x2="{{ (s.x + 3)|round(1) }}" y2="{{ (s.y - 3)|round(1) }}" stroke="#dc3545" stroke-width="1.5" />
+    {% endif %}
+    {% endif %}{% endfor %}
+</svg>
+{% endmacro %}
+
+{% macro legend(made_color, made_label) %}
+{# Margins, not flex gap: WeasyPrint drops gap on inline-flex rows. #}
+<div class="legend" style="font-size: 7.5px; color: #718096; margin-top: 3px;">
+    <span class="item" style="display: inline-block; margin-right: 12px;">
+        <span class="dot" style="width: 8px; height: 8px; border-radius: 50%; background: {{ made_color }}; display: inline-block; margin-right: 4px;"></span>{{ made_label }}
+    </span>
+    <span class="item" style="display: inline-block; margin-right: 12px;">
+        <span class="ring" style="width: 7px; height: 7px; border-radius: 50%; border: 2px solid #dc3545; display: inline-block; margin-right: 4px;"></span>Missed
+    </span>
+    <span style="color: #a0aec0;">(unlocated attempts omitted)</span>
+</div>
+{% endmacro %}

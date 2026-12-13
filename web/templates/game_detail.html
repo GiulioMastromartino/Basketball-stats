@@ -98,6 +98,11 @@
     .shot-made { background-color: #28a745; } /* Green */
     .shot-missed { background-color: #dc3545; } /* Red */
     .shot-opponent { background-color: #f59e0b; } /* Orange/Amber for opponent makes */
+    .shot-opponent.is-miss {
+        background-color: transparent;
+        border: 2px dashed #dc3545;
+        box-shadow: none;
+    }
 
     .shot-tooltip {
         position: absolute;
@@ -1419,7 +1424,7 @@
                     <!-- Opponent Shot Layer -->
                     <div id="opponent-shot-layer">
                         {% for shot in opponent_shots %}
-                        <div class="shot-point shot-opponent"
+                        <div class="shot-point shot-opponent{{ ' is-miss' if shot.result != 'made' else '' }}"
                              style="left: {{ (shot.x / 500 * 100) }}%; top: {{ (shot.y / 470 * 100) }}%;"
                              data-quarter="{{ shot.quarter }}"
                              data-result="{{ shot.result }}"
@@ -1431,22 +1436,30 @@
                 
                 <div class="mt-3">
                     {% set opp_made = opponent_shots|selectattr('result', 'equalto', 'made')|list %}
+                    {% set opp_missed = opponent_shots|selectattr('result', 'equalto', 'missed')|list %}
                     <span class="badge bg-warning text-dark">● Opponent Makes ({{ opp_made|length }})</span>
+                    <span class="badge bg-danger">○ Opponent Misses ({{ opp_missed|length }})</span>
                 </div>
             </div>
 
             <div class="stat-card mt-4">
                 <h6 class="text-uppercase text-muted mb-3 fw-bold letter-spacing-1">Opponent Shot Summary</h6>
                 {% set opp_made = opponent_shots|selectattr('result', 'equalto', 'made')|list %}
+                {% set opp_missed = opponent_shots|selectattr('result', 'equalto', 'missed')|list %}
                 {% set opp_total_pts = opponent_shots|sum(attribute='points')|default(0) %}
+                {% set opp_located = opponent_shots|length %}
                 <div class="row text-center">
                     <div class="col-md-2">
                         <div class="h3 mb-0 fw-bold text-warning">{{ opp_made|length }}</div>
                         <div class="small text-muted">Makes</div>
                     </div>
                     <div class="col-md-2">
-                        <div class="h3 mb-0 fw-bold">{{ opponent_shots|length }}</div>
-                        <div class="small text-muted">Total Shots</div>
+                        <div class="h3 mb-0 fw-bold text-danger">{{ opp_missed|length }}</div>
+                        <div class="small text-muted">Misses</div>
+                    </div>
+                    <div class="col-md-2">
+                        <div class="h3 mb-0 fw-bold">{{ opp_located }}</div>
+                        <div class="small text-muted">Located Shots</div>
                     </div>
                     <div class="col-md-2">
                         <div class="h3 mb-0 fw-bold text-warning">{{ opp_total_pts }}</div>
