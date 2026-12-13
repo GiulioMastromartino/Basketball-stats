@@ -1,0 +1,84 @@
+<!doctype html>
+{# Variant C — "Coach's Brief": stacked maps left, auto coaching notes right. #}
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+    @page { size: A4; margin: 0.8cm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1a202c; font-size: 10px; line-height: 1.4; }
+    .p2-header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px solid #f59e0b; padding-bottom: 6px; margin-bottom: 10px; }
+    .p2-header h1 { margin: 0; font-size: 18px; color: #f59e0b; text-transform: uppercase; letter-spacing: 2px; }
+    .p2-header .sub { font-size: 10px; color: #4a5568; }
+    .layout { display: flex; }
+    .left { width: 46%; margin-right: 14px; }
+    .right { flex: 1; }
+    .map-title { font-size: 10px; font-weight: 800; color: #2c3e50; margin: 0 0 4px 0; display: flex; justify-content: space-between; }
+    .map-title .record { color: #718096; font-weight: 600; }
+    .map-block { margin-bottom: 10px; }
+    .section-title { background: #2c3e50; color: white; padding: 4px 8px; font-size: 11px; font-weight: bold; margin: 0 0 6px 0; border-radius: 3px; }
+    .note { padding: 6px 8px; border: 1px solid #e2e8f0; border-left: 4px solid #f59e0b; border-radius: 4px; background: #fffbeb; margin-bottom: 6px; font-size: 9px; }
+    .note .n { font-weight: 800; color: #92400e; margin-right: 7px; }
+    .card { border: 1px solid #e2e8f0; border-radius: 5px; padding: 7px 9px; background: #f7fafc; margin-bottom: 8px; }
+    .card h3 { margin: 0 0 5px 0; font-size: 10px; color: #2c3e50; text-transform: uppercase; letter-spacing: 0.5px; }
+    .kv { display: flex; justify-content: space-between; font-size: 9px; padding: 2px 0; border-bottom: 1px dashed #e2e8f0; }
+    .kv:last-child { border-bottom: none; }
+    .kv .k { color: #718096; }
+    .kv .v { font-weight: 800; color: #2c3e50; }
+    .leader { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid #e2e8f0; font-size: 9px; }
+    .leader:last-child { border-bottom: none; }
+    .leader .name { font-weight: 700; }
+    .leader .line { color: #4a5568; }
+    .leader .pts { font-weight: 800; font-size: 12px; color: #16a34a; }
+    .footer { margin-top: 10px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 8px; color: #718096; text-align: center; }
+</style>
+</head>
+<body>
+{% from "reports/_halftime_court.html" import court, legend %}
+<div class="p2-header">
+    <h1>Coach's Brief</h1>
+    <div class="sub">{{ date }} vs {{ opponent }} &nbsp;·&nbsp; <b>{{ team_score }} – {{ opp_score }}</b> at the half</div>
+</div>
+
+<div class="layout">
+    <div class="left">
+        <div class="map-block">
+            <div class="map-title"><span>OUR SHOTS</span><span class="record">{{ team_shooting.fgm }}/{{ team_shooting.fga }} · {{ team_shooting.fg_pct|round(0)|int }}%</span></div>
+            {{ court(shot_maps.team, '#16a34a') }}
+            {{ legend('#16a34a', 'Made') }}
+        </div>
+        <div class="map-block">
+            <div class="map-title"><span>{{ opponent|upper }} SHOTS</span><span class="record">{{ opp_shooting.fgm }}/{{ opp_shooting.fga }} · {{ opp_shooting.fg_pct|round(0)|int }}%</span></div>
+            {{ court(shot_maps.opponent, '#ea580c') }}
+            {{ legend('#ea580c', 'Made') }}
+        </div>
+    </div>
+    <div class="right">
+        <div class="section-title">What the numbers say</div>
+        {% for note in insights %}
+        <div class="note"><span class="n">{{ loop.index }}</span><span>{{ note }}</span></div>
+        {% endfor %}
+
+        <div class="card">
+            <h3>{{ opponent }} shooting</h3>
+            <div class="kv"><span class="k">Field goals</span><span class="v">{{ opp_stats.fgm }}/{{ opp_stats.fga }} ({{ opp_stats.fg_pct|round(0)|int }}%)</span></div>
+            <div class="kv"><span class="k">Three pointers</span><span class="v">{{ opp_stats.tpm }}/{{ opp_stats.tpa }} ({{ opp_stats.tp_pct|round(0)|int }}%)</span></div>
+            <div class="kv"><span class="k">Free throws</span><span class="v">{{ opp_stats.ftm }}/{{ opp_stats.fta }} ({{ opp_stats.ft_pct|round(0)|int }}%)</span></div>
+            <div class="kv"><span class="k">Offensive rebounds</span><span class="v">{{ opp_stats.oreb }}</span></div>
+        </div>
+
+        <div class="card">
+            <h3>Our leaders</h3>
+            {% for p in stats[:4] %}
+            <div class="leader">
+                <span class="name">{{ p.player_name }}</span>
+                <span class="line">{{ p.reb }} reb · {{ p.ast }} ast · {{ p.fgm }}/{{ p.fga }} FG</span>
+                <span class="pts">{{ p.points }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="footer">Halftime Coach's Brief · {{ date }} vs {{ opponent }} · Page 2</div>
+</body>
+</html>

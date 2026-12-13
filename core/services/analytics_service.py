@@ -2205,24 +2205,32 @@ class AnalyticsService:
 
         opponent_shots = GameEvent.query.filter(
             GameEvent.game_id == game.id,
-            GameEvent.event_type == "OPP_SCORE",
+            GameEvent.event_type.in_(["OPP_SCORE", "OPP_MISS"]),
             GameEvent.x_loc.isnot(None),
+            GameEvent.y_loc.isnot(None),
         ).all()
 
-        opponent_shot_data = [
-            {
-                "x": s.x_loc,
-                "y": s.y_loc,
-                "result": "made",
-                "quarter": s.quarter,
-                "zone": s.zone if hasattr(s, "zone") else None,
-                "points": json.loads(s.detail).get("points", 0)
-                if s.detail and s.event_type == "OPP_SCORE"
-                else 0,
-            }
-            for s in opponent_shots
-            if s.x_loc is not None and s.y_loc is not None
-        ]
+        opponent_shot_data = []
+        for s in opponent_shots:
+            if s.x_loc is None or s.y_loc is None:
+                continue
+            try:
+                shot_detail = json.loads(s.detail) if s.detail else {}
+            except (json.JSONDecodeError, TypeError):
+                shot_detail = {}
+            if not isinstance(shot_detail, dict):
+                shot_detail = {}
+            opponent_shot_data.append(
+                {
+                    "x": s.x_loc,
+                    "y": s.y_loc,
+                    "result": shot_detail.get("result", "made"),
+                    "shot_type": shot_detail.get("shot_type"),
+                    "quarter": s.quarter,
+                    "zone": s.zone if hasattr(s, "zone") else None,
+                    "points": shot_detail.get("points", 0) or 0,
+                }
+            )
 
         try:
             top_game_lineups_off = LineupAnalytics.get_game_lineup_rankings(

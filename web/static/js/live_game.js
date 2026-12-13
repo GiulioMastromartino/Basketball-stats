@@ -64,6 +64,10 @@ class GameTracker {
         this.pendingMissShot = null;
         this.pendingPlaySelection = null;
         this.pendingTurnover = null;
+        this.pendingOppShot = null;
+        this.pendingOppShotLocation = null;
+        this._pendingOppShotX = null;
+        this._pendingOppShotY = null;
 
         // **NEW: Track last added shot index for retroactive play_id assignment**
         this.lastShotIndex = null;
@@ -105,6 +109,7 @@ class GameTracker {
         // Play selector toggle state
         this.playSelectMode = true;
         this.shotPositionMode = true;
+        this.oppShotPositionMode = true;
 
         // Constants
         this.CONSTANTS = {
@@ -131,6 +136,9 @@ class GameTracker {
         this.renderCachedGamesUI();
         this.loadPlays();
         this.updateShotPositionToggleUI();
+        this.updateOppShotPositionToggleUI();
+        this.updatePlaySelectorToggleUI();
+        this.updateClockToggleUI();
 
         if (restored && Object.keys(this.stats).length > 0) {
             document.getElementById('setup-panel').style.display = 'none';
@@ -174,9 +182,15 @@ class GameTracker {
     // --- PLAY SELECTOR TOGGLE ---
     togglePlaySelector() {
         this.playSelectMode = !this.playSelectMode;
+        this.updatePlaySelectorToggleUI();
+        this.saveState();
+    }
+
+    updatePlaySelectorToggleUI() {
         const btn = document.getElementById('btn-play-selector');
         const status = document.getElementById('play-selector-status');
-        
+        if (!btn || !status) return;
+
         if (this.playSelectMode) {
             btn.classList.remove('btn-secondary');
             btn.classList.add('btn-info');
@@ -188,8 +202,6 @@ class GameTracker {
             status.textContent = 'OFF';
             status.style.color = '#6c757d';
         }
-
-        this.saveState();
     }
 
 
@@ -197,6 +209,30 @@ class GameTracker {
         this.shotPositionMode = !this.shotPositionMode;
         this.updateShotPositionToggleUI();
         this.saveState();
+    }
+
+    toggleOppShotPosition() {
+        this.oppShotPositionMode = !this.oppShotPositionMode;
+        this.updateOppShotPositionToggleUI();
+        this.saveState();
+    }
+
+    updateOppShotPositionToggleUI() {
+        const btn = document.getElementById('btn-opp-shot-position');
+        const status = document.getElementById('opp-shot-position-status');
+        if (!btn || !status) return;
+
+        if (this.oppShotPositionMode) {
+            btn.classList.remove('btn-secondary');
+            btn.classList.add('btn-info');
+            status.textContent = 'ON';
+            status.style.color = '#28a745';
+        } else {
+            btn.classList.remove('btn-info');
+            btn.classList.add('btn-secondary');
+            status.textContent = 'OFF';
+            status.style.color = '#6c757d';
+        }
     }
 
 
@@ -215,15 +251,29 @@ class GameTracker {
     fitFullscreenContent(force) {
         // Shrink the console to fit the viewport height so fullscreen /
         // theater never needs scrolling. Modals live outside
-        // #live-game-shell, so zooming the shell cannot disturb them.
+        // #live-game-shell, so zooming the content cannot disturb them.
+        //
+        // Zoom is applied to the inner .container-fluid, NOT the shell:
+        // zooming the fullscreen/fixed shell itself scales its viewport-
+        // filling box too, leaving dead space on the right and bottom.
+        // The inner box is sized to shell-size / scale in PIXELS so the
+        // zoomed content still spans the full screen. Pixels are used
+        // because browsers disagree on how zoom affects percentage
+        // resolution, but absolute lengths always render at length*zoom.
         //
         // The measure + apply below run synchronously in one task: the
         // browser only paints between tasks, so no intermediate unzoomed
         // frame can ever flash on screen.
         const shell = document.getElementById('live-game-shell');
         if (!shell) return;
+        const inner = shell.querySelector('.container-fluid');
+        if (!inner) return;
+        const tracker = document.getElementById('tracker-panel');
         if (!this._fullscreenElement() && !this._isTheaterMode()) {
-            if (shell.style.zoom) shell.style.zoom = '';
+            if (inner.style.zoom) inner.style.zoom = '';
+            inner.style.width = '';
+            inner.style.minHeight = '';
+            if (tracker) tracker.style.minHeight = '';
             this._lastFitScale = 1;
             this._lastFitHeight = 0;
             this._lastFitApply = 0;
@@ -236,35 +286,61 @@ class GameTracker {
         if (!force && this._lastFitApply && now - this._lastFitApply < 500) {
             return;
         }
-        const previous = shell.style.zoom || '';
-        shell.style.zoom = '';
+        const previous = inner.style.zoom || '';
+        const previousWidth = inner.style.width || '';
+        const previousMinHeight = inner.style.minHeight || '';
+        const previousTrackerMin = tracker ? (tracker.style.minHeight || '') : '';
+        inner.style.zoom = '';
+        inner.style.width = '';
+        inner.style.minHeight = '';
+        if (tracker) tracker.style.minHeight = '';
         const naturalH = shell.scrollHeight;
         // Restore synchronously before any guard can return: clearing only
         // exists to take an unscaled measurement, and everything here runs
         // in one task so no unzoomed frame can paint in between.
-        shell.style.zoom = previous;
+        inner.style.zoom = previous;
+        inner.style.width = previousWidth;
+        inner.style.minHeight = previousMinHeight;
+        if (tracker) tracker.style.minHeight = previousTrackerMin;
         const viewportH = window.innerHeight || document.documentElement.clientHeight;
-        // Skip when content height is effectively unchanged: avoids work and
-        // any visible adjustment during rapid stat tapping.
-        if (this._lastFitHeight && Math.abs(naturalH - this._lastFitHeight) < 24) {
-            return;
-        }
-        this._lastFitHeight = naturalH;
         let scale = 1;
         if (naturalH > viewportH && naturalH > 0 && viewportH > 0) {
             // Coarse 0.05 steps: fractional zoom shimmers on some tablets.
             scale = Math.max(0.4, Math.floor((viewportH / naturalH) * 20) / 20);
         }
+        // Pixel compensation: size the inner box to shell-size / scale so
+        // that after zoom it renders at exactly the shell's width/height.
+        // Floor (not ceil) so rounding can never overflow and spawn a
+        // scrollbar; border-box width ignores any scrollbar gutter.
+        const shellW = shell.getBoundingClientRect().width;
+        const shellH = shell.clientHeight;
+        const nextWidth = scale < 1 ? Math.floor(shellW / scale) + 'px' : '';
+        const nextMinHeight = scale < 1 ? Math.floor(shellH / scale) + 'px' : '';
+        const nextTrackerMin = scale < 1 && tracker
+            ? Math.max(0, Math.floor(shellH / scale) - 24) + 'px'
+            : '';
+        // A shell resize (rotation, pane change) must refit even when the
+        // scale is unchanged: the pixel compensation is size-specific.
+        const dimsChanged = nextWidth !== previousWidth || nextMinHeight !== previousMinHeight;
+        // Skip when content height is effectively unchanged: avoids work and
+        // any visible adjustment during rapid stat tapping.
+        if (!dimsChanged && this._lastFitHeight && Math.abs(naturalH - this._lastFitHeight) < 24) {
+            return;
+        }
         const current = this._lastFitScale || 1;
         // Hysteresis: ignore sub-0.03 wobbles so measurement noise cannot
         // oscillate the zoom (flicker).
-        if (Math.abs(scale - current) < 0.03) {
+        if (!dimsChanged && Math.abs(scale - current) < 0.03) {
             return;
         }
+        this._lastFitHeight = naturalH;
         this._lastFitScale = scale;
         const next = scale >= 1 ? '' : String(scale);
-        if (next !== previous) {
-            shell.style.zoom = next;
+        if (next !== previous || dimsChanged) {
+            inner.style.zoom = next;
+            inner.style.width = nextWidth;
+            inner.style.minHeight = nextMinHeight;
+            if (tracker) tracker.style.minHeight = nextTrackerMin;
             this._lastFitApply = now;
         }
     }
@@ -272,6 +348,22 @@ class GameTracker {
     _isTheaterMode() {
         const shell = document.getElementById('live-game-shell');
         return !!shell && shell.classList.contains('theater-mode');
+    }
+
+    // While fullscreen/theater is active, refit once a second as a final
+    // safety net: some viewport changes deliver no resize event and no net
+    // shell-box change between frames (observed with embedded browsers and
+    // iPad Stage Manager). The fit guards make idle ticks cheap.
+    _startFitWatchdog() {
+        if (this._fitWatchdog) return;
+        this._fitWatchdog = setInterval(() => this.scheduleFitFullscreen(), 1000);
+    }
+
+    _stopFitWatchdog() {
+        if (this._fitWatchdog) {
+            clearInterval(this._fitWatchdog);
+            this._fitWatchdog = null;
+        }
     }
 
     async toggleFullscreen() {
@@ -339,6 +431,11 @@ class GameTracker {
         }
 
         label.textContent = isFullscreen ? 'Exit' : 'Full';
+        if (isFullscreen) {
+            this._startFitWatchdog();
+        } else {
+            this._stopFitWatchdog();
+        }
         this.fitFullscreenContent(true);
     }
 
@@ -811,11 +908,14 @@ class GameTracker {
         this.startingLineup = snapshot.startingLineup || [];
         this.playSelectMode = snapshot.playSelectMode !== false;
         this.shotPositionMode = snapshot.shotPositionMode !== false;
+        this.oppShotPositionMode = snapshot.oppShotPositionMode !== false;
 
         if (snapshot.gameDate) document.getElementById('game-date').value = snapshot.gameDate;
         if (snapshot.opponentName) document.getElementById('opponent').value = snapshot.opponentName;
         if (snapshot.gameType) document.getElementById('game-type').value = snapshot.gameType;
         this.updateShotPositionToggleUI();
+        this.updateOppShotPositionToggleUI();
+        this.updatePlaySelectorToggleUI();
 
         this.saveState();
 
@@ -925,7 +1025,8 @@ class GameTracker {
             startingLineup: this.startingLineup,
             oppRecentActions: this.oppRecentActions,
             playSelectMode: this.playSelectMode,
-            shotPositionMode: this.shotPositionMode
+            shotPositionMode: this.shotPositionMode,
+            oppShotPositionMode: this.oppShotPositionMode
         };
         localStorage.setItem(this.CONSTANTS.STORAGE_KEY, JSON.stringify(state));
     }
@@ -974,11 +1075,14 @@ class GameTracker {
             this.gameSeconds = state.gameSeconds || 0;
             this.playSelectMode = state.playSelectMode !== false;
             this.shotPositionMode = state.shotPositionMode !== false;
+            this.oppShotPositionMode = state.oppShotPositionMode !== false;
 
             if (state.gameDate) document.getElementById('game-date').value = state.gameDate;
             if (state.opponentName) document.getElementById('opponent').value = state.opponentName;
             if (state.gameType) document.getElementById('game-type').value = state.gameType;
             this.updateShotPositionToggleUI();
+            this.updateOppShotPositionToggleUI();
+            this.updatePlaySelectorToggleUI();
 
             return true;
         } catch (e) {
@@ -1264,8 +1368,8 @@ class GameTracker {
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <span class="fw-bold small text-muted" style="width: 40px;">2PT</span>
                                     <div class="btn-group btn-group-sm">
-                                        <button class="btn btn-outline-danger py-0" onclick="gameTracker.updateShooting('${p}', '2pt', -1, -1)">-M</button>
-                                        <button class="btn btn-outline-secondary py-0" onclick="gameTracker.updateShooting('${p}', '2pt', 0, -1)">-A</button>
+                                        <button id="minus-2ptm-${p}" class="btn btn-outline-danger py-0" onclick="gameTracker.updateShooting('${p}', '2pt', -1, -1)" ${(s.fgm - s.tpm) <= 0 ? 'disabled' : ''}>-M</button>
+                                        <button id="minus-2pta-${p}" class="btn btn-outline-secondary py-0" onclick="gameTracker.updateShooting('${p}', '2pt', 0, -1)" ${(s.fga - s.tpa) <= 0 ? 'disabled' : ''}>-A</button>
                                     </div>
                                     <span class="mx-2 fw-bold" id="disp-2pt-${p}">${(s.fgm - s.tpm)}/${(s.fga - s.tpa)}</span>
                                     <div class="btn-group btn-group-sm">
@@ -1278,8 +1382,8 @@ class GameTracker {
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <span class="fw-bold small text-muted" style="width: 40px;">3PT</span>
                                     <div class="btn-group btn-group-sm">
-                                        <button class="btn btn-outline-danger py-0" onclick="gameTracker.updateShooting('${p}', '3pt', -1, -1)">-M</button>
-                                        <button class="btn btn-outline-secondary py-0" onclick="gameTracker.updateShooting('${p}', '3pt', 0, -1)">-A</button>
+                                        <button id="minus-3ptm-${p}" class="btn btn-outline-danger py-0" onclick="gameTracker.updateShooting('${p}', '3pt', -1, -1)" ${s.tpm <= 0 ? 'disabled' : ''}>-M</button>
+                                        <button id="minus-3pta-${p}" class="btn btn-outline-secondary py-0" onclick="gameTracker.updateShooting('${p}', '3pt', 0, -1)" ${s.tpa <= 0 ? 'disabled' : ''}>-A</button>
                                     </div>
                                     <span class="mx-2 fw-bold" id="disp-3pt-${p}">${s.tpm}/${s.tpa}</span>
                                     <div class="btn-group btn-group-sm">
@@ -1694,13 +1798,13 @@ class GameTracker {
     renderStatBox(player, label, key, value, textClass = '', isToV = false) {
         const tovHtml = isToV ? `
             <div class="d-flex justify-content-center align-items-center">
-                <button class="btn btn-sm btn-secondary py-1 px-2 mx-1" style="font-size: 0.95rem; min-width: 36px;" onclick="gameTracker.updateStat('${player}', '${key}', -1)">−</button>
+                <button id="minus-${key}-${player}" class="btn btn-sm btn-secondary py-1 px-2 mx-1" style="font-size: 0.95rem; min-width: 36px;" onclick="gameTracker.updateStat('${player}', '${key}', -1)" ${Number(value) <= 0 ? 'disabled' : ''}>−</button>
                 <span class="h5 m-0 mx-2 fw-bold ${textClass}" id="disp-${key}-${player}">${value}</span>
                 <button class="btn btn-sm btn-danger py-1 px-2 mx-1 fw-bold" style="font-size: 1rem; min-width: 36px;" onclick="gameTracker.recordTurnover('${player}')">+</button>
             </div>
         ` : `
             <div class="d-flex justify-content-center align-items-center">
-                <button class="btn btn-sm btn-secondary py-1 px-2 mx-1" style="font-size: 0.95rem; min-width: 36px;" onclick="gameTracker.updateStat('${player}', '${key}', -1)">−</button>
+                <button id="minus-${key}-${player}" class="btn btn-sm btn-secondary py-1 px-2 mx-1" style="font-size: 0.95rem; min-width: 36px;" onclick="gameTracker.updateStat('${player}', '${key}', -1)" ${Number(value) <= 0 ? 'disabled' : ''}>−</button>
                 <span class="h5 m-0 mx-2 fw-bold ${textClass}" id="disp-${key}-${player}">${value}</span>
                 <button class="btn btn-sm btn-dark py-1 px-2 mx-1" style="font-size: 0.95rem; min-width: 36px;" onclick="gameTracker.updateStat('${player}', '${key}', 1)">+</button>
             </div>
@@ -1754,7 +1858,21 @@ class GameTracker {
         keys.forEach(k => {
             const el = document.getElementById(`disp-${k}-${player}`);
             if (el) el.innerText = s[k];
+            // Decrement buttons are rendered once with the grid; keep their
+            // disabled state in sync so they never get stuck after a bump.
+            const minus = document.getElementById(`minus-${k}-${player}`);
+            if (minus) minus.disabled = Number(s[k]) <= 0;
         });
+
+        // Shooting decrement buttons follow the same rule.
+        const twoM = document.getElementById(`minus-2ptm-${player}`);
+        if (twoM) twoM.disabled = (s.fgm - s.tpm) <= 0;
+        const twoA = document.getElementById(`minus-2pta-${player}`);
+        if (twoA) twoA.disabled = (s.fga - s.tpa) <= 0;
+        const threeM = document.getElementById(`minus-3ptm-${player}`);
+        if (threeM) threeM.disabled = s.tpm <= 0;
+        const threeA = document.getElementById(`minus-3pta-${player}`);
+        if (threeA) threeA.disabled = s.tpa <= 0;
 
         this.updateScoreboard();
         this.renderLiveTipsCard();
@@ -1765,6 +1883,34 @@ class GameTracker {
         let total = 0;
         Object.values(this.stats).forEach(s => total += s.points);
         document.getElementById('scoreboard').innerText = `${total} - ${this.opponentScore}`;
+        this.updateOpponentSummary();
+    }
+
+
+    updateOpponentSummary() {
+        const el = document.getElementById('opp-fg-summary');
+        if (!el) return;
+
+        let fga = 0;
+        let fgm = 0;
+        let tpm = 0;
+
+        (this.gameEvents || []).forEach(ev => {
+            if (!ev || ev.type !== 'OPP_SCORE') return;
+            const detail = ev.detail || {};
+            if (detail.shot_type !== '2pt' && detail.shot_type !== '3pt') return;
+            fga += 1;
+            if (detail.result === 'made') {
+                fgm += 1;
+                if (detail.shot_type === '3pt') tpm += 1;
+            }
+        });
+
+        const pct = fga > 0 ? Math.round((fgm / fga) * 100) : 0;
+        el.classList.toggle('bg-secondary', fga === 0);
+        el.innerText = fga > 0
+            ? `OPP FG ${fgm}/${fga} · ${pct}%${tpm ? ` · ${tpm} 3PM` : ''}`
+            : 'OPP FG 0/0';
     }
 
 
@@ -2381,22 +2527,25 @@ class GameTracker {
     
     confirmOppShot(made) {
         if (!this.pendingOppShot) return;
-        
+
         const { type, points } = this.pendingOppShot;
-        
+        const result = made ? 'made' : 'missed';
+
+        // Log the attempt first so an optional location (added below) attaches
+        // to this exact event rather than "whatever the last OPP_SCORE was".
+        const eventIndex = this.gameEvents.length;
+        this.logEvent('OPP_SCORE', null, {
+            points: made ? points : 0,
+            shot_type: type,
+            result,
+        });
+
         if (made) {
-            // Made shot - log score and show location modal
-            this.logEvent('OPP_SCORE', null, { 
-                points, 
-                shot_type: type,
-                result: 'made' 
-            });
-            
             this.trackOppAction('OPP_SCORE', { points, shot_type: type, result: 'made' });
-            
+
             this.opponentScore += points;
             document.getElementById('opp-score-display').innerText = this.opponentScore;
-            
+
             this.activeLineup.forEach(pName => {
                 if (this.stats[pName]) {
                     this.stats[pName].plus_minus -= points;
@@ -2404,41 +2553,109 @@ class GameTracker {
 
                 this.updateUI(pName);
             });
-            
-            if (type === 'ft') {
-                // Skip location for free throws
+        } else {
+            this.trackOppAction('OPP_SCORE', { points: 0, shot_type: type, result: 'missed' });
+        }
+
+        $('#oppShotModal').modal('hide');
+
+        // Free throws have no meaningful court spot: a make is done, a miss
+        // goes straight to the rebound question.
+        if (type === 'ft') {
+            this.pendingOppShotLocation = null;
+            if (made) {
                 this.pendingOppShot = null;
-                this.pendingOppShotLocation = null;
-                $('#oppShotModal').modal('hide');
                 this.updateScoreboard();
                 this.saveState();
             } else {
-                this.pendingOppShotLocation = { type, points };
-                document.getElementById('opp-shotloc-info').innerText = `${type.toUpperCase()} MADE (${points}PT)`;
-                document.getElementById('opp-shotloc-coords').innerText = '';
-                document.getElementById('btn-confirm-opp-shotloc').disabled = true;
-                
-                const marker = document.getElementById('opp-shotloc-marker');
-                marker.setAttribute('cx', -20);
-                marker.setAttribute('cy', -20);
-                
-                this.setupOppShotLocationClick();
-                
-                $('#oppShotModal').modal('hide');
-                $('#oppShotLocModal').modal('show');
+                // Keep pendingOppShot so confirmOppRebound knows the shot type.
+                this.showOppReboundModal(type);
+                this.updateOpponentSummary();
             }
-        } else {
-            // Missed shot - log as missed (no location) and show rebound modal
-            this.logEvent('OPP_SCORE', null, { 
-                points: 0, 
-                shot_type: type,
-                result: 'missed' 
-            });
-            
-            $('#oppShotModal').modal('hide');
-            $('#oppReboundModal').modal('show');
+            return;
         }
 
+        // 2PT / 3PT — optional location for both makes and misses. A miss
+        // continues to the rebound step after the location is confirmed/skipped.
+        this.openOppShotLocationModal(type, points, result, eventIndex);
+    }
+
+    openOppShotLocationModal(type, points, result, eventIndex) {
+        this.pendingOppShotLocation = { type, points, result, eventIndex };
+        this._pendingOppShotX = null;
+        this._pendingOppShotY = null;
+
+        // Opp shot position disabled: skip the location step entirely.
+        // skipOppShotLocation routes misses to the rebound question and
+        // completes makes, mirroring the our-side shotPositionMode gate.
+        if (!this.oppShotPositionMode) {
+            this.skipOppShotLocation();
+            return;
+        }
+
+        const isMiss = result === 'missed';
+
+        const infoEl = document.getElementById('opp-shotloc-info');
+        const coordsEl = document.getElementById('opp-shotloc-coords');
+        const confirmBtn = document.getElementById('btn-confirm-opp-shotloc');
+        const marker = document.getElementById('opp-shotloc-marker');
+        const titleEl = document.getElementById('opp-shotloc-title');
+        const resultBadge = document.getElementById('opp-shotloc-result');
+        const skipLabel = document.getElementById('opp-shotloc-skip-label');
+        const modalEl = document.getElementById('oppShotLocModal');
+
+        if (infoEl) {
+            infoEl.innerText = isMiss
+                ? `${type.toUpperCase()} MISSED`
+                : `${type.toUpperCase()} MADE (${points}PT)`;
+        }
+        if (coordsEl) coordsEl.innerText = '';
+        if (confirmBtn) {
+            confirmBtn.disabled = true;
+            confirmBtn.classList.toggle('btn-danger', isMiss);
+            confirmBtn.classList.toggle('btn-success', !isMiss);
+            confirmBtn.classList.remove('btn-primary');
+        }
+        if (resultBadge) {
+            resultBadge.innerText = isMiss ? 'MISS' : 'MAKE';
+            resultBadge.className = 'badge ' + (isMiss ? 'bg-danger' : 'bg-success');
+        }
+        if (skipLabel) {
+            skipLabel.innerText = isMiss ? 'Skip → Rebound' : 'Skip';
+        }
+        if (titleEl) {
+            titleEl.innerText = isMiss
+                ? 'Opponent Miss — Location (optional)'
+                : 'Opponent Make — Location';
+        }
+        if (marker) {
+            marker.setAttribute('cx', -20);
+            marker.setAttribute('cy', -20);
+            marker.setAttribute('fill', isMiss ? '#ef4444' : '#22c55e');
+        }
+        if (modalEl) {
+            modalEl.classList.toggle('opp-shotloc--miss', isMiss);
+        }
+
+        this.setupOppShotLocationClick();
+        $('#oppShotLocModal').modal('show');
+    }
+
+    _findLastOppScoreEventIndex() {
+        for (let i = this.gameEvents.length - 1; i >= 0; i--) {
+            if (this.gameEvents[i] && this.gameEvents[i].type === 'OPP_SCORE') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    showOppReboundModal(type) {
+        const label = document.getElementById('opp-rebound-label');
+        if (label && type) {
+            label.innerText = `${type.toUpperCase()} MISS`;
+        }
+        $('#oppReboundModal').modal('show');
     }
 
     confirmOppRebound(reboundType) {
@@ -2549,48 +2766,62 @@ class GameTracker {
 
     confirmOppShotLocation() {
         if (!this.pendingOppShotLocation) return;
-        
-        // Add location to the last OPP_SCORE event
-        if (this._pendingOppShotX !== null && this._pendingOppShotY !== null) {
-            // Find the last OPP_SCORE event
-            for (let i = this.gameEvents.length - 1; i >= 0; i--) {
-                const ev = this.gameEvents[i];
-                if (ev.type === 'OPP_SCORE') {
-                    // Update detail with location
-                    ev.detail = ev.detail || {};
-                    ev.detail.x_loc = this._pendingOppShotX;
-                    ev.detail.y_loc = this._pendingOppShotY;
-                    // Also add at top level for easier access
-                    ev.x_loc = this._pendingOppShotX;
-                    ev.y_loc = this._pendingOppShotY;
-                    break;
-                }
 
+        const pending = this.pendingOppShotLocation;
+        const result = pending.result || 'made';
+        const hasPoint = this._pendingOppShotX !== null && this._pendingOppShotY !== null;
+
+        if (hasPoint) {
+            const targetIndex = (typeof pending.eventIndex === 'number')
+                ? pending.eventIndex
+                : this._findLastOppScoreEventIndex();
+            const ev = this.gameEvents[targetIndex];
+            if (ev && ev.type === 'OPP_SCORE') {
+                ev.detail = ev.detail || {};
+                ev.detail.x_loc = this._pendingOppShotX;
+                ev.detail.y_loc = this._pendingOppShotY;
+                // Also mirror at top level; the backend reads these directly.
+                ev.x_loc = this._pendingOppShotX;
+                ev.y_loc = this._pendingOppShotY;
             }
-
         }
 
-        
         this.pendingOppShotLocation = null;
         this._pendingOppShotX = null;
         this._pendingOppShotY = null;
-        
+
         $('#oppShotLocModal').modal('hide');
-        this.pendingOppShot = null;
         this.updateScoreboard();
-        this.saveState();
+
+        if (result === 'missed') {
+            // Keep pendingOppShot so the rebound step knows the shot type.
+            this.showOppReboundModal(pending.type);
+            this.saveState();
+        } else {
+            this.pendingOppShot = null;
+            this.saveState();
+        }
     }
 
 
     skipOppShotLocation() {
+        const pending = this.pendingOppShotLocation;
+        const result = pending ? (pending.result || 'made') : 'made';
+
         this.pendingOppShotLocation = null;
         this._pendingOppShotX = null;
         this._pendingOppShotY = null;
-        
+
         $('#oppShotLocModal').modal('hide');
-        this.pendingOppShot = null;
         this.updateScoreboard();
-        this.saveState();
+
+        if (result === 'missed') {
+            this.showOppReboundModal(pending ? pending.type : null);
+            this.saveState();
+        } else {
+            this.pendingOppShot = null;
+            this.saveState();
+        }
     }
 
     
@@ -2627,7 +2858,18 @@ class GameTracker {
             btn.classList.add('btn-danger');
         }
 
+        this.updateClockToggleUI();
         this.saveState();
+    }
+
+    // The whole scoreboard clock block is the start/stop control; reflect
+    // the running state on it (ring + hint), no extra icon button.
+    updateClockToggleUI() {
+        const block = document.getElementById('clock-toggle-block');
+        if (block) {
+            block.classList.toggle('clock-running', this.isClockRunning);
+            block.title = this.isClockRunning ? 'Tap to stop the clock' : 'Tap to start the clock';
+        }
     }
 
 
@@ -2648,7 +2890,8 @@ class GameTracker {
             lineupHistory: JSON.parse(JSON.stringify(this.lineupHistory)),
             startingLineup: [...this.startingLineup],
             playSelectMode: this.playSelectMode,
-            shotPositionMode: this.shotPositionMode
+            shotPositionMode: this.shotPositionMode,
+            oppShotPositionMode: this.oppShotPositionMode
         };
     }
 
@@ -2727,24 +2970,33 @@ class GameTracker {
 
 
     nextQuarter() {
-        if (this.quarter === 2) {
-            if (confirm('End of Q2 - Generate Half-Time Summary PDF?')) {
-                this.generateHalftimePDF();
-            }
+        const next = this.quarter + 1;
+        document.getElementById('next-quarter-title').innerText = `End Q${this.quarter}?`;
+        document.getElementById('next-quarter-info').innerText =
+            `Start Q${next} and reset the quarter clock. The game clock will stop.`;
+        document.getElementById('next-quarter-confirm').innerText = `Start Q${next}`;
+        // Half-time PDF option only makes sense at the end of Q2.
+        document.getElementById('next-quarter-pdf-row').style.display =
+            this.quarter === 2 ? '' : 'none';
+        $('#nextQuarterModal').modal('show');
+    }
 
+    confirmNextQuarter() {
+        $('#nextQuarterModal').modal('hide');
+
+        if (this.quarter === 2 && document.getElementById('next-quarter-pdf').checked) {
+            this.generateHalftimePDF();
         }
 
-        
         if (this.isClockRunning) this.toggleClock();
-        
+
         this.logEvent('NEXT_QUARTER', null, { from_quarter: this.quarter, to_quarter: this.quarter + 1 });
-        
+
         this.quarter++;
         this.quarterSeconds = 0;
         this.updateQuarterDisplay();
+        this.updateClockDisplay();
         this.saveState();
-        
-        alert(`Started Quarter ${this.quarter}`);
     }
 
     

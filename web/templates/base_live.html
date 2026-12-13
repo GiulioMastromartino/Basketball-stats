@@ -136,6 +136,43 @@
                 }
             }
 
+            /* Tablet (iPad Pro landscape 1366 / portrait 1024, 11" devices)
+               and small laptops: collapse the navigation to an icon rail so
+               the page keeps usable width. Wider desktop keeps the full
+               sidebar. */
+            @media (min-width: 769px) and (max-width: 1366px) {
+                .sidebar {
+                    width: 84px;
+                    padding: 1rem 0.5rem;
+                }
+                .sidebar-brand {
+                    justify-content: center;
+                    gap: 0;
+                    padding: 0;
+                    margin-bottom: 28px;
+                    font-size: 0;
+                }
+                .sidebar-brand i {
+                    font-size: 24px;
+                }
+                .nav-list {
+                    width: 100%;
+                }
+                .nav-item a {
+                    justify-content: center;
+                    gap: 0;
+                    padding: 12px 0;
+                    font-size: 0;
+                }
+                .nav-item a i {
+                    font-size: 1.15rem;
+                }
+                .main-content {
+                    margin-left: 84px;
+                    padding: var(--spacing-md);
+                }
+            }
+
             /* HoopsLab dark theme (do not override with light values) */
             :root {
                 --bg-body: var(--hs-bg-main);
