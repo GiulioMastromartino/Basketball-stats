@@ -28,8 +28,39 @@ def _deny_auditor():
     (gm_required issues an HTML redirect, which is wrong for this JSON API —
     hence the explicit check following the repo's JSON-403 convention.)
     """
+    from flask import current_app
+
+    if current_app.config.get("LOGIN_DISABLED", False):
+        return None
     if getattr(current_user, "is_auditor", False):
         return jsonify({"error": "Auditors have read-only access"}), 403
+    return None
+
+
+def _require_coach_or_gm(team_id):
+    """Share-link mutations need GM or team-coach authority (never auditor).
+
+    Mirrors the coaching toolkit: the GM path is organization-level, while
+    the coach path is scoped to the session team.
+    """
+    from flask import current_app
+
+    if current_app.config.get("LOGIN_DISABLED", False):
+        return None
+    denied = _deny_auditor()
+    if denied:
+        return denied
+    if getattr(current_user, "is_gm", False):
+        return None
+    try:
+        from core.models import TeamAssignment
+        coach = TeamAssignment.query.filter_by(
+            user_id=getattr(current_user, "id", None),
+            team_id=team_id, is_coach=True).first()
+    except Exception:
+        coach = None
+    if coach is None:
+        return jsonify({"error": "Coach or GM access required"}), 403
     return None
 
 
@@ -163,6 +194,9 @@ def create_share():
     team_id = session.get("current_team_id")
     if not team_id:
         return jsonify({"error": "No team context"}), 400
+    role_denied = _require_coach_or_gm(team_id)
+    if role_denied:
+        return role_denied
     data = request.get_json(silent=True) or {}
     target_type = (data.get("target_type") or "").strip().lower()
     target_id = data.get("target_id")
@@ -258,6 +292,9 @@ def revoke_share(link_id):
     if not _session_team_is_fresh():
         return jsonify({"error": "Team assignment changed, pick a team"}), 403
     team_id = session.get("current_team_id")
+    role_denied = _require_coach_or_gm(team_id)
+    if role_denied:
+        return role_denied
     link = ShareLink.query.filter_by(id=link_id, team_id=team_id).first()
     if link is None:
         return jsonify({"error": "Not found"}), 404
@@ -327,7 +364,12 @@ def comms_preview():
 
     Body: ``{"template": "postgame_whatsapp", "game_id": 1}``.
     """
-    from core.comms_templates import TEMPLATES, postgame_context, render
+    from core.comms_templates import (
+        TEMPLATES,
+        parent_digest_context,
+        postgame_context,
+        render,
+    )
 
     data = request.get_json(silent=True) or {}
     name = (data.get("template") or "").strip()
@@ -342,8 +384,19 @@ def comms_preview():
     game = Game.query.filter_by(id=game_id, team_id=team_id).first()
     if game is None:
         return jsonify({"error": "Not found"}), 404
-    stats = PlayerStat.query.filter_by(game_id=game.id).all()
-    text = render(name, postgame_context(_team_name(team_id), game, stats))
+    team_name = _team_name(team_id)
+    if name == "parent_digest":
+        games = Game.query.filter_by(team_id=team_id).all()
+        game_ids = [g.id for g in games]
+        stats = (
+            PlayerStat.query.filter(PlayerStat.game_id.in_(game_ids)).all()
+            if game_ids else []
+        )
+        context = parent_digest_context(team_name, games, stats)
+    else:
+        stats = PlayerStat.query.filter_by(game_id=game.id).all()
+        context = postgame_context(team_name, game, stats)
+    text = render(name, context)
     from core.usage_meter import bump as _bump_usage
     _bump_usage("comms_previews", team_id=team_id)
     return jsonify({"template": name, "text": text}), 200

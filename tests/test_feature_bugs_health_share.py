@@ -127,3 +127,189 @@ class TestHealthSyncProbe:
         assert resp.get_json()["whatsapp"] == "open"
 
 
+# ---------------------------------------------------------------------------
+# FB-15: parent_digest template context
+# ---------------------------------------------------------------------------
+
+
+def _add_game(db_session, team, *, opponent, result, team_score,
+              opponent_score, sort_date):
+    game = Game(
+        date=sort_date, opponent=opponent, team_score=team_score,
+        opponent_score=opponent_score, result=result, game_type="Season",
+        sort_date=sort_date, source="MANUAL", team_id=team.id,
+    )
+    db_session.add(game)
+    db_session.commit()
+    return game
+
+
+def _add_stat(db_session, game, player_name, points):
+    stat = PlayerStat(game_id=game.id, player_name=player_name,
+                      points=points, minutes="20:00")
+    db_session.add(stat)
+    db_session.commit()
+    return stat
+
+
+class TestParentDigestPreview:
+    def test_parent_digest_renders_team_stats(
+            self, admin_client, db_session, default_org, default_team):
+        g1 = _add_game(db_session, default_team, opponent="Rivals",
+                       result="W", team_score=80, opponent_score=70,
+                       sort_date="2024-01-01")
+        g2 = _add_game(db_session, default_team, opponent="Others",
+                       result="L", team_score=65, opponent_score=70,
+                       sort_date="2024-01-08")
+        # Player A: 20 & 10 -> 15.0 PPG; Player B: 12 & 14 -> 13.0 PPG.
+        _add_stat(db_session, g1, "Player A", 20)
+        _add_stat(db_session, g1, "Player B", 12)
+        _add_stat(db_session, g2, "Player A", 10)
+        _add_stat(db_session, g2, "Player B", 14)
+
+        other_team = Team(name="Other Team", organization_id=default_org.id,
+                          slug="other-digest-team")
+        db_session.add(other_team)
+        db_session.commit()
+        g_other = _add_game(db_session, other_team, opponent="X", result="W",
+                            team_score=100, opponent_score=50,
+                            sort_date="2024-01-02")
+        _add_stat(db_session, g_other, "Other Star", 50)
+
+        resp = admin_client.post(
+            "/share/comms-preview",
+            json={"template": "parent_digest", "game_id": g1.id})
+        assert resp.status_code == 200
+        text = resp.get_json()["text"]
+        assert "{{" not in text
+        assert "Test Team" in text
+        assert "Games: 2" in text
+        assert "(1W-1L)" in text
+        assert "Top scorer: Player A (15.0 PPG)" in text
+        assert "Other Star" not in text
+        assert "Other Team" not in text
+
+
+# ---------------------------------------------------------------------------
+# FB-16: share link mutations are GM/coach-only
+# ---------------------------------------------------------------------------
+
+
+def _make_member(db_session, org, team, username, *, is_gm=False,
+                 is_coach=False, is_auditor=False):
+    user = User(username=username, email=f"{username}@t.com",
+                organization_id=org.id, is_auditor=is_auditor)
+    user.set_password("pw123456")
+    db_session.add(user)
+    db_session.flush()
+    db_session.add(OrganizationMembership(
+        user_id=user.id, organization_id=org.id, is_gm=is_gm))
+    db_session.add(TeamAssignment(
+        user_id=user.id, team_id=team.id, is_coach=is_coach))
+    db_session.commit()
+    return user
+
+
+def _login_as(client, user, team):
+    with client.session_transaction() as sess:
+        sess["_user_id"] = str(user.id)
+        sess["_fresh"] = True
+        sess["current_team_id"] = team.id
+        sess["current_team_name"] = team.name
+
+
+def _seed_share_link(db_session, team, game, user=None):
+    link = ShareLink(
+        team_id=team.id, target_type="game", target_id=game.id,
+        token="fb16-existing-token", expires_at=datetime.utcnow()
+        + timedelta(days=7), revoked=False,
+        created_by=user.id if user else None,
+    )
+    db_session.add(link)
+    db_session.commit()
+    return link
+
+
+class TestShareRoleCheck:
+    def test_editor_cannot_create_or_revoke_share_link(
+            self, auth_client, db_session, editor_user, default_team):
+        game = _add_game(db_session, default_team, opponent="Rivals",
+                         result="W", team_score=80, opponent_score=70,
+                         sort_date="2024-01-01")
+        resp = auth_client.post(
+            "/share", json={"target_type": "game", "target_id": game.id})
+        assert resp.status_code == 403
+        assert resp.get_json()["error"] == "Coach or GM access required"
+        assert ShareLink.query.count() == 0
+
+        link = _seed_share_link(db_session, default_team, game, editor_user)
+        resp = auth_client.delete(f"/share/{link.id}")
+        assert resp.status_code == 403
+        assert resp.get_json()["error"] == "Coach or GM access required"
+        assert ShareLink.query.get(link.id).revoked is False
+
+    def test_auditor_still_blocked_from_share_mutations(
+            self, client, db_session, default_org, default_team):
+        game = _add_game(db_session, default_team, opponent="Rivals",
+                         result="W", team_score=80, opponent_score=70,
+                         sort_date="2024-01-01")
+        auditor = _make_member(
+            db_session, default_org, default_team, "fb16_auditor",
+            is_coach=True, is_auditor=True)
+        _login_as(client, auditor, default_team)
+        resp = client.post(
+            "/share", json={"target_type": "game", "target_id": game.id})
+        assert resp.status_code == 403
+        assert "read-only" in resp.get_json()["error"]
+        assert ShareLink.query.count() == 0
+
+        link = _seed_share_link(db_session, default_team, game, auditor)
+        resp = client.delete(f"/share/{link.id}")
+        assert resp.status_code == 403
+        assert ShareLink.query.get(link.id).revoked is False
+
+    def test_non_gm_coach_can_create_and_revoke(
+            self, client, db_session, default_org, default_team):
+        game = _add_game(db_session, default_team, opponent="Rivals",
+                         result="W", team_score=80, opponent_score=70,
+                         sort_date="2024-01-01")
+        coach = _make_member(
+            db_session, default_org, default_team, "fb16_coach",
+            is_gm=False, is_coach=True)
+        _login_as(client, coach, default_team)
+        resp = client.post(
+            "/share", json={"target_type": "game", "target_id": game.id})
+        assert resp.status_code == 201
+        link_id = resp.get_json()["id"]
+        resp = client.delete(f"/share/{link_id}")
+        assert resp.status_code == 200
+        assert ShareLink.query.get(link_id).revoked is True
+
+    def test_gm_can_create_and_revoke(
+            self, admin_client, db_session, default_team):
+        game = _add_game(db_session, default_team, opponent="Rivals",
+                         result="W", team_score=80, opponent_score=70,
+                         sort_date="2024-01-01")
+        resp = admin_client.post(
+            "/share", json={"target_type": "game", "target_id": game.id})
+        assert resp.status_code == 201
+        link_id = resp.get_json()["id"]
+        resp = admin_client.delete(f"/share/{link_id}")
+        assert resp.status_code == 200
+        assert ShareLink.query.get(link_id).revoked is True
+
+    def test_login_disabled_allows_share_mutation(
+            self, client, db_session, default_team):
+        game = _add_game(db_session, default_team, opponent="Rivals",
+                         result="W", team_score=80, opponent_score=70,
+                         sort_date="2024-01-01")
+        client.application.config["LOGIN_DISABLED"] = True
+        with client.session_transaction() as sess:
+            sess["current_team_id"] = default_team.id
+        resp = client.post(
+            "/share", json={"target_type": "game", "target_id": game.id})
+        assert resp.status_code == 201
+        link_id = resp.get_json()["id"]
+        resp = client.delete(f"/share/{link_id}")
+        assert resp.status_code == 200
+        assert ShareLink.query.get(link_id).revoked is True

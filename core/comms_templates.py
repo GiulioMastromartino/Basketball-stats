@@ -64,3 +64,33 @@ def postgame_context(team_name: str, game, stat_rows) -> dict:
         "top_scorer": top_name,
         "top_points": top_points,
     }
+
+
+def parent_digest_context(team_name: str, games, stat_rows) -> dict:
+    """Build merge-tag context for the team-scoped parent weekly digest."""
+    games = list(games or [])
+    wins = sum(1 for g in games if getattr(g, "result", "") == "W")
+    losses = sum(1 for g in games if getattr(g, "result", "") == "L")
+
+    totals, counts = {}, {}
+    for row in stat_rows or []:
+        name = getattr(row, "player_name", None)
+        if not name:
+            continue
+        totals[name] = totals.get(name, 0) + int(getattr(row, "points", 0) or 0)
+        counts[name] = counts.get(name, 0) + 1
+
+    top_name, top_ppg = "—", 0.0
+    for name, total in totals.items():
+        ppg = round(total / counts[name], 1)
+        if ppg > top_ppg:
+            top_name, top_ppg = name, ppg
+
+    return {
+        "team": team_name or "Us",
+        "games_played": len(games),
+        "wins": wins,
+        "losses": losses,
+        "top_scorer": top_name,
+        "top_points": round(top_ppg, 1),
+    }
