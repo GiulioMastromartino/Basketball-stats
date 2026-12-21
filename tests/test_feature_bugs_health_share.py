@@ -3,6 +3,8 @@
 
 from datetime import datetime, timedelta
 
+import pytest
+
 from core.models import (
     Game,
     OrganizationMembership,
@@ -317,6 +319,27 @@ class TestShareRoleCheck:
         resp = admin_client.delete(f"/share/{link_id}")
         assert resp.status_code == 200
         assert ShareLink.query.get(link_id).revoked is True
+
+    def test_role_query_db_error_is_not_masked_as_403(
+            self, auth_client, db_session, default_team, monkeypatch):
+        game = _add_game(db_session, default_team, opponent="Rivals",
+                         result="W", team_score=80, opponent_score=70,
+                         sort_date="2024-01-01")
+
+        class _FailingQuery:
+            @staticmethod
+            def filter_by(*args, **kwargs):
+                raise RuntimeError("database unavailable")
+
+        class _FailingTeamAssignment:
+            query = _FailingQuery()
+
+        monkeypatch.setattr(
+            "web.routes.share.TeamAssignment", _FailingTeamAssignment)
+        with pytest.raises(RuntimeError, match="database unavailable"):
+            auth_client.post(
+                "/share", json={"target_type": "game", "target_id": game.id})
+        assert ShareLink.query.count() == 0
 
     def test_login_disabled_allows_share_mutation(
             self, client, db_session, default_team):

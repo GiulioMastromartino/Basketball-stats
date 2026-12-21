@@ -13,7 +13,7 @@ from flask import Blueprint, jsonify, request, send_file, session, url_for
 from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
 
-from core.models import Game, Player, PlayerStat, ShareLink, db
+from core.models import Game, Player, PlayerStat, ShareLink, TeamAssignment, db
 from web.decorators import team_access_required
 
 share_bp = Blueprint("share", __name__)
@@ -52,13 +52,10 @@ def _require_coach_or_gm(team_id):
         return denied
     if getattr(current_user, "is_gm", False):
         return None
-    try:
-        from core.models import TeamAssignment
-        coach = TeamAssignment.query.filter_by(
-            user_id=getattr(current_user, "id", None),
-            team_id=team_id, is_coach=True).first()
-    except Exception:
-        coach = None
+    # Let database errors surface (500) instead of masking them as a 403.
+    coach = TeamAssignment.query.filter_by(
+        user_id=getattr(current_user, "id", None),
+        team_id=team_id, is_coach=True).first()
     if coach is None:
         return jsonify({"error": "Coach or GM access required"}), 403
     return None
