@@ -138,7 +138,10 @@ def game_recap_json(game_id):
 @team_access_required
 def game_summary_pdf(game_id):
     """Generate full game summary PDF"""
-    filename, pdf_bytes = generate_game_pdf_bytes(game_id)
+    team_id = session.get("current_team_id")
+    if team_id is None:
+        abort(404)
+    filename, pdf_bytes = generate_game_pdf_bytes(game_id, team_id=team_id)
 
     if not pdf_bytes:
         return jsonify({"error": "No stats for this game or game not found"}), 404
@@ -581,7 +584,10 @@ def _render_pdf(html, filename):
 @team_access_required
 def visual_game_report_pdf(game_id):
     """Generate visual game report with score worm, quarterly flow, four factors."""
-    filename, pdf_bytes = generate_visual_game_report_bytes(game_id)
+    team_id = session.get("current_team_id")
+    if team_id is None:
+        abort(404)
+    filename, pdf_bytes = generate_visual_game_report_bytes(game_id, team_id=team_id)
 
     if not pdf_bytes:
         return jsonify({"error": "Could not generate visual report"}), 404
@@ -645,9 +651,14 @@ def lineup_report_pdf():
 @team_access_required
 def player_scouting_card_pdf(player_name):
     """Generate player scouting card with shot chart and hot zones."""
+    team_id = session.get("current_team_id")
+    if team_id is None:
+        abort(404)
     game_type = _get_game_type()
 
-    filename, pdf_bytes = generate_player_scouting_card_bytes(player_name, game_type)
+    filename, pdf_bytes = generate_player_scouting_card_bytes(
+        player_name, game_type, team_id=team_id
+    )
 
     if not pdf_bytes:
         return jsonify({"error": "No data for player"}), 404
@@ -668,10 +679,18 @@ def player_scouting_card_pdf(player_name):
 @team_access_required
 def season_trend_report_pdf():
     """Generate season trend report with rolling averages."""
+    team_id = session.get("current_team_id")
+    if team_id is None:
+        abort(404)
     game_type = _get_game_type(default="Season")
     player_name = request.args.get("player", None)
 
-    filename, pdf_bytes = generate_season_trend_report_bytes(player_name, game_type)
+    filename, pdf_bytes = generate_season_trend_report_bytes(
+        player_name, game_type, team_id=team_id
+    )
+
+    if not pdf_bytes:
+        return jsonify({"error": "No data for season trends"}), 404
 
     pdf_io = BytesIO(pdf_bytes)
     pdf_io.seek(0)
@@ -689,9 +708,15 @@ def season_trend_report_pdf():
 @team_access_required
 def clutch_report_pdf():
     """Generate clutch time performance report."""
+    team_id = session.get("current_team_id")
+    if team_id is None:
+        abort(404)
     game_type = _get_game_type(default="Season")
 
-    filename, pdf_bytes = generate_clutch_report_bytes(game_type)
+    filename, pdf_bytes = generate_clutch_report_bytes(game_type, team_id=team_id)
+
+    if not pdf_bytes:
+        return jsonify({"error": "No data for clutch report"}), 404
 
     pdf_io = BytesIO(pdf_bytes)
     pdf_io.seek(0)

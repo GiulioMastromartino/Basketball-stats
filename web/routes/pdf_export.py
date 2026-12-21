@@ -1,5 +1,6 @@
 from flask import Blueprint, send_file, request, jsonify, session, abort
 from flask_login import login_required
+from werkzeug.exceptions import HTTPException
 from web.decorators import team_access_required
 from core.pdf_exports import PlaysBasedPDFGenerator
 from core.models import Game, Player
@@ -19,13 +20,15 @@ pdf_export_bp = Blueprint("pdf_export", __name__)
 @team_access_required
 def export_game_pdf(game_id):
     """Export professional game report PDF."""
+    game = Game.query.filter_by(
+        id=game_id, team_id=session.get('current_team_id')
+    ).first()
+    if not game:
+        abort(404)
     try:
         generator = PlaysBasedPDFGenerator()
         pdf_buffer = generator.generate_game_report_pdf(game_id)
-        
-        game = Game.query.filter_by(id=game_id, team_id=session.get('current_team_id')).first()
-        if not game:
-            abort(404)
+
         filename = f"Game_Report_{game.opponent.replace(' ', '_')}_{game.date}.pdf"
         
         return send_file(
@@ -34,6 +37,8 @@ def export_game_pdf(game_id):
             as_attachment=True,
             download_name=filename
         )
+    except HTTPException:
+        raise
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -60,9 +65,12 @@ def export_player_pdf(player_id):
 @team_access_required
 def export_team_pdf():
     """Export professional team-wide report PDF."""
+    team_id = session.get('current_team_id')
+    if team_id is None:
+        abort(404)
     try:
         generator = PlaysBasedPDFGenerator()
-        pdf_buffer = generator.generate_team_report_pdf()
+        pdf_buffer = generator.generate_team_report_pdf(team_id=team_id)
         
         filename = "Team_Statistical_Report.pdf"
         
