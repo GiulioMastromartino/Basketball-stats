@@ -90,14 +90,27 @@ def sync():
     except Exception as e:
         snapshot = {"error": f"health check failed: {e}", "championships": []}
 
-    champs = snapshot.get("championships")
-    if not isinstance(champs, list):
-        champs = []
+    raw_champs = snapshot.get("championships")
+    if not isinstance(raw_champs, list):
+        raw_champs = []
+    champs = []
+    for c in raw_champs:
+        # Defensive: malformed snapshot entries must never raise a 500.
+        if not isinstance(c, dict):
+            continue
+        recent_errors = c.get("recent_errors")
+        champs.append({
+            "id": c.get("id"),
+            "display_name": c.get("display_name"),
+            "stale": bool(c.get("stale")),
+            "recent_errors": recent_errors if isinstance(recent_errors, list)
+            else [],
+        })
     error = snapshot.get("error")
 
     if error:
         status = "unknown"
-    elif any(c.get("stale") or c.get("recent_errors") for c in champs):
+    elif any(c["stale"] or c["recent_errors"] for c in champs):
         status = "stale"
     else:
         status = "ok"
@@ -106,15 +119,7 @@ def sync():
         "status": status,
         "whatsapp": _whatsapp_state(),
         "count": len(champs),
-        "championships": [
-            {
-                "id": c.get("id"),
-                "display_name": c.get("display_name"),
-                "stale": bool(c.get("stale")),
-                "recent_errors": c.get("recent_errors") or [],
-            }
-            for c in champs
-        ],
+        "championships": champs,
     }
     if error:
         payload["error"] = error

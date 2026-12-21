@@ -145,6 +145,41 @@ class TestSyncProbe:
         assert "db exploded" in data["error"]
         assert data["whatsapp"] == "unknown"
 
+    def test_non_dict_championship_entries_ignored(self, client, monkeypatch):
+        self._patch(monkeypatch, {
+            "championships": [
+                "not-a-dict", None, 42,
+                {"id": 7, "display_name": "Fresh", "stale": False,
+                 "recent_errors": []},
+            ],
+            "count": 4,
+        })
+        resp = client.get("/health/sync")
+        assert resp.status_code == 200
+        data = json.loads(resp.data)
+        assert data["status"] == "ok"
+        assert data["count"] == 1
+        assert data["championships"] == [{
+            "id": 7, "display_name": "Fresh", "stale": False,
+            "recent_errors": [],
+        }]
+
+    def test_non_list_recent_errors_normalized(self, client, monkeypatch):
+        self._patch(monkeypatch, {
+            "championships": [
+                {"id": 8, "display_name": "Weird", "stale": False,
+                 "recent_errors": "boom"},
+                {"id": 9, "display_name": "Weirder", "stale": False,
+                 "recent_errors": {"oops": True}},
+            ],
+            "count": 2,
+        })
+        resp = client.get("/health/sync")
+        assert resp.status_code == 200
+        data = json.loads(resp.data)
+        assert data["status"] == "ok"
+        assert all(c["recent_errors"] == [] for c in data["championships"])
+
     def test_check_script_runs(self, capsys):
         from jobs.check_sync_health import main
         rc = main(["--championship", "999999"])
