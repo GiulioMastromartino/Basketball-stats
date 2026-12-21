@@ -59,6 +59,92 @@ class TestSyncProbe:
         data = json.loads(resp.data)
         assert data["status"] in ("ok", "stale", "unknown")
 
+    def _patch(self, monkeypatch, snapshot, whatsapp="open"):
+        import core.services.whatsapp_service as wa
+        import core.sync_diff as sync_diff
+
+        monkeypatch.setattr(sync_diff, "sync_health_snapshot",
+                            lambda championship_id=None: snapshot)
+        monkeypatch.setattr(wa, "get_connection_state", lambda: whatsapp)
+
+    def test_ok_200(self, client, monkeypatch):
+        self._patch(monkeypatch, {
+            "championships": [{
+                "id": 1, "display_name": "Fresh Champ",
+                "stale": False, "recent_errors": [],
+            }],
+            "count": 1,
+        })
+        resp = client.get("/health/sync")
+        assert resp.status_code == 200
+        data = json.loads(resp.data)
+        assert data["status"] == "ok"
+        assert data["whatsapp"] == "open"
+        assert data["count"] == 1
+        assert data["championships"][0]["id"] == 1
+        assert "error" not in data
+
+    def test_stale_503(self, client, monkeypatch):
+        self._patch(monkeypatch, {
+            "championships": [{
+                "id": 2, "display_name": "Old Champ",
+                "stale": True, "recent_errors": [],
+            }],
+            "count": 1,
+        }, whatsapp="connecting")
+        resp = client.get("/health/sync")
+        assert resp.status_code == 503
+        data = json.loads(resp.data)
+        assert data["status"] == "stale"
+        assert data["whatsapp"] == "connecting"
+
+    def test_recent_errors_503(self, client, monkeypatch):
+        self._patch(monkeypatch, {
+            "championships": [{
+                "id": 3, "display_name": "Erroring Champ",
+                "stale": False, "recent_errors": ["boom"],
+            }],
+            "count": 1,
+        })
+        resp = client.get("/health/sync")
+        assert resp.status_code == 503
+        data = json.loads(resp.data)
+        assert data["status"] == "stale"
+        assert data["championships"][0]["recent_errors"] == ["boom"]
+
+    def test_unknown_503(self, client, monkeypatch):
+        self._patch(monkeypatch, {
+            "error": "sidecar unavailable: no db",
+            "championships": [],
+        }, whatsapp="unknown")
+        resp = client.get("/health/sync")
+        assert resp.status_code == 503
+        data = json.loads(resp.data)
+        assert data["status"] == "unknown"
+        assert "sidecar unavailable" in data["error"]
+        assert data["whatsapp"] == "unknown"
+        assert data["count"] == 0
+
+    def test_snapshot_exception_and_whatsapp_defensive(
+            self, client, monkeypatch):
+        import core.services.whatsapp_service as wa
+        import core.sync_diff as sync_diff
+
+        def boom(championship_id=None):
+            raise RuntimeError("db exploded")
+
+        def wa_boom():
+            raise RuntimeError("wa exploded")
+
+        monkeypatch.setattr(sync_diff, "sync_health_snapshot", boom)
+        monkeypatch.setattr(wa, "get_connection_state", wa_boom)
+        resp = client.get("/health/sync")
+        assert resp.status_code == 503
+        data = json.loads(resp.data)
+        assert data["status"] == "unknown"
+        assert "db exploded" in data["error"]
+        assert data["whatsapp"] == "unknown"
+
     def test_check_script_runs(self, capsys):
         from jobs.check_sync_health import main
         rc = main(["--championship", "999999"])
