@@ -635,6 +635,9 @@ def save_live_game():
 def upload_game():
     """Upload a CSV, PDF, or JSON file to add a game"""
     if request.method == "POST":
+        if getattr(current_user, "is_auditor", False):
+            flash("Auditors have read-only access.", "danger")
+            return redirect(url_for("main.upload_game"))
         team_id = session.get("current_team_id")
         import_type = request.form.get("import_type", "csv").lower().strip()
         if import_type not in {"csv", "pdf", "json"}:
@@ -1154,6 +1157,9 @@ def upload_game_revalidate():
 @team_access_required
 def upload_game_commit():
     """Import a wizard-validated CSV. Commits ONLY when validation passes."""
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     from core.validators import parse_import_date
 
     try:
@@ -1410,6 +1416,9 @@ def upload_game_revalidate_pdf():
 @team_access_required
 def upload_game_commit_pdf():
     """Import a wizard-validated PDF. Commits ONLY when validation passes."""
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     from core.validators import parse_import_date
 
     try:

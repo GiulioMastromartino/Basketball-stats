@@ -24,7 +24,7 @@ from core.csv_processor import CSVProcessor
 from core.parser import parse_game_pdf
 from core.services import create_game_from_live_data
 from core.services.game_service import DuplicateGameError
-from web.decorators import team_access_required
+from web.decorators import auditor_write_guard, team_access_required
 
 api_v1_bp = Blueprint("api_v1", __name__)
 
@@ -211,6 +211,9 @@ def _save_game_from_data(game_data):
 @team_access_required
 def import_games():
     """JSON API mirror of the web upload flow: batch CSV, single PDF, batch JSON."""
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     import_type = (request.form.get("import_type") or "csv").lower().strip()
     if import_type not in {"csv", "pdf", "json"}:
         return jsonify({"success_count": 0, "errors": ["Invalid import type"]}), 400
@@ -377,6 +380,9 @@ def save_canvas():
         "frames": [ ... ]
     }
     """
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     payload = request.get_json()
     if not payload:
         return jsonify({"success": False, "error": "No data provided"}), 400
