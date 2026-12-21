@@ -53,3 +53,46 @@ def ready():
                 "instance": _instance_id(),
             }
         ), 503
+
+
+@health_bp.route("/health/sync", methods=["GET"])
+def sync_probe():
+    """Monitor-friendly sync + WhatsApp probe (no login required).
+
+    ``200 ok`` when every active championship is fresh and error-free,
+    ``503 stale`` when any is stale or has recent sync errors, and
+    ``503 unknown`` when the sidecar snapshot itself could not be read.
+    The ``whatsapp`` field is informational only.
+    """
+    from core.services import whatsapp_service
+    from core.sync_diff import sync_health_snapshot
+
+    try:
+        snapshot = sync_health_snapshot() or {}
+    except Exception as exc:  # defensive: snapshot should never raise
+        snapshot = {"error": f"health check failed: {exc}", "championships": []}
+
+    championships = snapshot.get("championships") or []
+    error = snapshot.get("error")
+
+    if error:
+        status, code = "unknown", 503
+    elif any(c.get("stale") or c.get("recent_errors") for c in championships):
+        status, code = "stale", 503
+    else:
+        status, code = "ok", 200
+
+    try:
+        whatsapp = whatsapp_service.get_connection_state()
+    except Exception:  # defensive: probe must never fail on WhatsApp
+        whatsapp = "unknown"
+
+    payload = {
+        "status": status,
+        "whatsapp": whatsapp,
+        "count": len(championships),
+        "championships": championships,
+    }
+    if error:
+        payload["error"] = error
+    return jsonify(payload), code
