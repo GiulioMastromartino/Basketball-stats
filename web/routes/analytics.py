@@ -600,11 +600,11 @@ def multi_compare():
                 elif metric == "fouls":
                     val = p_stat.pf
                 elif metric == "fg_pct":
-                    val = p_stat.fg_percent or 0
+                    val = p_stat.fg_percent or 0.0
                 elif metric == "3p_pct":
-                    val = p_stat.tp_percent or 0
+                    val = p_stat.tp_percent or 0.0
                 elif metric == "ft_pct":
-                    val = p_stat.ft_percent or 0
+                    val = p_stat.ft_percent or 0.0
 
                 # Advanced stats
                 elif metric == "efficiency":
@@ -782,7 +782,7 @@ def player_progression():
         denom_ts = 2 * (stat.fga + FT_ATTEMPT_WEIGHT * stat.fta)
         ts_pct_data.append((stat.points / denom_ts * 100) if denom_ts > 0 else 0)
 
-        fg_pct_data.append(stat.fg_percent or 0)
+        fg_pct_data.append(stat.fg_percent or 0.0)
 
     # Calculate season averages
     season_avg_ppg = statistics.mean(ppg_values) if ppg_values else 0

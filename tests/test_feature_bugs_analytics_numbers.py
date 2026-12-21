@@ -68,6 +68,41 @@ def test_multi_compare_shooting_percentages_are_0_100_scale(
     assert datasets["John Doe (FT_PCT)"] == [pytest.approx(66.7)]
 
 
+def test_percentage_fallbacks_stay_float_when_stored_value_missing(
+    admin_client, db_session, default_team
+):
+    game = _make_game(db_session, default_team.id, "04-03-2024", "2024-03-04")
+    db_session.add(
+        PlayerStat(
+            game_id=game.id,
+            player_name="Null Pct",
+            minutes="20:00",
+            fg_percent=None,
+            tp_percent=None,
+            ft_percent=None,
+        )
+    )
+    db_session.commit()
+
+    progression = admin_client.get(
+        "/api/analytics/player_progression?player=Null%20Pct"
+    ).get_json()
+    assert progression["fg_pct"] == [0.0]
+    assert isinstance(progression["fg_pct"][0], float)
+
+    datasets = {
+        d["label"]: d["data"]
+        for d in admin_client.get(
+            "/api/analytics/multi_compare"
+            "?players=Null%20Pct"
+            "&stats=fg_pct&stats=3p_pct&stats=ft_pct"
+        ).get_json()["datasets"]
+    }
+    for label in ("Null Pct (FG_PCT)", "Null Pct (3P_PCT)", "Null Pct (FT_PCT)"):
+        assert datasets[label] == [0.0]
+        assert isinstance(datasets[label][0], float)
+
+
 # ---------------------------------------------------------------------------
 # FB-19: development goal percentages weighted by makes/attempts
 # ---------------------------------------------------------------------------
