@@ -19,6 +19,14 @@ METRICS = {
 
 DEFAULT_WINDOW = 5
 
+# Shooting-percentage metrics aggregate makes/attempts over the window
+# (basketball definition) instead of averaging per-game percentages.
+PERCENTAGE_COLUMNS = {
+    "fg_percent": ("fgm", "fga"),
+    "tp_percent": ("tpm", "tpa"),
+    "ft_percent": ("ftm", "fta"),
+}
+
 
 def validate_goal(player_name: str, metric: str, target, window) -> list:
     """Return human-readable problems (empty == valid)."""
@@ -45,8 +53,9 @@ def goal_progress(goal) -> dict:
     """Progress of a DevelopmentGoal over its rolling window.
 
     Uses the team's most recent ``window`` games (by sort_date); games the
-    player missed simply don't count. Returns current average, games used,
-    and whether the target is met.
+    player missed simply don't count. Shooting percentages aggregate total
+    makes / total attempts over those rows; counting stats use the arithmetic
+    mean. Returns current value, games used, and whether the target is met.
     """
     from core.models import Game, PlayerStat
 
@@ -61,13 +70,20 @@ def goal_progress(goal) -> dict:
                 .filter(PlayerStat.game_id.in_(game_ids),
                         PlayerStat.player_name == goal.player_name)
                 .all())
-    values = [float(getattr(r, goal.metric, 0) or 0) for r in rows]
-    current = round(sum(values) / len(values), 1) if values else 0.0
+    if goal.metric in PERCENTAGE_COLUMNS:
+        made_col, att_col = PERCENTAGE_COLUMNS[goal.metric]
+        made = sum(float(getattr(r, made_col, 0) or 0) for r in rows)
+        attempts = sum(float(getattr(r, att_col, 0) or 0) for r in rows)
+        current = round(made / attempts * 100, 1) if attempts > 0 else 0.0
+    else:
+        values = [float(getattr(r, goal.metric, 0) or 0) for r in rows]
+        current = round(sum(values) / len(values), 1) if values else 0.0
+    has_rows = bool(rows)
     if lower_is_better:
-        achieved = bool(values) and current <= float(goal.target)
+        achieved = has_rows and current <= float(goal.target)
         remaining = round(current - float(goal.target), 1)
     else:
-        achieved = bool(values) and current >= float(goal.target)
+        achieved = has_rows and current >= float(goal.target)
         remaining = round(float(goal.target) - current, 1)
     return {
         "goal_id": goal.id,
@@ -76,7 +92,7 @@ def goal_progress(goal) -> dict:
         "metric_label": label,
         "target": float(goal.target),
         "window": goal.window,
-        "games_used": len(values),
+        "games_used": len(rows),
         "current": current,
         "remaining": max(0.0, remaining) if not achieved else 0.0,
         "achieved": achieved,
