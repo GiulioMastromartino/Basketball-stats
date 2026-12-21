@@ -95,6 +95,9 @@ def view(play_id):
 @team_access_required
 def add():
     """Add a new play via form submission"""
+    if getattr(current_user, "is_auditor", False):
+        flash("Auditors have read-only access.", "danger")
+        return redirect(url_for("plays.list_plays"))
     name = request.form.get("name")
     play_type = request.form.get("play_type", "Offense")
     description = request.form.get("description", "")
@@ -121,6 +124,9 @@ def add():
 @team_access_required
 def edit(play_id):
     """Edit an existing play via form submission"""
+    if getattr(current_user, "is_auditor", False):
+        flash("Auditors have read-only access.", "danger")
+        return redirect(url_for("plays.list_plays"))
     play = Play.query.filter_by(id=play_id, team_id=session.get('current_team_id')).first()
     if not play:
         abort(404)
@@ -415,8 +421,15 @@ def delete_play(play_id):
 def clear_all_plays():
     """Delete all plays from the database"""
     try:
-        PlaySequence.query.delete()
-        num_deleted = Play.query.filter_by(team_id=session.get('current_team_id')).delete(synchronize_session=False)
+        team_id = session.get('current_team_id')
+        team_play_ids = [
+            pid for (pid,) in db.session.query(Play.id).filter_by(team_id=team_id).all()
+        ]
+        if team_play_ids:
+            PlaySequence.query.filter(
+                PlaySequence.play_id.in_(team_play_ids)
+            ).delete(synchronize_session=False)
+        num_deleted = Play.query.filter_by(team_id=team_id).delete(synchronize_session=False)
         db.session.commit()
         flash(f"Deleted {num_deleted} plays.", "success")
     except Exception as e:
@@ -475,6 +488,9 @@ def set_play_active(play_id):
 @login_required
 @team_access_required
 def add_play_type():
+    if getattr(current_user, "is_auditor", False):
+        flash("Auditors have read-only access.", "danger")
+        return redirect(url_for("plays.list_plays"))
     name = request.form.get("name")
     if name:
         if not PlayType.query.filter_by(name=name, team_id=session.get('current_team_id')).first():
