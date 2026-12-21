@@ -42,7 +42,7 @@ class TestHealthSyncProbe:
         assert data["status"] == "ok"
         assert data["whatsapp"] == "unknown"
         assert data["count"] == 0
-        assert data["championships"] == []
+        assert set(data) == {"status", "whatsapp", "count"}
 
     def test_fresh_championship_is_ok(self, client, tmp_path, monkeypatch):
         store = _pin_sidecar(tmp_path, monkeypatch)
@@ -61,7 +61,8 @@ class TestHealthSyncProbe:
         data = resp.get_json()
         assert data["status"] == "ok"
         assert data["count"] == 1
-        assert data["championships"][0]["display_name"] == "Fresh Champ"
+        assert "championships" not in data
+        assert "Fresh Champ" not in resp.get_data(as_text=True)
 
     def test_stale_championship_is_503_stale(
             self, client, tmp_path, monkeypatch):
@@ -82,7 +83,12 @@ class TestHealthSyncProbe:
         assert resp.status_code == 503
         data = resp.get_json()
         assert data["status"] == "stale"
-        assert "whatsapp" in data
+        assert data["whatsapp"] == "unknown"
+        assert data["count"] == 1
+        assert "championships" not in data
+        raw = resp.get_data(as_text=True)
+        assert "Stale Champ" not in raw
+        assert "last_checked" not in raw
 
     def test_recent_sync_error_is_503_stale(
             self, client, tmp_path, monkeypatch):
@@ -101,11 +107,17 @@ class TestHealthSyncProbe:
         assert resp.status_code == 503
         data = resp.get_json()
         assert data["status"] == "stale"
-        assert "upstream timeout" in data["championships"][0]["recent_errors"]
+        assert data["count"] == 1
+        assert "championships" not in data
+        raw = resp.get_data(as_text=True)
+        assert "upstream timeout" not in raw
+        assert "recent_errors" not in raw
+        assert "Erroring Champ" not in raw
 
     def test_snapshot_error_is_503_unknown(self, client, monkeypatch):
         def _boom():
-            return {"error": "sidecar unavailable: nope", "championships": []}
+            return {"error": "sidecar unavailable: /secret/path nope",
+                    "championships": []}
 
         monkeypatch.setattr("core.sync_diff.sync_health_snapshot", _boom)
         _unconfigure_whatsapp(client)
@@ -113,7 +125,13 @@ class TestHealthSyncProbe:
         assert resp.status_code == 503
         data = resp.get_json()
         assert data["status"] == "unknown"
-        assert "sidecar unavailable" in data["error"]
+        assert data["whatsapp"] == "unknown"
+        assert data["count"] == 0
+        assert "error" not in data
+        assert "championships" not in data
+        raw = resp.get_data(as_text=True)
+        assert "sidecar unavailable" not in raw
+        assert "/secret/path" not in raw
 
     def test_reports_whatsapp_connection_state(
             self, client, tmp_path, monkeypatch, mocker):
@@ -124,7 +142,9 @@ class TestHealthSyncProbe:
                             return_value="open")
         resp = client.get("/health/sync")
         assert resp.status_code == 200
-        assert resp.get_json()["whatsapp"] == "open"
+        data = resp.get_json()
+        assert data["whatsapp"] == "open"
+        assert "championships" not in data
 
 
 # ---------------------------------------------------------------------------

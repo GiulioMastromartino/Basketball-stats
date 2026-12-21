@@ -87,12 +87,12 @@ def sync_probe():
     except Exception:  # defensive: probe must never fail on WhatsApp
         whatsapp = "unknown"
 
+    # Unauthenticated probe: expose only aggregate status/count plus the
+    # informational WhatsApp state. Per-championship detail stays behind
+    # login at /analytics/championship/sync-health; never leak raw errors.
     payload = {
         "status": status,
         "whatsapp": whatsapp,
-        "count": len(championships),
-        "championships": championships,
+        "count": 0 if error else len(championships),
     }
-    if error:
-        payload["error"] = error
     return jsonify(payload), code
