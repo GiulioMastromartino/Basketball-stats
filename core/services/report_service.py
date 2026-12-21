@@ -415,7 +415,7 @@ def _build_zone_summary(shots):
     }
 
 
-def _build_play_summary(game_ids, player_name=None, preload=None):
+def _build_play_summary(game_ids, player_name=None, preload=None, exclude_player=None):
     from sqlalchemy.orm import joinedload
 
     if preload is not None:
@@ -429,6 +429,9 @@ def _build_play_summary(game_ids, player_name=None, preload=None):
             if player_name is None
             else [e for e in preload.play_events if e.player_name == player_name]
         )
+        if exclude_player:
+            shot_rows = [s for s in shot_rows if s.player_name != exclude_player]
+            event_rows = [e for e in event_rows if e.player_name != exclude_player]
         possession_rows = (
             preload.play_possessions if player_name is None else []
         )
@@ -466,6 +469,15 @@ def _build_play_summary(game_ids, player_name=None, preload=None):
             possession_rows = []
         else:
             possession_rows = possession_query.all()
+            if exclude_player:
+                shot_query = shot_query.filter(
+                    ShotEvent.player_name.is_(None)
+                    | (ShotEvent.player_name != exclude_player)
+                )
+                event_query = event_query.filter(
+                    GameEvent.player_name.is_(None)
+                    | (GameEvent.player_name != exclude_player)
+                )
 
         shot_rows = shot_query.all()
         event_rows = event_query.all()
@@ -935,8 +947,11 @@ def _build_player_shot_play_context(player_name, game_ids, preload=None):
     }
 
 
-def _build_team_box_detail(game_ids, games):
-    stats = PlayerStat.query.filter(PlayerStat.game_id.in_(game_ids)).all()
+def _build_team_box_detail(game_ids, games, excluded_player=None):
+    stats_query = PlayerStat.query.filter(PlayerStat.game_id.in_(game_ids))
+    if excluded_player:
+        stats_query = stats_query.filter(PlayerStat.player_name != excluded_player)
+    stats = stats_query.all()
     total_games = len(games)
     stat_reb_conceded = sum(s.reb_conceded or 0 for s in stats)
     lineup_reb_conceded = _get_team_reb_conceded_summary(game_ids, db.session)
@@ -968,7 +983,7 @@ def _build_team_box_detail(game_ids, games):
     live_ids = [game.id for game in live_games]
     total_plus_minus = 0
     if live_ids:
-        total_plus_minus = (
+        pm_query = (
             db.session.query(func.sum(PlayerStat.plus_minus))
             .filter(PlayerStat.game_id.in_(live_ids))
             .filter(
@@ -978,9 +993,10 @@ def _build_team_box_detail(game_ids, games):
                     PlayerStat.plus_minus != 0,
                 )
             )
-            .scalar()
-            or 0
         )
+        if excluded_player:
+            pm_query = pm_query.filter(PlayerStat.player_name != excluded_player)
+        total_plus_minus = pm_query.scalar() or 0
     return {
         "available": bool(stats),
         "totals": totals,
@@ -989,12 +1005,12 @@ def _build_team_box_detail(game_ids, games):
         "tracked_plus_minus_games": len(live_ids),
         "tracked_reb_conceded_games": reb_conceded_games,
         "plus_minus_leaders": AnalyticsService.calculate_plus_minus_leaders(
-            games, db.session
+            games, db.session, excluded_player=excluded_player
         ),
     }
 
 
-def _build_team_lineup_summary(game_ids, session):
+def _build_team_lineup_summary(game_ids, session, excluded_player=None):
     segment_rows = (
         session.query(LineupSegment, Lineup)
         .outerjoin(Lineup, LineupSegment.lineup_id == Lineup.id)
@@ -1017,6 +1033,8 @@ def _build_team_lineup_summary(game_ids, session):
             if lineup and lineup.players
             else list(segment.players or [])
         )
+        if excluded_player and excluded_player in players:
+            continue
         key = lineup.id if lineup else f"segment:{'|'.join(sorted(players))}"
         record = lineup_map.setdefault(
             key,
@@ -1062,6 +1080,8 @@ def _build_team_lineup_summary(game_ids, session):
     )
     for player_stats, segment in player_rows:
         players = list(segment.players or [])
+        if excluded_player and excluded_player in players:
+            continue
         key = (
             segment.lineup_id
             if segment.lineup_id is not None
@@ -1131,31 +1151,47 @@ def _game_type_label(game_type):
     return labels.get(game_type, game_type)
 
 
-def _build_team_report_context(game_type, games, game_ids):
+def _build_team_report_context(game_type, games, game_ids, excluded_player=None):
     team_data = AnalyticsService.calculate_enhanced_team_metrics(
-        games, game_ids, db.session
+        games, game_ids, db.session, excluded_player=excluded_player
     )
     team_data["chart_trend"] = generate_team_scoring_trend(games)
-    team_data["chart_shooting"] = generate_team_shot_chart(game_ids, db.session)
+    team_data["chart_shooting"] = generate_team_shot_chart(
+        game_ids, db.session, exclude_player=excluded_player
+    )
 
-    team_stats = PlayerStat.query.filter(PlayerStat.game_id.in_(game_ids)).all()
+    stats_query = PlayerStat.query.filter(PlayerStat.game_id.in_(game_ids))
+    if excluded_player:
+        stats_query = stats_query.filter(PlayerStat.player_name != excluded_player)
+    team_stats = stats_query.all()
     events = (
         GameEvent.query.filter(GameEvent.game_id.in_(game_ids))
         .order_by(GameEvent.game_id.asc(), GameEvent.timestamp.asc())
         .all()
     )
-    shots = ShotEvent.query.filter(ShotEvent.game_id.in_(game_ids)).all()
+    if excluded_player:
+        events = [e for e in events if e.player_name != excluded_player]
+    shot_query = ShotEvent.query.filter(ShotEvent.game_id.in_(game_ids))
+    if excluded_player:
+        shot_query = shot_query.filter(
+            ShotEvent.player_name.is_(None)
+            | (ShotEvent.player_name != excluded_player)
+        )
+    shots = shot_query.all()
 
     return {
         "game_type": game_type,
         "game_type_label": _game_type_label(game_type),
+        "excluded_player": excluded_player,
         "generated_date": datetime.now().strftime("%B %d, %Y"),
         **team_data,
-        "team_box_detail": _build_team_box_detail(game_ids, games),
-        "lineup_summary": _build_team_lineup_summary(game_ids, db.session),
+        "team_box_detail": _build_team_box_detail(game_ids, games, excluded_player),
+        "lineup_summary": _build_team_lineup_summary(
+            game_ids, db.session, excluded_player=excluded_player
+        ),
         "possession_summary": _build_possession_summary(game_ids, events, team_stats),
         "zone_summary": _build_zone_summary(shots),
-        "play_summary": _build_play_summary(game_ids),
+        "play_summary": _build_play_summary(game_ids, exclude_player=excluded_player),
     }
 
 

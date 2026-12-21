@@ -1714,7 +1714,14 @@ def team_detail():
         game_type, excluded_player,
         team_id=session.get("current_team_id"), season_id=season_id
     )
-    return render_template("player_detail.html", **context)
+    report_params = {"game_type": game_type, "season": season_id}
+    if excluded_player:
+        report_params["exclude_player"] = excluded_player
+    return render_template(
+        "player_detail.html",
+        **context,
+        report_url=url_for("reports.team_report_pdf", **report_params),
+    )
 
 
 @main_bp.route("/players")

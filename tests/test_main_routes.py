@@ -249,6 +249,10 @@ class TestMainRoutes(unittest.TestCase):
         # One export action only (no duplicate Download Detail / Export PDF).
         self.assertIn(b"Download PDF Report", response.data)
         self.assertIn(b"+10.0", response.data)
+        # Team detail exports through the team report endpoint, honoring filters.
+        self.assertIn(b"/reports/team/report.pdf?game_type=Season", response.data)
+        self.assertIn(b"exclude_player=Player2", response.data)
+        self.assertNotIn(b"/reports/player/Team", response.data)
 
     def test_opponent_detail_page_renders_summary_and_matchups(self):
         second_game = Game(
