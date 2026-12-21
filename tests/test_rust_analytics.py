@@ -87,6 +87,17 @@ def test_rust_safe_percentage_float():
     assert rust.safe_percentage(1.5, 3.0) == pytest.approx(50.0)
     assert rust.safe_percentage(1.0, 0.0) == 0.0
 
+
+def test_rust_true_usage_rate_rounds_to_one_decimal():
+    # 13.88 * (200/5) / (10.5 * 81.72) * 100 = 64.68... -> 64.7
+    assert rust.calculate_true_usage_rate(
+        10, 2, 3, 64, 13, 12, 10.5, 200.0
+    ) == pytest.approx(64.7)
+    # Clamped to 100.0
+    assert rust.calculate_true_usage_rate(
+        10, 2, 3, 20, 0, 0, 10.5, 200.0
+    ) == 100.0
+
 def test_safe_percentage_none_inputs():
     from core import rust_analytics as ra
 

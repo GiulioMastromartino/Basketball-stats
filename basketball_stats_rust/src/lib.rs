@@ -392,7 +392,7 @@ pub fn calculate_true_usage_rate(
     
     let usage = (player_possessions * (team_minutes / 5.0)) / (minutes * team_possessions) * 100.0;
     
-    usage.min(100.0).round() * 10.0_f64.powi(-1)
+    (usage.min(100.0) * 10.0).round() / 10.0
 }
 
 /// Calculate Points Per Shot (PPS)
