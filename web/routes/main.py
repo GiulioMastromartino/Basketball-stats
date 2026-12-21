@@ -62,6 +62,7 @@ from core.charts import (
     generate_shooting_trend_base64,
 )
 from core.parser import parse_game_pdf
+from core.pdf_render import render_pdf
 
 from core.utils import (
     calculate_efficiency,
@@ -1781,7 +1782,7 @@ def players_cards_pdf():
     )
 
     html = render_template("players_cards_pdf.html", **context)
-    pdf_bytes = HTML(string=html, base_url=request.host_url).write_pdf()
+    pdf_bytes = render_pdf(HTML, html, base_url=request.host_url)
     pdf_io = BytesIO(pdf_bytes)
     pdf_io.seek(0)
 
@@ -2127,7 +2128,7 @@ def players_pages_zip():
                 report_url="",
                 back_url="",
             )
-            team_pdf = HTML(string=team_html, base_url=request.host_url).write_pdf()
+            team_pdf = render_pdf(HTML, team_html, base_url=request.host_url)
             zipf.writestr("Team_Total_Page.pdf", team_pdf)
         except Exception as e:
             current_app.logger.error(f"Failed team page for pages.zip export: {e}")
@@ -2154,7 +2155,7 @@ def players_pages_zip():
                     report_url="",
                     back_url="",
                 )
-                pdf_data = HTML(string=html, base_url=request.host_url).write_pdf()
+                pdf_data = render_pdf(HTML, html, base_url=request.host_url)
             except Exception as e:
                 # PDF rendering failure: the player had stats, but the export
                 # failed. Report it as a rendering error, not a missing-stats skip.

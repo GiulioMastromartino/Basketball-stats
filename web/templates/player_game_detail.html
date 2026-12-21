@@ -610,7 +610,7 @@ player_name=player_name, game_type=game_type)) %}
                         <div class="chart-box" style="height: 320px;">
                             {% if is_pdf and pdf_chart_scoring %}
                             <img
-                                src="data:image/png;base64,{{ pdf_chart_scoring }}"
+                                src="data:image/jpeg;base64,{{ pdf_chart_scoring }}"
                                 alt="Quarter scoring chart"
                                 style="
                                     max-height: 100%;
@@ -691,7 +691,7 @@ player_name=player_name, game_type=game_type)) %}
             >
                 {% if is_pdf %} {% if pdf_shot_chart %}
                 <img
-                    src="data:image/png;base64,{{ pdf_shot_chart }}"
+                    src="data:image/jpeg;base64,{{ pdf_shot_chart }}"
                     alt="Player shot chart"
                     style="
                         max-height: 230mm;

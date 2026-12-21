@@ -174,14 +174,13 @@
             }
 
             .player-evolution-grid {
-                display: grid;
-                grid-template-columns: 1fr;
-                gap: 12px;
+                display: block;
             }
             .player-evolution-card {
                 border: 1px solid #e2e8f0;
                 border-radius: 6px;
                 padding: 10px;
+                margin-bottom: 12px;
                 background: #f7fafc;
                 page-break-inside: avoid;
                 break-inside: avoid;
@@ -441,7 +440,7 @@
                     {% else %}
                     <tr>
                         <td class="text-left">Q{{ q }}</td>
-                        <td colspan="11" style="color: #718096; font-style: italic;">No data</td>
+                        <td colspan="11" style="color: #718096; font-style: normal;">No data</td>
                     </tr>
                     {% endif %}
                     {% endfor %}
@@ -493,7 +492,7 @@
                     {% else %}
                     <tr>
                         <td class="text-left">Q{{ q }}</td>
-                        <td colspan="7" style="color: #718096; font-style: italic;">No data</td>
+                        <td colspan="7" style="color: #718096; font-style: normal;">No data</td>
                     </tr>
                     {% endif %}
                     {% endfor %}

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <title>{% block title %}HoopsStats PDF{% endblock %}</title>
+        <style>
+            /* Minimal PDF shell: no Bootstrap/FontAwesome/app CSS fetches. */
+            html, body { margin: 0; padding: 0; }
+            body { font-family: Helvetica, Arial, sans-serif; color: #1a202c; }
+        </style>
+        {% block extra_css %}{% endblock %}
+    </head>
+    <body>
+        {% block content %}{% endblock %}
+        {% block scripts %}{% endblock %}
+    </body>
+</html>

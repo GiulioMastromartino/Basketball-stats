@@ -9,14 +9,17 @@
     .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; padding: 18px; border-radius: 12px; margin-bottom: 16px; }
     .title { font-size: 28px; font-weight: 700; margin: 0 0 6px 0; }
     .meta { font-size: 13px; opacity: 0.95; }
-    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .grid { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 5px 0; margin-bottom: 16px; }
+    .grid > * { display: table-cell; vertical-align: top; width: 25%; }
+    .two-col .grid > * { width: 50%; }
     .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; text-align: center; page-break-inside: avoid; }
     .value { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
     .sub { font-size: 9px; color: #6b7280; margin-bottom: 4px; }
     .label { font-size: 9px; text-transform: uppercase; color: #4b5563; letter-spacing: 0.4px; }
     .section { margin-bottom: 16px; page-break-inside: avoid; }
     .section h2 { font-size: 15px; margin: 0 0 8px 0; padding-bottom: 4px; border-bottom: 1px solid #e5e7eb; }
-    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .two-col { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 6px 0; }
+    .two-col > * { display: table-cell; vertical-align: top; width: 50%; }
     table { width: 100%; border-collapse: collapse; font-size: 9px; }
     th, td { border: 1px solid #e5e7eb; padding: 5px; text-align: center; }
     th { background: #f3f4f6; font-weight: 700; }
@@ -25,12 +28,12 @@
 <body>
   <div class="header">
     <div class="title">{{ player_name }}</div>
-    <div class="meta">{{ games_played }} Games • {{ averages.mpg|round(1) }} MIN</div>
+    <div class="meta">{{ games_played }} Games * {{ averages.mpg|round(1) }} MIN</div>
   </div>
 
   <div class="grid">
     <div class="card"><div class="value">{{ averages.ppg|round(1) }}</div><div class="label">Points</div></div>
-    <div class="card"><div class="value">{{ averages.rpg|round(1) }}</div><div class="sub">{{ averages.orebpg|round(1) }} Off · {{ averages.drebpg|round(1) }} Def</div><div class="label">Rebounds</div></div>
+    <div class="card"><div class="value">{{ averages.rpg|round(1) }}</div><div class="sub">{{ averages.orebpg|round(1) }} Off / {{ averages.drebpg|round(1) }} Def</div><div class="label">Rebounds</div></div>
     <div class="card"><div class="value">{{ averages.apg|round(1) }}</div><div class="label">Assists</div></div>
     <div class="card"><div class="value">{% if averages.pm > 0 %}+{% endif %}{{ averages.pm|round(1) }}</div><div class="label">Plus/Minus</div></div>
     <div class="card"><div class="value">{{ averages.ortg|round(0) }}</div><div class="label">Off Rating</div></div>

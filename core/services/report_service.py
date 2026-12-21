@@ -42,6 +42,7 @@ from core.charts import (
     generate_player_charts,
     generate_team_scoring_trend,
 )
+from core.pdf_render import render_pdf
 from core.play_analytics import (
     get_summary_play_analysis,
     get_untracked_percentages,
@@ -1589,8 +1590,7 @@ def generate_game_pdf_bytes(game_id):
         generated_date=datetime.now().strftime("%B %d, %Y"),
     )
 
-    pdf_doc = HTML(string=html)
-    pdf_bytes = pdf_doc.write_pdf()
+    pdf_bytes = render_pdf(HTML, html)
     filename = f"game_{game.opponent}_{game.date}.pdf"
 
     return filename, pdf_bytes
@@ -1653,8 +1653,7 @@ def generate_simple_game_pdf_bytes(game_id):
         generated_date=datetime.now().strftime("%B %d, %Y"),
     )
 
-    pdf_doc = HTML(string=html)
-    pdf_bytes = pdf_doc.write_pdf()
+    pdf_bytes = render_pdf(HTML, html)
     filename = f"game_simple_{game.opponent}_{game.date}.pdf"
 
     return filename, pdf_bytes
@@ -1676,7 +1675,7 @@ def generate_player_quarter_pdf_bytes(player_name: str, game_type: str = "ALL", 
             back_url="",
         )
 
-        pdf_bytes = HTML(string=html).write_pdf()
+        pdf_bytes = render_pdf(HTML, html)
 
         filename = f"{player_name.replace(' ', '_')}_quarter_detail_{game_type}.pdf"
         return filename, pdf_bytes

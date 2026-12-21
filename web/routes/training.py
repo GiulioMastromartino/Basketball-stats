@@ -4,6 +4,7 @@ import json
 
 from weasyprint import HTML
 from werkzeug.utils import secure_filename
+from core.pdf_render import render_pdf
 
 from flask import (
     Blueprint,
@@ -157,7 +158,7 @@ def _build_session_pdf(session_id):
         storyboard_max=STORYBOARD_MAX_PHASES,
         generated_date=date.today().isoformat(),
     )
-    pdf = HTML(string=html).write_pdf()
+    pdf = render_pdf(HTML, html)
     filename = secure_filename(f"Training_{ts.session_date}_{ts.title}") or f"Training_{ts.id}"
     return ts, f"{filename}.pdf", pdf
 
