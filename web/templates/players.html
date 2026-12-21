@@ -194,12 +194,6 @@
 
                 <!-- Filters -->
                 <div class="d-flex gap-2">
-                    <div class="btn-group" role="group">
-                        <button type="button" class="btn btn-outline active">Active</button>
-                        <button type="button" class="btn btn-outline">Inactive</button>
-                        <button type="button" class="btn btn-outline">All</button>
-                    </div>
-
                     <select class="form-select" style="width: auto;" id="gameTypeFilter" onchange="updatePlayersCardsParams({ game_type: this.value })">
                         <option value="ALL" {% if filters.type == 'ALL' %}selected{% endif %}>All Games</option>
                         <option value="Season" {% if filters.type == 'Season' %}selected{% endif %}>Season</option>
