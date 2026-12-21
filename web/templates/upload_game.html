@@ -482,6 +482,28 @@ function wizCollectMapping(ns) {
     return map;
 }
 
+// Shared commit handler for the CSV ('wiz-') and PDF ('pdf-wiz-') wizards.
+async function wizCommit(url, payload, ns) {
+    ns = ns || 'wiz-';
+    const {status, data} = await wizPost(url, payload);
+    const box = document.getElementById(ns + 'status');
+    const commit = document.getElementById(ns + 'commit');
+    if (status === 201 && data.game_id) {
+        box.innerHTML = '<span style="color:#155724;">Imported! <a href="/game/' + encodeURIComponent(data.game_id) + '">View game</a></span>';
+        if (commit) {
+            commit.disabled = true;
+            commit.textContent = 'Imported';
+        }
+        return;
+    }
+    wizRenderPreview(data, ns);
+    const msg = data.error || data.fatal;
+    const reason = msg
+        ? wizEsc(msg)
+        : 'Import blocked until validation passes.';
+    box.innerHTML += '<br><span style="color:#721c24;">' + reason + '</span>';
+}
+
 async function wizPreviewFile(file) {
     wizFilename = file.name;
     wizContent = await file.text();
@@ -525,23 +547,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         wizRenderPreview(data);
     });
-    document.getElementById('wiz-commit').addEventListener('click', async () => {
-        const {status, data} = await wizPost('/upload-game/commit', {
+    document.getElementById('wiz-commit').addEventListener('click', () => wizCommit(
+        '/upload-game/commit',
+        {
             content: wizContent, filename: wizFilename,
             column_mapping: wizCollectMapping(),
             date_override: document.getElementById('wiz-date').value,
-        });
-        const box = document.getElementById('wiz-status');
-        if (status === 201 && data.game_id) {
-            box.innerHTML = '<span style="color:#155724;">Imported! <a href="/game/' + encodeURIComponent(data.game_id) + '">View game</a></span>';
-        } else {
-            wizRenderPreview(data);
-            const reason = data.error
-                ? wizEsc(data.error)
-                : 'Import blocked until validation passes.';
-            box.innerHTML += '<br><span style="color:#721c24;">' + reason + '</span>';
         }
-    });
+    ));
 });
 
 // ---- PDF wizard (mirrors the CSV flow against the -pdf JSON endpoints) ----
@@ -608,23 +621,15 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         wizRenderPreview(data, 'pdf-wiz-');
     });
-    document.getElementById('pdf-wiz-commit').addEventListener('click', async () => {
-        const {status, data} = await wizPost('/upload-game/commit-pdf', {
+    document.getElementById('pdf-wiz-commit').addEventListener('click', () => wizCommit(
+        '/upload-game/commit-pdf',
+        {
             filename: pdfWizFilename, pdf_base64: pdfWizBase64,
             column_mapping: wizCollectMapping('pdf-wiz-'),
             date_override: document.getElementById('pdf-wiz-date').value,
-        });
-        const box = document.getElementById('pdf-wiz-status');
-        if (status === 201 && data.game_id) {
-            box.innerHTML = '<span style="color:#155724;">Imported! <a href="/game/' + encodeURIComponent(data.game_id) + '">View game</a></span>';
-        } else {
-            wizRenderPreview(data, 'pdf-wiz-');
-            const reason = data.error
-                ? wizEsc(data.error)
-                : 'Import blocked until validation passes.';
-            box.innerHTML += '<br><span style="color:#721c24;">' + reason + '</span>';
-        }
-    });
+        },
+        'pdf-wiz-'
+    ));
 });
 
 function toggleImportType() {
