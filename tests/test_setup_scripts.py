@@ -176,3 +176,58 @@ def test_init_db_backfills_players_with_a_team(tmp_path):
     finally:
         conn.close()
     assert count == 1
+
+
+def test_setup_creates_team_for_org_without_reusing_another_orgs_team(tmp_path):
+    """A second organization with no team must get its own team, not org 1's."""
+    db_path = tmp_path / "multi_org_setup.db"
+    env = os.environ.copy()
+    env.update(
+        {
+            "DATABASE_URL": f"sqlite:///{db_path}",
+            "ADMIN_EMAIL": "admin@test.local",
+            "ADMIN_USERNAME": "admin",
+            "ADMIN_PASSWORD": "admin123",
+            "DEFAULT_ORG_NAME": "Org One",
+            "DEFAULT_TEAM_NAME": "Team One",
+        }
+    )
+    _run_script("init_db.py", env)
+
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO organizations (name, slug) VALUES ('Org Two', 'org-two')"
+        )
+        conn.commit()
+        org_one_id = conn.execute(
+            "SELECT id FROM organizations WHERE slug = 'org-one'"
+        ).fetchone()[0]
+        org_two_id = conn.execute(
+            "SELECT id FROM organizations WHERE slug = 'org-two'"
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
+    env_two = env.copy()
+    env_two["DEFAULT_ORG_NAME"] = "Org Two"
+    env_two["DEFAULT_TEAM_NAME"] = "Team Two"
+    _run_script("seed_db.py", env_two)
+
+    conn = sqlite3.connect(db_path)
+    try:
+        org_two_teams = conn.execute(
+            "SELECT id, name, organization_id FROM teams WHERE organization_id = ?",
+            (org_two_id,),
+        ).fetchall()
+        org_one_team = conn.execute(
+            "SELECT id, organization_id FROM teams WHERE organization_id = ?",
+            (org_one_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    assert len(org_two_teams) == 1, "org two must get its own team"
+    assert org_two_teams[0][1] == "Team Two"
+    assert org_two_teams[0][0] != org_one_team[0]
+    assert org_one_team[1] == org_one_id

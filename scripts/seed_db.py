@@ -74,7 +74,14 @@ def ensure_default_organization_and_team():
     if team is None:
         team = Team.query.filter_by(organization_id=org.id, slug="default-team").first()
     if team is None:
-        team = Team.query.order_by(Team.id).first()
+        # Never reuse a team that belongs to another organization: scope the
+        # fallback to this org, otherwise PlayTypes/admin assignments would
+        # leak across tenants.
+        team = (
+            Team.query.filter_by(organization_id=org.id)
+            .order_by(Team.id)
+            .first()
+        )
     if team is None:
         team = Team(
             name=team_name,
