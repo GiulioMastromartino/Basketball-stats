@@ -53,3 +53,78 @@ def ready():
                 "instance": _instance_id(),
             }
         ), 503
+
+
+_WHATSAPP_STATES = ("open", "connecting", "close", "unknown")
+
+
+def _whatsapp_state():
+    """Best-effort Evolution instance state; never raises."""
+    try:
+        from core.services.whatsapp_service import get_connection_state
+
+        state = get_connection_state()
+        return state if state in _WHATSAPP_STATES else "unknown"
+    except Exception:
+        return "unknown"
+
+
+@health_bp.route("/health/sync", methods=["GET"])
+def sync():
+    """Monitor-friendly probe for championship sync freshness.
+
+    200 + status "ok" when every tracked active championship is fresh,
+    503 + status "stale" when any is stale or has recent sync errors,
+    503 + status "unknown" when the sidecar/snapshot itself is unreadable.
+    Never raises and requires no authentication.
+    """
+    try:
+        from core.sync_diff import sync_health_snapshot
+
+        snapshot = sync_health_snapshot()
+        if not isinstance(snapshot, dict):
+            snapshot = {
+                "error": "health check failed: invalid snapshot",
+                "championships": [],
+            }
+    except Exception as e:
+        snapshot = {"error": f"health check failed: {e}", "championships": []}
+
+    raw_champs = snapshot.get("championships")
+    if not isinstance(raw_champs, list):
+        raw_champs = []
+    champs = []
+    for c in raw_champs:
+        # Defensive: malformed snapshot entries must never raise a 500.
+        if not isinstance(c, dict):
+            continue
+        recent_errors = c.get("recent_errors")
+        champs.append({
+            "id": c.get("id"),
+            "display_name": c.get("display_name"),
+            "stale": bool(c.get("stale")),
+            "recent_errors": recent_errors if isinstance(recent_errors, list)
+            else [],
+        })
+    error = snapshot.get("error")
+
+    if error:
+        status = "unknown"
+    elif any(c["stale"] or c["recent_errors"] for c in champs):
+        status = "stale"
+    else:
+        status = "ok"
+
+    payload = {
+        "status": status,
+        "whatsapp": _whatsapp_state(),
+        "count": len(champs),
+        "championships": champs,
+    }
+    if error:
+        payload["error"] = error
+    try:
+        payload["instance"] = _instance_id()
+    except Exception:
+        pass
+    return jsonify(payload), 200 if status == "ok" else 503
