@@ -169,6 +169,8 @@ def get_player_usage(player_name):
         query = query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         query = query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        query = query.filter(Game.game_type == "Playoff")
 
     player_result = query.first()
 
@@ -185,6 +187,8 @@ def get_player_usage(player_name):
         minutes_query = minutes_query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         minutes_query = minutes_query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        minutes_query = minutes_query.filter(Game.game_type == "Playoff")
     minute_rows = [row[0] for row in minutes_query.all()]
 
     # Get team totals (same team + game_type scope)
@@ -198,6 +202,8 @@ def get_player_usage(player_name):
         team_query = team_query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         team_query = team_query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        team_query = team_query.filter(Game.game_type == "Playoff")
 
     team_result = team_query.first()
 
@@ -251,6 +257,8 @@ def get_player_pps(player_name):
         query = query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         query = query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        query = query.filter(Game.game_type == "Playoff")
 
     result = query.first()
 
@@ -1767,6 +1775,9 @@ def update_lineup_name(lineup_id):
     Request body:
         display_name: New display name for the lineup
     """
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     data = request.get_json()
     if not data or "display_name" not in data:
         return jsonify({"error": "display_name required"}), 400
@@ -1941,6 +1952,23 @@ def promote_external_game(ext_game_id):
     team_id = session.get("current_team_id")
     if team_id is None:
         return jsonify({"error": "No team in scope"}), 400
+
+    if not current_app.config.get("LOGIN_DISABLED", False):
+        if getattr(current_user, "is_auditor", False):
+            return jsonify({"error": "Auditors have read-only access"}), 403
+        allowed = bool(getattr(current_user, "is_gm", False))
+        if not allowed:
+            from core.models import TeamAssignment
+
+            assignment = TeamAssignment.query.filter_by(
+                user_id=getattr(current_user, "id", None), team_id=team_id
+            ).first()
+            allowed = bool(
+                assignment
+                and (assignment.is_coach or assignment.is_team_gm)
+            )
+        if not allowed:
+            return jsonify({"error": "GM or coach access required"}), 403
 
     try:
         conn = store.connect()
