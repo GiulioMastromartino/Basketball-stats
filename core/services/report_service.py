@@ -1401,12 +1401,16 @@ def _get_opponent_box_score_from_events(game_id):
     )
 
 
-def generate_game_pdf_bytes(game_id):
+def generate_game_pdf_bytes(game_id, team_id=None):
     """
     Generates the PDF bytes for a game summary.
+    When ``team_id`` is provided the game must belong to that team.
     Returns (filename, pdf_bytes).
     """
-    game = db.session.get(Game, game_id)
+    if team_id is None:
+        game = db.session.get(Game, game_id)
+    else:
+        game = Game.query.filter_by(id=game_id, team_id=team_id).first()
     if not game:
         return None, None
 
