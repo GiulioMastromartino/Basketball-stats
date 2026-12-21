@@ -137,14 +137,11 @@
              Same preview-dict shape via CSVProcessor.build_preview_pdf, so error
              highlighting + mapping selects render identically through the shared
              wizRenderPreview() renderer (called with the 'pdf-wiz-' namespace).
-             TODO(backend, follow-up; routes owner — DO NOT implement here):
+             Backend JSON routes:
                POST /upload-game/preview-pdf    {filename, pdf_base64, column_mapping, date_override}
                POST /upload-game/revalidate-pdf (same body; client caches base64, no re-upload)
                POST /upload-game/commit-pdf     (rebuild preview, require valid, insert Game/PlayerStat)
-             Handler sketch: base64-decode pdf_base64, then
-               preview = CSVProcessor.build_preview_pdf(raw, filename, mapping, date_override)
-             400 when preview has "fatal", else 200 — mirroring upload_game_preview.
-             Until wired, Revalidate/Import show the pending note below. -->
+             Commit returns 201 + game_id, 400 on invalid input, 409 on duplicate game. -->
         <div id="pdf-wizard" style="margin-bottom: 20px; padding: 14px; background: #fff; border-radius: 8px; border: 1px solid var(--border-color);">
             <div style="font-weight: 700; color: var(--secondary); margin-bottom: 8px;">
                 <i class="fas fa-file-pdf"></i> Import wizard (PDF preview &amp; fix)
@@ -547,7 +544,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// ---- PDF wizard (mirrors the CSV flow; endpoints pending backend TODO) ----
+// ---- PDF wizard (mirrors the CSV flow against the -pdf JSON endpoints) ----
 let pdfWizBase64 = "";
 let pdfWizFilename = "";
 
@@ -612,12 +609,21 @@ document.addEventListener('DOMContentLoaded', () => {
         wizRenderPreview(data, 'pdf-wiz-');
     });
     document.getElementById('pdf-wiz-commit').addEventListener('click', async () => {
-        // Backend route wiring is a follow-up TODO (see panel comment):
-        // POST /upload-game/commit-pdf. Until then, explain instead of failing.
-        document.getElementById('pdf-wiz-status').innerHTML =
-            '<span style="color:#856404;">PDF import endpoint is not wired yet ' +
-            '(TODO: POST /upload-game/commit-pdf). Your preview above is valid ' +
-            'and will import unchanged once the route lands.</span>';
+        const {status, data} = await wizPost('/upload-game/commit-pdf', {
+            filename: pdfWizFilename, pdf_base64: pdfWizBase64,
+            column_mapping: wizCollectMapping('pdf-wiz-'),
+            date_override: document.getElementById('pdf-wiz-date').value,
+        });
+        const box = document.getElementById('pdf-wiz-status');
+        if (status === 201 && data.game_id) {
+            box.innerHTML = '<span style="color:#155724;">Imported! <a href="/game/' + encodeURIComponent(data.game_id) + '">View game</a></span>';
+        } else {
+            wizRenderPreview(data, 'pdf-wiz-');
+            const reason = data.error
+                ? wizEsc(data.error)
+                : 'Import blocked until validation passes.';
+            box.innerHTML += '<br><span style="color:#721c24;">' + reason + '</span>';
+        }
     });
 });
 
