@@ -9,7 +9,6 @@ FB-17: CSV frame_to_players must skip whitespace-padded Total rows and
 FB-18: save_canvas updates must preserve omitted metadata and replace
        sequences when ``frames`` is present (including an empty list).
 """
-import base64
 import io
 import json
 from unittest.mock import patch

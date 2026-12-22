@@ -2,7 +2,6 @@
 
 import json
 
-import pytest
 
 from core.halftime_summary import build_halftime_summary
 from core.models import (
@@ -19,7 +18,6 @@ from core.models import (
     Team,
     TeamAssignment,
     User,
-    db,
 )
 
 

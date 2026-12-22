@@ -21,7 +21,6 @@ from core.models import (
     TeamAssignment,
     TrackedChampionship,
     User,
-    db,
 )
 from core.services import drive_service
 from core.services.analytics_service import AnalyticsService

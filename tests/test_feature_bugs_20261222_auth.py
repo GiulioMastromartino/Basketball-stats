@@ -7,15 +7,11 @@ In LOGIN_DISABLED dev mode the existing behaviour is preserved via
 ``require_own_org`` (no-op when auth is disabled).
 """
 
-import pytest
 
 from core.models import (
     Organization,
-    OrganizationMembership,
     Player,
     Team,
-    TeamAssignment,
-    User,
     WhatsAppGroup,
 )
 
