@@ -8,7 +8,7 @@ from flask_login import login_required
 from sqlalchemy import func, desc
 from sqlalchemy.exc import OperationalError
 
-from web.decorators import team_access_required
+from web.decorators import auditor_write_guard, team_access_required
 from core.models import (
     db,
     Game,
@@ -30,9 +30,11 @@ from core.advanced_analytics import (
     ShotChartAnalytics,
     classify_shot_zone,
     get_expected_value,
+    parse_time_to_seconds,
 )
 from core.utils import (
     calculate_ortg,
+    parse_minutes,
     safe_percentage,
     calculate_efg_percent,
 )
@@ -74,6 +76,8 @@ def _team_game_ids(team_id, game_type="ALL"):
         q = q.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         q = q.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        q = q.filter(Game.game_type == "Playoff")
     return [g.id for g in q.all()]
 
 
@@ -147,12 +151,14 @@ def get_player_usage(player_name):
     game_type = request.args.get("game_type", "ALL")
     team_id = _current_team_id()
 
-    # Get player stats (team-scoped)
+    # Get player stats (team-scoped). PlayerStat.minutes is a String
+    # column ("MM:SS"), so it is fetched separately and parsed in Python
+    # instead of SQL SUM (which truncates "10:30" to 10.0 on SQLite and
+    # errors on PostgreSQL).
     query = db.session.query(
         func.sum(PlayerStat.fga).label("fga"),
         func.sum(PlayerStat.fta).label("fta"),
         func.sum(PlayerStat.tov).label("tov"),
-        func.sum(PlayerStat.minutes).label("minutes"),
         func.count(PlayerStat.id).label("games"),
     ).filter(PlayerStat.player_name == player_name)
 
@@ -163,11 +169,27 @@ def get_player_usage(player_name):
         query = query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         query = query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        query = query.filter(Game.game_type == "Playoff")
 
     player_result = query.first()
 
     if not player_result or player_result.games == 0:
         return jsonify({"error": "No data found"}), 404
+
+    # Player minutes rows in the same team + game_type scope.
+    minutes_query = (
+        db.session.query(PlayerStat.minutes)
+        .join(Game, PlayerStat.game_id == Game.id)
+        .filter(PlayerStat.player_name == player_name, Game.team_id == team_id)
+    )
+    if game_type == "Season":
+        minutes_query = minutes_query.filter(Game.game_type == "Season")
+    elif game_type == "Friendly":
+        minutes_query = minutes_query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        minutes_query = minutes_query.filter(Game.game_type == "Playoff")
+    minute_rows = [row[0] for row in minutes_query.all()]
 
     # Get team totals (same team + game_type scope)
     team_query = db.session.query(
@@ -180,23 +202,16 @@ def get_player_usage(player_name):
         team_query = team_query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         team_query = team_query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        team_query = team_query.filter(Game.game_type == "Playoff")
 
     team_result = team_query.first()
 
     # Calculate usage rate
-    from core.utils import parse_minutes
-
-    # Handle minutes parsing safely
-    minutes = 0
-    if player_result.minutes:
-        if isinstance(player_result.minutes, str):
-            minutes_str_list = player_result.minutes.split(",")
-            minutes = sum(parse_minutes(m) for m in minutes_str_list)
-        elif isinstance(player_result.minutes, (int, float)):
-            # If already aggregated as number (e.g. from sum() in query)
-            minutes = float(player_result.minutes)
+    if any(m not in (None, "") for m in minute_rows):
+        minutes = sum(parse_minutes(m) for m in minute_rows if m)
     else:
-        # Fallback estimation
+        # Fallback estimation when no minutes were recorded.
         minutes = player_result.games * 25
 
     usage = AdvancedPlayerStats.calculate_true_usage_rate(
@@ -242,6 +257,8 @@ def get_player_pps(player_name):
         query = query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         query = query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        query = query.filter(Game.game_type == "Playoff")
 
     result = query.first()
 
@@ -291,13 +308,7 @@ def get_season_clutch_stats():
     """Get season-wide clutch performance for all players."""
     game_type = request.args.get("game_type", "Season")
 
-    # Get all games
-    query = Game.query.filter(Game.team_id == session['current_team_id'])
-    if game_type == "Season":
-        query = query.filter(Game.game_type == "Season")
-
-    games = query.all()
-    game_ids = [g.id for g in games]
+    game_ids = _team_game_ids(_current_team_id(), game_type)
 
     # Aggregate clutch stats per player
     player_clutch = {}
@@ -318,11 +329,10 @@ def get_season_clutch_stats():
                     "clutch_points": 0,
                     "clutch_fga": 0,
                     "clutch_fgm": 0,
+                    "clutch_tov": 0,
                 }
 
             # Check if clutch situation
-            from core.advanced_analytics import parse_time_to_seconds
-
             time_secs = parse_time_to_seconds(event.time_remaining or "5:00")
 
             if ClutchPerformance.is_clutch_situation(
@@ -336,6 +346,10 @@ def get_season_clutch_stats():
                         player_clutch[event.player_name]["clutch_fgm"] += 1
                         pts = 2 if event.event_type == "SHOT_2PT" else 3
                         player_clutch[event.player_name]["clutch_points"] += pts
+                elif event.event_type == "FT_MADE":
+                    player_clutch[event.player_name]["clutch_points"] += 1
+                elif event.event_type == "TURNOVER":
+                    player_clutch[event.player_name]["clutch_tov"] += 1
 
     # Calculate percentages
     results = []
@@ -372,14 +386,7 @@ def get_on_off_splits(player_name):
     game_type = request.args.get("game_type", "ALL")
 
     # Get game IDs
-    query = Game.query.filter(Game.team_id == session['current_team_id'])
-    if game_type == "Season":
-        query = query.filter(Game.game_type == "Season")
-    elif game_type == "Friendly":
-        query = query.filter(Game.game_type == "Friendly")
-
-    games = query.all()
-    game_ids = [g.id for g in games]
+    game_ids = _team_game_ids(_current_team_id(), game_type)
 
     def get_splits():
         return LineupAnalytics.calculate_on_off_splits(player_name, game_ids)
@@ -416,14 +423,7 @@ def get_duo_compatibility():
     """Get duo compatibility matrix."""
     game_type = request.args.get("game_type", "ALL")
 
-    query = Game.query.filter(Game.team_id == session['current_team_id'])
-    if game_type == "Season":
-        query = query.filter(Game.game_type == "Season")
-    elif game_type == "Friendly":
-        query = query.filter(Game.game_type == "Friendly")
-
-    games = query.all()
-    game_ids = [g.id for g in games]
+    game_ids = _team_game_ids(_current_team_id(), game_type)
 
     duos = safe_query(
         lambda: LineupAnalytics.calculate_duo_compatibility(game_ids),
@@ -446,14 +446,7 @@ def get_trio_compatibility():
     """Get trio compatibility data."""
     game_type = request.args.get("game_type", "ALL")
 
-    query = Game.query.filter(Game.team_id == session['current_team_id'])
-    if game_type == "Season":
-        query = query.filter(Game.game_type == "Season")
-    elif game_type == "Friendly":
-        query = query.filter(Game.game_type == "Friendly")
-
-    games = query.all()
-    game_ids = [g.id for g in games]
+    game_ids = _team_game_ids(_current_team_id(), game_type)
 
     trios = safe_query(
         lambda: LineupAnalytics.calculate_trio_compatibility(game_ids),
@@ -478,14 +471,7 @@ def get_lineup_rankings():
     min_possessions = request.args.get("min_possessions", 5, type=int)
     rank_by = request.args.get("rank_by", "overall")
 
-    query = Game.query.filter(Game.team_id == session['current_team_id'])
-    if game_type == "Season":
-        query = query.filter(Game.game_type == "Season")
-    elif game_type == "Friendly":
-        query = query.filter(Game.game_type == "Friendly")
-
-    games = query.all()
-    game_ids = [g.id for g in games]
+    game_ids = _team_game_ids(_current_team_id(), game_type)
 
     rankings = safe_query(
         lambda: LineupAnalytics.get_lineup_efficiency_rankings(
@@ -519,13 +505,7 @@ def get_lineup_combinations():
     if combo_type not in {"duo", "trio"}:
         return jsonify({"error": "Invalid type. Use 'duo' or 'trio'."}), 400
 
-    query = Game.query.filter(Game.team_id == session['current_team_id'])
-    if game_type == "Season":
-        query = query.filter(Game.game_type == "Season")
-    elif game_type == "Friendly":
-        query = query.filter(Game.game_type == "Friendly")
-
-    game_ids = [g.id for g in query.all()]
+    game_ids = _team_game_ids(_current_team_id(), game_type)
     rank_by = request.args.get("rank_by", "overall")
 
     combinations = safe_query(
@@ -577,13 +557,7 @@ def get_lineup_combination_detail():
             400,
         )
 
-    query = Game.query.filter(Game.team_id == session['current_team_id'])
-    if game_type == "Season":
-        query = query.filter(Game.game_type == "Season")
-    elif game_type == "Friendly":
-        query = query.filter(Game.game_type == "Friendly")
-
-    game_ids = [g.id for g in query.all()]
+    game_ids = _team_game_ids(_current_team_id(), game_type)
 
     combo = safe_query(
         lambda: LineupAnalytics.get_combination_detail(
@@ -889,6 +863,9 @@ def get_trend_alerts():
 @team_access_required
 def reconstruct_game_possessions(game_id):
     """Reconstruct and save possessions for a game."""
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     team_id = _current_team_id()
     if _get_owned_game(game_id, team_id) is None:
         abort(404)
@@ -974,7 +951,9 @@ def get_shot_zones():
 @team_access_required
 def classify_shot():
     """Classify a shot into a zone based on coordinates."""
-    data = request.get_json()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid or missing JSON body"}), 400
 
     x_loc = data.get("x_loc")
     y_loc = data.get("y_loc")
@@ -1796,6 +1775,9 @@ def update_lineup_name(lineup_id):
     Request body:
         display_name: New display name for the lineup
     """
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     data = request.get_json()
     if not data or "display_name" not in data:
         return jsonify({"error": "display_name required"}), 400
@@ -1970,6 +1952,23 @@ def promote_external_game(ext_game_id):
     team_id = session.get("current_team_id")
     if team_id is None:
         return jsonify({"error": "No team in scope"}), 400
+
+    if not current_app.config.get("LOGIN_DISABLED", False):
+        if getattr(current_user, "is_auditor", False):
+            return jsonify({"error": "Auditors have read-only access"}), 403
+        allowed = bool(getattr(current_user, "is_gm", False))
+        if not allowed:
+            from core.models import TeamAssignment
+
+            assignment = TeamAssignment.query.filter_by(
+                user_id=getattr(current_user, "id", None), team_id=team_id
+            ).first()
+            allowed = bool(
+                assignment
+                and (assignment.is_coach or assignment.is_team_gm)
+            )
+        if not allowed:
+            return jsonify({"error": "GM or coach access required"}), 403
 
     try:
         conn = store.connect()

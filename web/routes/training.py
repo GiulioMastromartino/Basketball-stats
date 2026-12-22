@@ -46,6 +46,14 @@ def _valid_iso_date(value: str) -> bool:
         return False
 
 
+def _deny_auditor_form(endpoint="training.list_sessions", **values):
+    """Flash + redirect read-only auditors away from a form POST."""
+    if not getattr(current_user, "is_auditor", False):
+        return None
+    flash("Auditors have read-only access.", "danger")
+    return redirect(url_for(endpoint, **values))
+
+
 @training_bp.route("/trainings/")
 @login_required
 @team_access_required
@@ -64,6 +72,9 @@ def list_sessions():
 @login_required
 @team_access_required
 def create_session():
+    denied = _deny_auditor_form()
+    if denied is not None:
+        return denied
     title = (request.form.get("title") or "").strip()
     session_date = (request.form.get("session_date") or "").strip()
     if not title or not session_date:
@@ -218,6 +229,9 @@ def export_session_pdf(session_id):
 @team_access_required
 def export_session_pdf_to_drive(session_id):
     """Explicit one-shot "Save to Drive", independent of the auto-upload toggle."""
+    denied = _deny_auditor_form("training.view_session", session_id=session_id)
+    if denied is not None:
+        return denied
     if not drive_service.is_enabled():
         abort(404)
     ts, filename, pdf = _build_session_pdf(session_id)
@@ -444,6 +458,9 @@ def import_session_file():
 @login_required
 @team_access_required
 def edit_session(session_id):
+    denied = _deny_auditor_form("training.view_session", session_id=session_id)
+    if denied is not None:
+        return denied
     ts = TrainingSession.query.filter_by(id=session_id, team_id=_team_id()).first()
     if not ts:
         abort(404)
@@ -512,6 +529,9 @@ def _upsert_segment_template(team_id, title, duration_min, play_id, notes, categ
 @login_required
 @team_access_required
 def add_segment(session_id):
+    denied = _deny_auditor_form("training.view_session", session_id=session_id)
+    if denied is not None:
+        return denied
     ts = TrainingSession.query.filter_by(id=session_id, team_id=_team_id()).first()
     if not ts:
         abort(404)
@@ -561,6 +581,9 @@ def add_segment(session_id):
 @login_required
 @team_access_required
 def move_segment(segment_id):
+    denied = _deny_auditor_form()
+    if denied is not None:
+        return denied
     seg = TrainingSegment.query.get_or_404(segment_id)
     ts = TrainingSession.query.filter_by(id=seg.session_id, team_id=_team_id()).first()
     if not ts:
@@ -592,6 +615,9 @@ def move_segment(segment_id):
 @login_required
 @team_access_required
 def edit_segment(segment_id):
+    denied = _deny_auditor_form()
+    if denied is not None:
+        return denied
     seg = TrainingSegment.query.get_or_404(segment_id)
     ts = TrainingSession.query.filter_by(id=seg.session_id, team_id=_team_id()).first()
     if not ts:
@@ -655,6 +681,9 @@ def edit_segment(segment_id):
 @login_required
 @team_access_required
 def delete_segment(segment_id):
+    denied = _deny_auditor_form()
+    if denied is not None:
+        return denied
     seg = TrainingSegment.query.get_or_404(segment_id)
     ts = TrainingSession.query.filter_by(id=seg.session_id, team_id=_team_id()).first()
     if not ts:
@@ -670,6 +699,9 @@ def delete_segment(segment_id):
 @team_access_required
 def create_template(session_id):
     """Manually save a new reusable segment (not tied to a session agenda)."""
+    denied = _deny_auditor_form("training.view_session", session_id=session_id)
+    if denied is not None:
+        return denied
     ts = TrainingSession.query.filter_by(id=session_id, team_id=_team_id()).first()
     if not ts:
         abort(404)
@@ -701,6 +733,9 @@ def create_template(session_id):
 @login_required
 @team_access_required
 def delete_template(template_id):
+    denied = _deny_auditor_form()
+    if denied is not None:
+        return denied
     tpl = TrainingSegmentTemplate.query.filter_by(
         id=template_id, team_id=_team_id()).first()
     if not tpl:
@@ -715,6 +750,9 @@ def delete_template(template_id):
 @login_required
 @team_access_required
 def apply_template(session_id, template_id):
+    denied = _deny_auditor_form("training.view_session", session_id=session_id)
+    if denied is not None:
+        return denied
     ts = TrainingSession.query.filter_by(id=session_id, team_id=_team_id()).first()
     if not ts:
         abort(404)
@@ -739,6 +777,9 @@ def apply_template(session_id, template_id):
 @login_required
 @team_access_required
 def seed_attendance(session_id):
+    denied = _deny_auditor_form("training.view_session", session_id=session_id)
+    if denied is not None:
+        return denied
     ts = TrainingSession.query.filter_by(id=session_id, team_id=_team_id()).first()
     if not ts:
         abort(404)
@@ -758,6 +799,9 @@ def seed_attendance(session_id):
 @login_required
 @team_access_required
 def set_attendance(attendance_id):
+    denied = _deny_auditor_form()
+    if denied is not None:
+        return denied
     att = TrainingAttendance.query.get_or_404(attendance_id)
     ts = TrainingSession.query.filter_by(id=att.session_id, team_id=_team_id()).first()
     if not ts:
