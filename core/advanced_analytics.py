@@ -1483,16 +1483,18 @@ class AnalyticsEngine:
         )
         team_result = team_scoped.first()
 
-        team_games_query = Game.query
-        if team_id is not None:
-            team_games_query = team_games_query.filter(Game.team_id == team_id)
-        if game_type == "Season":
-            team_games_query = team_games_query.filter(Game.game_type == "Season")
-        elif game_type == "Friendly":
-            team_games_query = team_games_query.filter(Game.game_type == "Friendly")
-        elif game_type == "Playoff":
-            team_games_query = team_games_query.filter(Game.game_type == "Playoff")
-        team_games = team_games_query.count()
+        # Team minutes come from the SAME sample as the summed team attempts:
+        # distinct games represented by team PlayerStat rows. Counting every
+        # Game row would let a stat-less Draft fixture (external promotion)
+        # shrink usage by adding a phantom team game.
+        team_games = int(
+            _apply_scope(
+                db.session.query(func.count(func.distinct(PlayerStat.game_id)))
+                .select_from(PlayerStat)
+                .join(Game, PlayerStat.game_id == Game.id)
+            ).scalar()
+            or 0
+        ) or games
 
         totals["usage_rate"] = AdvancedPlayerStats.calculate_true_usage_rate(
             fga=int(totals["fga"]),

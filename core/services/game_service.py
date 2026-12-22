@@ -412,12 +412,20 @@ def _normalize_minutes(value):
             return None
         try:
             number = float(text)
-        except ValueError:
+        except (ValueError, OverflowError):
             return None
+    elif isinstance(value, int):
+        # Clamp large integers before float(): float(10**309) raises
+        # OverflowError, which would abort the whole live-save request.
+        if value < 0:
+            return None
+        if value >= _MAX_MINUTES_SECONDS // 60:
+            return _format_minutes_seconds(_MAX_MINUTES_SECONDS)
+        return _format_minutes_seconds(value * 60)
     else:
-        if not isinstance(value, (int, float)):
+        if not isinstance(value, float):
             return None
-        number = float(value)
+        number = value
     if not math.isfinite(number) or number < 0:
         return None
     total_seconds = number * 60.0

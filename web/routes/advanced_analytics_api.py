@@ -214,9 +214,22 @@ def get_player_usage(player_name):
         # Fallback estimation when no minutes were recorded.
         minutes = player_result.games * 25
 
-    # Team minutes = all team games in the same team + game_type scope,
-    # 5 players x 40 min per game (not the player's own games).
-    team_games = len(_team_game_ids(team_id, game_type)) or player_result.games
+    # Team minutes = distinct team games represented in the same PlayerStat
+    # sample as the team totals (5 players x 40 min per game). Count only
+    # games with box-score rows, never stat-less Draft fixtures.
+    team_games_query = (
+        db.session.query(func.count(func.distinct(PlayerStat.game_id)))
+        .select_from(PlayerStat)
+        .join(Game, PlayerStat.game_id == Game.id)
+        .filter(Game.team_id == team_id)
+    )
+    if game_type == "Season":
+        team_games_query = team_games_query.filter(Game.game_type == "Season")
+    elif game_type == "Friendly":
+        team_games_query = team_games_query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        team_games_query = team_games_query.filter(Game.game_type == "Playoff")
+    team_games = int(team_games_query.scalar() or 0) or player_result.games
     usage = AdvancedPlayerStats.calculate_true_usage_rate(
         fga=player_result.fga or 0,
         fta=player_result.fta or 0,
@@ -1220,7 +1233,7 @@ def get_advanced_game_report(game_id):
     # Clutch performance (last 5 minutes, margin <= 5)
     clutch_stats = {"plays": 0, "points": 0, "fgm": 0, "fga": 0}
     for e in events:
-        if e.score_margin is None:
+        if e.score_margin is None or e.quarter is None:
             continue
         time_secs = parse_time_to_seconds(e.time_remaining or "5:00")
         if ClutchPerformance.is_clutch_situation(
