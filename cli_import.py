@@ -275,6 +275,7 @@ def import_all_csvs(app=None, games_dir=None, team=None, team_id=None):
                         blk=player["blk"],
                         pf=player["pf"],
                         plus_minus=player.get("plus_minus", 0),
+                        reb_conceded=player.get("reb_conceded", 0),
                     )
                     db.session.add(stat)
 

@@ -244,9 +244,10 @@ class CSVProcessor:
 
         players = []
         for _, row in df.iterrows():
-            # Skip total row
+            # Skip total row (whitespace-padded names included, matching
+            # build_preview's stripped comparison).
             name_val = row.get('Name', row.get('name', row.get('Player', '')))
-            if pd.isna(name_val) or str(name_val).lower() == 'total':
+            if pd.isna(name_val) or str(name_val).strip().lower() == 'total':
                 continue
 
             # Safe integer conversion for +/-
@@ -276,9 +277,17 @@ class CSVProcessor:
                 except:
                     return default
 
+            raw_minutes = row.get('MIN', row.get('minutes', '0'))
+            if pd.isna(raw_minutes):
+                minutes_val = '0'
+            elif isinstance(raw_minutes, str) and not raw_minutes.strip():
+                minutes_val = '0'
+            else:
+                minutes_val = raw_minutes
+
             players.append({
                 'name': name_val,
-                'minutes': row.get('MIN', row.get('minutes', '0')),
+                'minutes': minutes_val,
                 'points': safe_int(row, 'PTS'),
                 'fgm': safe_int(row, 'FGM'),
                 'fga': safe_int(row, 'FGA'),
