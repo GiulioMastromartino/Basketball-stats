@@ -40,6 +40,7 @@ from core.advanced_analytics import (
 )
 from core.utils import safe_percentage, parse_minutes, calculate_possessions
 from core.charts import generate_shot_chart, generate_team_shot_chart
+from core.pdf_render import render_pdf
 
 
 class AdvancedPDFReports:
@@ -121,8 +122,7 @@ class AdvancedPDFReports:
             generated_date=datetime.now().strftime("%B %d, %Y"),
         )
 
-        pdf_doc = HTML(string=html)
-        pdf_bytes = pdf_doc.write_pdf()
+        pdf_bytes = render_pdf(HTML, html)
         filename = f"visual_game_report_{game.opponent}_{game.date}.pdf"
 
         return filename, pdf_bytes
@@ -343,8 +343,7 @@ class AdvancedPDFReports:
             generated_date=datetime.now().strftime("%B %d, %Y"),
         )
 
-        pdf_doc = HTML(string=html)
-        pdf_bytes = pdf_doc.write_pdf()
+        pdf_bytes = render_pdf(HTML, html)
         filename = f"lineup_analysis_{datetime.now().strftime('%Y%m%d')}.pdf"
 
         return filename, pdf_bytes
@@ -497,8 +496,7 @@ class AdvancedPDFReports:
             generated_date=datetime.now().strftime("%B %d, %Y"),
         )
 
-        pdf_doc = HTML(string=html)
-        pdf_bytes = pdf_doc.write_pdf()
+        pdf_bytes = render_pdf(HTML, html)
         filename = f"scouting_{player_name.replace(' ', '_')}_{datetime.now().strftime('%Y%m%d')}.pdf"
 
         return filename, pdf_bytes
@@ -617,8 +615,7 @@ class AdvancedPDFReports:
             generated_date=datetime.now().strftime("%B %d, %Y"),
         )
 
-        pdf_doc = HTML(string=html)
-        pdf_bytes = pdf_doc.write_pdf()
+        pdf_bytes = render_pdf(HTML, html)
         filename = f"season_trends_{datetime.now().strftime('%Y%m%d')}.pdf"
 
         return filename, pdf_bytes
@@ -721,8 +718,7 @@ class AdvancedPDFReports:
             total_pages=total_pages,
         )
 
-        pdf_doc = HTML(string=html)
-        pdf_bytes = pdf_doc.write_pdf()
+        pdf_bytes = render_pdf(HTML, html)
         filename = f"clutch_report_{datetime.now().strftime('%Y%m%d')}.pdf"
 
         return filename, pdf_bytes

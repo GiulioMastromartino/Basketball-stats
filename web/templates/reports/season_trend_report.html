@@ -4,10 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Season Trend Report // Basketball Stats</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&family=Work+Sans:wght@300;400;600&display=swap" rel="stylesheet">
     <style>
+        {{ pdf_font_faces_css()|safe }}
         :root {
             --bg-pure: #000000;
             --bg-dark: #0a0a0c;
@@ -33,7 +31,7 @@
             padding: 0;
             box-sizing: border-box;
         }
-        
+
         html, body {
             background: var(--bg-pure);
             color: var(--text-main);
@@ -47,7 +45,7 @@
             display: flex;
             justify-content: center;
         }
-        
+
         .page {
             width: 210mm;
             min-height: 297mm;
@@ -66,7 +64,7 @@
             left: 0;
             right: 0;
             bottom: 0;
-            background-image: 
+            background-image:
                 radial-gradient(circle at 2px 2px, rgba(255,255,255,0.03) 1px, transparent 0);
             background-size: 24px 24px;
             pointer-events: none;
@@ -92,7 +90,7 @@
             color: var(--text-main);
             margin-bottom: 5px;
         }
-        
+
         .header-main .subtitle {
             font-family: var(--font-mono);
             font-size: 10px;
@@ -128,7 +126,7 @@
             border: 1px solid var(--border-color);
             justify-content: center;
         }
-        
+
         .legend-item {
             display: flex;
             align-items: center;
@@ -137,7 +135,7 @@
             font-size: 9px;
             text-transform: uppercase;
         }
-        
+
         .legend-color {
             width: 12px;
             height: 12px;
@@ -147,7 +145,7 @@
         .legend-color.points { background: var(--accent-primary); }
         .legend-color.rolling-5 { background: var(--accent-tertiary); }
         .legend-color.rolling-10 { background: var(--accent-secondary); }
-        
+
         /* Section Titles */
         .section-title {
             font-family: var(--font-display);
@@ -167,27 +165,35 @@
             background: var(--border-color);
         }
 
-        /* Player Trend Modules */
+        /* Player Trend Modules (table-based: WeasyPrint lays tables out far
+           faster than deep flex/grid trees in long PDF reports) */
         .trend-grid {
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
+            display: block;
         }
 
         .trend-module {
             background: var(--bg-module);
             border-left: 4px solid var(--accent-primary);
             padding: 20px;
+            margin-bottom: 20px;
             position: relative;
-            display: grid;
-            grid-template-columns: 180px 1fr 180px;
-            gap: 20px;
-            align-items: center;
+        }
+
+        .trend-layout {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+        .trend-layout > tbody > tr > td {
+            vertical-align: middle;
+            padding: 0;
         }
 
         .player-identity {
+            width: 180px;
             border-right: 1px solid var(--border-color);
-            padding-right: 20px;
+            padding-right: 20px !important;
         }
 
         .player-identity .name {
@@ -209,6 +215,7 @@
         /* Chart Area */
         .chart-container {
             height: 80px;
+            padding: 0 20px !important;
             position: relative;
         }
 
@@ -225,16 +232,26 @@
 
         /* Module Stats */
         .module-stats {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 10px;
-            padding-left: 20px;
+            width: 180px;
+            box-sizing: border-box;
+            padding-left: 20px !important;
             border-left: 1px solid var(--border-color);
         }
 
+        .module-stats-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+        .module-stats-table td {
+            width: 50%;
+            vertical-align: top;
+            padding: 0 0 10px 0;
+        }
+
         .stat-item {
-            display: flex;
-            flex-direction: column;
+            display: block;
         }
 
         .stat-item .label {
@@ -253,15 +270,23 @@
 
         /* Consistency Board */
         .consistency-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 15px;
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 15px;
+            table-layout: fixed;
+            margin: -15px;
+        }
+
+        .consistency-cell {
+            width: 25%;
+            vertical-align: top;
+            padding: 0;
         }
 
         .consistency-node {
+            padding: 15px;
             background: var(--bg-module);
             border: 1px solid var(--border-color);
-            padding: 15px;
             text-align: center;
             position: relative;
         }
@@ -326,7 +351,7 @@
 
         /* No Data State */
         .empty-state {
-            grid-column: span 3;
+            width: 100%;
             text-align: center;
             padding: 40px;
             font-family: var(--font-mono);
@@ -334,7 +359,9 @@
             text-transform: uppercase;
             border: 1px dashed var(--border-color);
         }
-    </style>
+
+        .page::before { display: none !important; }
+</style>
 </head>
 <body>
     <div class="page">
@@ -351,7 +378,7 @@
                 <div class="value">{{ game_type }}</div>
             </div>
         </div>
-        
+
         <!-- Legend -->
         <div class="legend">
             <div class="legend-item">
@@ -367,7 +394,7 @@
                 <span>10-Game Roll</span>
             </div>
         </div>
-        
+
         <!-- Player Trends -->
         <div class="section">
             <div class="section-title">Performance Modules</div>
@@ -375,22 +402,23 @@
                 {% if player_trends %}
                 {% for player, data in player_trends.items() %}
                 <div class="trend-module">
-                    <div class="player-identity">
+                  <table class="trend-layout"><tr>
+                    <td class="player-identity">
                         <div class="name">{{ player }}</div>
                         <div class="games">Sample: {{ data.games }} GP</div>
-                    </div>
-                    
-                    <div class="chart-container">
+                    </td>
+
+                    <td class="chart-container">
                         <svg viewBox="0 0 400 80">
                             <!-- Background Grid -->
                             {% for i in range(5) %}
                             <line class="chart-grid-bg" x1="0" y1="{{ 10 + i*15 }}" x2="400" y2="{{ 10 + i*15 }}" />
                             {% endfor %}
-                            
+
                             <!-- Points line -->
-                            <polyline 
-                                fill="none" 
-                                stroke="var(--accent-primary)" 
+                            <polyline
+                                fill="none"
+                                stroke="var(--accent-primary)"
                                 stroke-width="2"
                                 points="
                                     {% for i in range(data.points|length) %}
@@ -403,12 +431,12 @@
                                     {% endfor %}
                                 "
                             />
-                            
+
                             <!-- Rolling 5 line -->
                             {% if data.rolling_5 %}
-                            <polyline 
-                                fill="none" 
-                                stroke="var(--accent-tertiary)" 
+                            <polyline
+                                fill="none"
+                                stroke="var(--accent-tertiary)"
                                 stroke-width="2"
                                 stroke-dasharray="4,2"
                                 points="
@@ -428,9 +456,9 @@
 
                             <!-- Rolling 10 line -->
                             {% if data.rolling_10 %}
-                            <polyline 
-                                fill="none" 
-                                stroke="var(--accent-secondary)" 
+                            <polyline
+                                fill="none"
+                                stroke="var(--accent-secondary)"
                                 stroke-width="2"
                                 stroke-dasharray="2,2"
                                 points="
@@ -448,26 +476,33 @@
                             />
                             {% endif %}
                         </svg>
-                    </div>
-                    
-                    <div class="module-stats">
-                        <div class="stat-item">
+                    </td>
+
+                    <td class="module-stats">
+                      <table class="module-stats-table">
+                        <tr>
+                          <td><div class="stat-item">
                             <div class="label">Mean</div>
                             <div class="value">{{ data.mean }}</div>
-                        </div>
-                        <div class="stat-item">
-                            <div class="label">± Dev</div>
+                          </div></td>
+                          <td><div class="stat-item">
+                            <div class="label">+/- Dev</div>
                             <div class="value">{{ data.std_dev }}</div>
-                        </div>
-                        <div class="stat-item">
+                          </div></td>
+                        </tr>
+                        <tr>
+                          <td><div class="stat-item">
                             <div class="label">Last</div>
                             <div class="value">{{ data.points[-1] if data.points else '--' }}</div>
-                        </div>
-                        <div class="stat-item">
+                          </div></td>
+                          <td><div class="stat-item">
                             <div class="label">R5 Avg</div>
                             <div class="value">{{ data.rolling_5[-1] if data.rolling_5 and data.rolling_5[-1] else '--' }}</div>
-                        </div>
-                    </div>
+                          </div></td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr></table>
                 </div>
                 {% endfor %}
                 {% else %}
@@ -477,34 +512,44 @@
                 {% endif %}
             </div>
         </div>
-        
+
         <!-- Consistency Board -->
         <div class="section" style="margin-top: 40px;">
             <div class="section-title">Consistency Index</div>
             {% if consistency_leaders %}
-            <div class="consistency-grid">
-                {% for player, data in consistency_leaders %}
-                <div class="consistency-node">
-                    <div class="rank">#{{ loop.index }}</div>
-                    <div class="player">{{ player }}</div>
-                    <div class="cv-box">
-                        <div class="cv {% if data.cv < 30 %}consistent{% elif data.cv > 50 %}volatile{% endif %}">
-                            {{ data.cv }}%
+            <table class="consistency-grid">
+                {% for row in consistency_leaders|batch(4) %}
+                {% set row_offset = loop.index0 * 4 %}
+                <tr>
+                    {% for player, data in row %}
+                    <td class="consistency-cell">
+                        <div class="consistency-node">
+                            <div class="rank">#{{ loop.index + row_offset }}</div>
+                            <div class="player">{{ player }}</div>
+                            <div class="cv-box">
+                                <div class="cv {% if data.cv < 30 %}consistent{% elif data.cv > 50 %}volatile{% endif %}">
+                                    {{ data.cv }}%
+                                </div>
+                            </div>
+                            <div class="detail">
+                                {{ data.mean }} +/- {{ data.std_dev }} PPG
+                            </div>
                         </div>
-                    </div>
-                    <div class="detail">
-                        {{ data.mean }} ± {{ data.std_dev }} PPG
-                    </div>
-                </div>
+                    </td>
+                    {% endfor %}
+                    {% for _ in range(4 - row|length) %}
+                    <td class="consistency-cell"></td>
+                    {% endfor %}
+                </tr>
                 {% endfor %}
-            </div>
+            </table>
             {% else %}
             <div class="empty-state">
                 Insufficient data for consistency ranking.
             </div>
             {% endif %}
         </div>
-        
+
         <!-- Footer -->
         <div class="footer">
             <div>REF: {{ generated_date }} // SEQ: SEASON_TREND</div>

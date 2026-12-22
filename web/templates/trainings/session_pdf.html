@@ -129,7 +129,7 @@
         <table>
             <tr>
                 <th style="width: 25%">Date</th>
-                <td>{{ ts.session_date }}{% if ts.start_time %} · {{ ts.start_time }}{% endif %}</td>
+                <td>{{ ts.session_date }}{% if ts.start_time %} / {{ ts.start_time }}{% endif %}</td>
             </tr>
             {% if ts.location %}
             <tr><th>Location</th><td>{{ ts.location }}</td></tr>
@@ -160,7 +160,7 @@
                         <div class="muted" style="font-size: 9px">Play: {{ seg.play.name }}</div>
                         {% endif %}
                     </td>
-                    <td>{% if seg.duration_min %}{{ seg.duration_min }} min{% else %}—{% endif %}</td>
+                    <td>{% if seg.duration_min %}{{ seg.duration_min }} min{% else %}-{% endif %}</td>
                     <td>{{ seg.notes or "" }}</td>
                 </tr>
                 {% else %}
@@ -173,7 +173,7 @@
         <div class="section-title">Drill Diagrams</div>
         {% for seg in diagram_segments %}
         <div class="diagram-card">
-            <div class="diagram-title">{{ seg.title }} — {{ seg.play.name }}{% if seg.duration_min %} · {{ seg.duration_min }} min{% endif %}</div>
+            <div class="diagram-title">{{ seg.title }} - {{ seg.play.name }}{% if seg.duration_min %} / {{ seg.duration_min }} min{% endif %}</div>
             <div class="diagram-body">{{ seg.play.diagram_svg|safe }}</div>
             {% if storyboard.get(seg.id) %}
             {% set board = storyboard.get(seg.id) %}
@@ -190,7 +190,7 @@
                     {% if sq %}
                     <td>
                         <div class="phase-thumb">{{ sq.svg_snapshot|safe }}</div>
-                        <div class="phase-cap">Phase {{ sq.sequence_number }}{% if sq.caption %} · {{ sq.caption }}{% endif %}</div>
+                        <div class="phase-cap">Phase {{ sq.sequence_number }}{% if sq.caption %} / {{ sq.caption }}{% endif %}</div>
                     </td>
                     {% endif %}
                     {% endfor %}
@@ -202,7 +202,7 @@
             </div>
             {% endfor %}
             {% if board.total > board.frames|length %}
-            <div class="muted" style="font-size: 8px">+{{ board.total - board.frames|length }} more phase(s) — view the full animation in the playbook.</div>
+            <div class="muted" style="font-size: 8px">+{{ board.total - board.frames|length }} more phase(s) - view the full animation in the playbook.</div>
             {% endif %}
             {% endif %}
         </div>
@@ -234,7 +234,7 @@
                 {% endfor %}
                 <tr>
                     <td><strong>Summary</strong></td>
-                    <td>{{ attendance_counts.present }} present · {{ attendance_counts.absent }} absent · {{ attendance_counts.excused }} excused</td>
+                    <td>{{ attendance_counts.present }} present / {{ attendance_counts.absent }} absent / {{ attendance_counts.excused }} excused</td>
                 </tr>
             </tbody>
         </table>

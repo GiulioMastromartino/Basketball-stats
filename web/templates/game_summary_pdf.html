@@ -172,17 +172,35 @@
                 font-size: 11px;
             }
 
+            .info-line, .stat-line {
+                overflow: hidden;
+                padding: 2px 0;
+            }
+            .info-line .info-label { float: left; }
+            .info-line .info-value { float: right; }
+            .stat-line { font-size: 9px; padding: 1px 0; }
+            .stat-line .stat-label {
+                float: left;
+                text-align: left;
+                color: #166534;
+                font-weight: bold;
+            }
+            .stat-line .stat-value {
+                float: right;
+                text-align: right;
+                color: #1f2937;
+            }
+
             /* Player Cards */
             .player-cards-grid {
-                display: grid;
-                grid-template-columns: 1fr;
-                gap: 15px;
+                display: block;
                 margin-bottom: 20px;
             }
             .player-card {
                 border: 2px solid #e2e8f0;
                 border-radius: 8px;
                 padding: 12px;
+                margin-bottom: 15px;
                 background: linear-gradient(135deg, #f7fafc 0%, #edf2f7 100%);
                 break-inside: avoid; /* Avoid breaking player cards */
                 page-break-inside: avoid;
@@ -352,9 +370,19 @@
             .stat-bad { color: #dc3545; font-weight: bold; }
             .page-break { page-break-after: always; }
 
-            /* Two Column Helpers */
-            .row { display: flex; gap: 15px; }
-            .col { flex: 1; }
+            /* Two Column Helpers (tables lay out much faster in WeasyPrint) */
+            .row {
+                display: table;
+                width: 100%;
+                table-layout: fixed;
+                border-collapse: separate;
+                border-spacing: 7.5px 0;
+            }
+            .col {
+                display: table-cell;
+                vertical-align: top;
+                width: 50%;
+            }
 
             /* Top Performer Card */
             .top-performer-card {
@@ -384,7 +412,7 @@
             }
             .glossary-term { font-weight: 700; color: #2c5282; font-size: 11px; }
             .glossary-desc { color: #4a5568; margin-top: 3px; font-size: 10px; }
-            .glossary-range { color: #718096; font-style: italic; margin-top: 3px; font-size: 9px; }
+            .glossary-range { color: #718096; font-style: normal; margin-top: 3px; font-size: 9px; }
 
             /* Time Progression Section */
             .time-progression-container {
@@ -415,12 +443,16 @@
                 font-size: 10px;
             }
             .key-moments-grid {
-                display: flex;
-                gap: 15px;
+                display: table;
+                width: 100%;
+                table-layout: fixed;
+                border-collapse: separate;
+                border-spacing: 7.5px 0;
                 margin-bottom: 10px;
             }
             .key-moment-card {
-                flex: 1;
+                display: table-cell;
+                vertical-align: top;
                 background: #f7fafc;
                 border: 1px solid #e2e8f0;
                 border-radius: 6px;
@@ -643,7 +675,7 @@
                     {% if top_lineups_off %}
                     <div class="pdf-highlight-card" style="background-color: #2b6cb0;">
                         <div class="pdf-highlight-label">Best Offensive Unit</div>
-                        <div class="pdf-highlight-title">{{ top_lineups_off[0].players|join(' · ') }}</div>
+                        <div class="pdf-highlight-title">{{ top_lineups_off[0].players|join(' / ') }}</div>
                         <div class="pdf-stat-row">
                             <div class="pdf-stat-col">
                                 <div class="pdf-stat-val">{{ "%.1f"|format(top_lineups_off[0].ortg) }}</div>
@@ -671,7 +703,7 @@
                         <div class="pdf-stat-row">
                             <div class="pdf-stat-col">
                                 <div class="pdf-stat-val">+{{ "%.1f"|format(top_duos_off[0].impact.offense_delta) }}</div>
-                                <div class="pdf-stat-label">Offense Δ</div>
+                                <div class="pdf-stat-label">Offense Delta </div>
                             </div>
                             <div class="pdf-stat-col">
                                 <div class="pdf-stat-val">{{ "%.1f"|format(top_duos_off[0].on.minutes) }}'</div>
@@ -694,7 +726,7 @@
                     {% if top_lineups_def %}
                     <div class="pdf-highlight-card" style="background-color: #9b2c2c;">
                         <div class="pdf-highlight-label">Best Defensive Unit</div>
-                        <div class="pdf-highlight-title">{{ top_lineups_def[0].players|join(' · ') }}</div>
+                        <div class="pdf-highlight-title">{{ top_lineups_def[0].players|join(' / ') }}</div>
                         <div class="pdf-stat-row">
                             <div class="pdf-stat-col">
                                 <div class="pdf-stat-val">{{ "%.2f"|format(top_lineups_def[0].resistance_per_minute) }}</div>
@@ -748,10 +780,10 @@
                         <tr><td>
                             <div class="pdf-modern-card">
                                 <div class="pdf-rank-badge pdf-rank-{{ loop.index }}">#{{ loop.index }} OFF Lineup</div>
-                                <div style="font-size: 9px; font-weight: bold; margin-bottom: 5px;">{{ lineup.players|join(' · ') }}</div>
+                                <div style="font-size: 9px; font-weight: bold; margin-bottom: 5px;">{{ lineup.players|join(' / ') }}</div>
                                 <div class="pdf-stat-row" style="border-top: 1px solid #edf2f7; padding-top: 5px;">
                                     <div class="pdf-stat-col" style="width: 50%;">
-                                        <div style="font-size: 10px; font-weight: bold; color: #2b6cb0;">Δ {{ "+" if lineup.impact.offense_delta >= 0 else "" }}{{ "%.1f"|format(lineup.impact.offense_delta) }}</div>
+                                        <div style="font-size: 10px; font-weight: bold; color: #2b6cb0;">Delta  {{ "+" if lineup.impact.offense_delta >= 0 else "" }}{{ "%.1f"|format(lineup.impact.offense_delta) }}</div>
                                         <div class="pdf-stat-label">Offense Impact</div>
                                     </div>
                                     <div class="pdf-stat-col" style="width: 50%; text-align: right;">
@@ -773,10 +805,10 @@
                         <tr><td>
                             <div class="pdf-modern-card">
                                 <div class="pdf-rank-badge pdf-rank-{{ loop.index }}">#{{ loop.index }} DEF Lineup</div>
-                                <div style="font-size: 9px; font-weight: bold; margin-bottom: 5px;">{{ lineup.players|join(' · ') }}</div>
+                                <div style="font-size: 9px; font-weight: bold; margin-bottom: 5px;">{{ lineup.players|join(' / ') }}</div>
                                 <div class="pdf-stat-row" style="border-top: 1px solid #edf2f7; padding-top: 5px;">
                                     <div class="pdf-stat-col" style="width: 50%;">
-                                        <div style="font-size: 10px; font-weight: bold; color: #9b2c2c;">Δ {{ "+" if lineup.impact.defense_delta >= 0 else "" }}{{ "%.1f"|format(lineup.impact.defense_delta) }}</div>
+                                        <div style="font-size: 10px; font-weight: bold; color: #9b2c2c;">Delta  {{ "+" if lineup.impact.defense_delta >= 0 else "" }}{{ "%.1f"|format(lineup.impact.defense_delta) }}</div>
                                         <div class="pdf-stat-label">Defense Impact</div>
                                     </div>
                                     <div class="pdf-stat-col" style="width: 50%; text-align: right;">
@@ -1115,7 +1147,7 @@
         {% if shot_chart %}
         <div class="chart-container">
             <img
-                src="data:image/png;base64,{{ shot_chart }}"
+                src="data:image/jpeg;base64,{{ shot_chart }}"
                 alt="Team shot chart"
             />
         </div>
@@ -1176,7 +1208,7 @@
         >
             {% if alerts.foul_trouble %}
             <div style="margin-bottom: 10px">
-                <strong style="color: #c53030">⚠️ Foul Trouble (4+ PF):</strong>
+                <strong style="color: #c53030">[!] Foul Trouble (4+ PF):</strong>
                 <span style="color: #2d3748">
                     {% for p in alerts.foul_trouble %} {{ p.player_name }} ({{
                     p.pf }}){% if not loop.last %}, {% endif %} {% endfor %}
@@ -1185,7 +1217,7 @@
             {% endif %} {% if alerts.inefficient %}
             <div>
                 <strong style="color: #c53030"
-                    >📉 Low Efficiency (< 0.8 PPP):</strong
+                    > Low Efficiency (< 0.8 PPP):</strong
                 >
                 <span style="color: #2d3748">
                     {% for p in alerts.inefficient %} {{ p.player_name }} ({{
@@ -1211,45 +1243,28 @@
         <div class="section-title">Player Performance Cards</div>
 
         <div class="player-cards-grid">
-            {% for p in stats[:6] %}
+            {% for p in stats %}
             <div class="player-card">
                 <div class="player-card-header">{{ p.player_name }}</div>
 
-                <!-- Main Layout Table: Shot Chart (Left) vs Stats (Right) -->
+                <!-- Shot Chart (Left) vs Stats (Right) -->
                 <table class="layout-table">
                     <tr>
-                        <!-- LEFT: Shot Chart -->
                         {% if p.shot_chart %}
-                        <td
-                            style="
-                                width: 250px;
-                                text-align: center;
-                                vertical-align: middle;
-                            "
-                        >
+                        <td style="width: 250px; text-align: center; vertical-align: middle;">
                             <img
-                                src="data:image/png;base64,{{ p.shot_chart }}"
-                                style="
-                                    width: 100%;
-                                    height: auto;
-                                    object-fit: contain;
-                                "
+                                src="data:image/jpeg;base64,{{ p.shot_chart }}"
+                                style="width: 100%; height: auto; object-fit: contain;"
                             />
                         </td>
                         <td style="width: 15px"></td>
-                        <!-- Spacer -->
                         {% endif %}
 
-                        <!-- RIGHT: Stats Grid -->
                         <td style="vertical-align: top">
                             <div class="stat-panel-grid">
-                                <!-- TOP ROW: Shooting + Info Panel (Using Table) -->
-                                <table
-                                    class="layout-table"
-                                    style="margin-bottom: 10px"
-                                >
+                                <!-- Shooting matrix + right info panel -->
+                                <table class="layout-table" style="margin-bottom: 10px">
                                     <tr>
-                                        <!-- Shooting Matrix -->
                                         <td>
                                             <div class="grey-card">
                                                 <table class="shooting-table">
@@ -1264,206 +1279,73 @@
                                                     </thead>
                                                     <tbody>
                                                         <tr>
-                                                            <td
-                                                                class="row-label"
-                                                            >
-                                                                Made
-                                                            </td>
+                                                            <td class="row-label">Made</td>
                                                             <td>{{ p.fgm }}</td>
                                                             <td>{{ p.tpm }}</td>
-                                                            <td>
-                                                                {{ p.two_pt_made
-                                                                }}
-                                                            </td>
+                                                            <td>{{ p.two_pt_made }}</td>
                                                             <td>{{ p.ftm }}</td>
                                                         </tr>
                                                         <tr>
-                                                            <td
-                                                                class="row-label"
-                                                            >
-                                                                Attempts
-                                                            </td>
+                                                            <td class="row-label">Attempts</td>
                                                             <td>{{ p.fga }}</td>
                                                             <td>{{ p.tpa }}</td>
-                                                            <td>
-                                                                {{ p.two_pt_att
-                                                                }}
-                                                            </td>
+                                                            <td>{{ p.two_pt_att }}</td>
                                                             <td>{{ p.fta }}</td>
                                                         </tr>
                                                         <tr>
-                                                            <td
-                                                                class="row-label"
-                                                            >
-                                                                %
-                                                            </td>
-                                                            <td>
-                                                                {{
-                                                                p.fg_percent|int
-                                                                }}%
-                                                            </td>
-                                                            <td>
-                                                                {{
-                                                                p.tp_percent|int
-                                                                }}%
-                                                            </td>
-                                                            <td>
-                                                                {{
-                                                                p.two_pt_pct|round(0)|int
-                                                                }}%
-                                                            </td>
-                                                            <td>
-                                                                {{
-                                                                p.ft_percent|int
-                                                                }}%
-                                                            </td>
+                                                            <td class="row-label">%</td>
+                                                            <td>{{ p.fg_percent|int }}%</td>
+                                                            <td>{{ p.tp_percent|int }}%</td>
+                                                            <td>{{ p.two_pt_pct|round(0)|int }}%</td>
+                                                            <td>{{ p.ft_percent|int }}%</td>
                                                         </tr>
                                                     </tbody>
                                                 </table>
                                             </div>
                                         </td>
-
                                         <td style="width: 10px"></td>
-                                        <!-- Spacer -->
-
-                                        <!-- Right Info Panel (Minutes, +/-, Eff) -->
                                         <td style="width: 140px">
                                             <div class="grey-card">
-                                                <table class="info-table">
-                                                    <tr>
-                                                        <td class="info-label">
-                                                            Minutes
-                                                        </td>
-                                                        <td class="info-value">
-                                                            {{ p.minutes }}
-                                                        </td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td class="info-label">
-                                                            +/-
-                                                        </td>
-                                                        <td
-                                                            class="info-value"
-                                                            style="color: {{ '#166534' if p.plus_minus > 0 else '#dc3545' if p.plus_minus < 0 else '#1f2937' }}"
-                                                        >
-                                                            {{ '+' if
-                                                            p.plus_minus > 0
-                                                            else '' }}{{
-                                                            p.plus_minus }}
-                                                        </td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td class="info-label">
-                                                            Efficiency
-                                                        </td>
-                                                        <td class="info-value">
-                                                            {{ p.eff }}
-                                                        </td>
-                                                    </tr>
-                                                </table>
+                                                <div class="info-line">
+                                                    <span class="info-label">Minutes</span>
+                                                    <span class="info-value">{{ p.minutes }}</span>
+                                                </div>
+                                                <div class="info-line">
+                                                    <span class="info-label">+/-</span>
+                                                    <span class="info-value" style="color: {{ '#166534' if p.plus_minus > 0 else '#dc3545' if p.plus_minus < 0 else '#1f2937' }}">{{ '+' if p.plus_minus > 0 else '' }}{{ p.plus_minus }}</span>
+                                                </div>
+                                                <div class="info-line">
+                                                    <span class="info-label">Efficiency</span>
+                                                    <span class="info-value">{{ p.eff }}</span>
+                                                </div>
                                             </div>
                                         </td>
                                     </tr>
                                 </table>
 
-                                <!-- BOTTOM ROW: 3 Columns Stats (Using Table) -->
+                                <!-- 3-column bottom stats: div lines avoid 30 nested tables -->
                                 <table
                                     class="stat-row-bottom"
-                                    style="
-                                        width: 100%;
-                                        border-spacing: 5px 0;
-                                        border-collapse: separate;
-                                    "
+                                    style="width: 100%; border-spacing: 5px 0; border-collapse: separate;"
                                 >
                                     <tr>
-                                        <!-- Rebounds -->
                                         <td class="grey-box-cell">
-                                            <table class="inner-stat-table">
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        D.Reb
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.dreb }}
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        O.Reb
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.oreb }}
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td
-                                                        class="stat-label"
-                                                        style="color: #166534"
-                                                    >
-                                                        Rebounds
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.reb }}
-                                                    </td>
-                                                </tr>
-                                            </table>
+                                            <div class="stat-line"><span class="stat-label">D.Reb</span><span class="stat-value">{{ p.dreb }}</span></div>
+                                            <div class="stat-line"><span class="stat-label">O.Reb</span><span class="stat-value">{{ p.oreb }}</span></div>
+                                            <div class="stat-line"><span class="stat-label" style="color: #166534">Rebounds</span><span class="stat-value">{{ p.reb }}</span></div>
                                         </td>
-
-                                        <!-- Playmaking -->
                                         <td class="grey-box-cell">
-                                            <table class="inner-stat-table">
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        Assists
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.ast }}
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        Turnovers
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.tov }}
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        Steals
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.stl }}
-                                                    </td>
-                                                </tr>
-                                            </table>
+                                            <div class="stat-line"><span class="stat-label">Assists</span><span class="stat-value">{{ p.ast }}</span></div>
+                                            <div class="stat-line"><span class="stat-label">Turnovers</span><span class="stat-value">{{ p.tov }}</span></div>
+                                            <div class="stat-line"><span class="stat-label">Steals</span><span class="stat-value">{{ p.stl }}</span></div>
                                         </td>
-
-                                        <!-- Defense/Fouls -->
                                         <td class="grey-box-cell">
-                                            <table class="inner-stat-table">
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        Blocks
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.blk }}
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        Fouls
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.pf }}
-                                                    </td>
-                                                </tr>
-                                            </table>
+                                            <div class="stat-line"><span class="stat-label">Blocks</span><span class="stat-value">{{ p.blk }}</span></div>
+                                            <div class="stat-line"><span class="stat-label">Fouls</span><span class="stat-value">{{ p.pf }}</span></div>
                                         </td>
                                     </tr>
                                 </table>
 
-                                <!-- TOP 3 PLAYS SECTION -->
                                 {% if p.top_3_plays and p.top_3_plays|length > 0 %}
                                 <div class="top-plays-card">
                                     <div class="top-plays-label">Top Plays</div>
@@ -1483,264 +1365,6 @@
             </div>
             {% endfor %}
         </div>
-
-        <!-- Repeat similar block for stats[6:] if necessary, omitted for brevity but identical structure applies -->
-        {% if stats|length > 6 %}
-        <div class="player-cards-grid">
-            {% for p in stats[6:] %}
-            <div class="player-card">
-                <div class="player-card-header">{{ p.player_name }}</div>
-                <table class="layout-table">
-                    <tr>
-                        {% if p.shot_chart %}
-                        <td
-                            style="
-                                width: 250px;
-                                text-align: center;
-                                vertical-align: middle;
-                            "
-                        >
-                            <img
-                                src="data:image/png;base64,{{ p.shot_chart }}"
-                                style="
-                                    width: 100%;
-                                    height: auto;
-                                    object-fit: contain;
-                                "
-                            />
-                        </td>
-                        <td style="width: 15px"></td>
-                        {% endif %}
-                        <td style="vertical-align: top">
-                            <div class="stat-panel-grid">
-                                <table
-                                    class="layout-table"
-                                    style="margin-bottom: 10px"
-                                >
-                                    <tr>
-                                        <td>
-                                            <div class="grey-card">
-                                                <table class="shooting-table">
-                                                    <thead>
-                                                        <tr>
-                                                            <th></th>
-                                                            <th>FG</th>
-                                                            <th>T3</th>
-                                                            <th>T2</th>
-                                                            <th>FT</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        <tr>
-                                                            <td
-                                                                class="row-label"
-                                                            >
-                                                                Made
-                                                            </td>
-                                                            <td>{{ p.fgm }}</td>
-                                                            <td>{{ p.tpm }}</td>
-                                                            <td>
-                                                                {{ p.two_pt_made
-                                                                }}
-                                                            </td>
-                                                            <td>{{ p.ftm }}</td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td
-                                                                class="row-label"
-                                                            >
-                                                                Attempts
-                                                            </td>
-                                                            <td>{{ p.fga }}</td>
-                                                            <td>{{ p.tpa }}</td>
-                                                            <td>
-                                                                {{ p.two_pt_att
-                                                                }}
-                                                            </td>
-                                                            <td>{{ p.fta }}</td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td
-                                                                class="row-label"
-                                                            >
-                                                                %
-                                                            </td>
-                                                            <td>
-                                                                {{
-                                                                p.fg_percent|int
-                                                                }}%
-                                                            </td>
-                                                            <td>
-                                                                {{
-                                                                p.tp_percent|int
-                                                                }}%
-                                                            </td>
-                                                            <td>
-                                                                {{
-                                                                p.two_pt_pct|round(0)|int
-                                                                }}%
-                                                            </td>
-                                                            <td>
-                                                                {{
-                                                                p.ft_percent|int
-                                                                }}%
-                                                            </td>
-                                                        </tr>
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        </td>
-                                        <td style="width: 10px"></td>
-                                        <td style="width: 140px">
-                                            <div class="grey-card">
-                                                <table class="info-table">
-                                                    <tr>
-                                                        <td class="info-label">
-                                                            Minutes
-                                                        </td>
-                                                        <td class="info-value">
-                                                            {{ p.minutes }}
-                                                        </td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td class="info-label">
-                                                            +/-
-                                                        </td>
-                                                        <td
-                                                            class="info-value"
-                                                            style="color: {{ '#166534' if p.plus_minus > 0 else '#dc3545' if p.plus_minus < 0 else '#1f2937' }}"
-                                                        >
-                                                            {{ '+' if
-                                                            p.plus_minus > 0
-                                                            else '' }}{{
-                                                            p.plus_minus }}
-                                                        </td>
-                                                    </tr>
-                                                    <tr>
-                                                        <td class="info-label">
-                                                            Efficiency
-                                                        </td>
-                                                        <td class="info-value">
-                                                            {{ p.eff }}
-                                                        </td>
-                                                    </tr>
-                                                </table>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                </table>
-                                <table
-                                    class="stat-row-bottom"
-                                    style="
-                                        width: 100%;
-                                        border-spacing: 5px 0;
-                                        border-collapse: separate;
-                                    "
-                                >
-                                    <tr>
-                                        <td class="grey-box-cell">
-                                            <table class="inner-stat-table">
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        D.Reb
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.dreb }}
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        O.Reb
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.oreb }}
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td
-                                                        class="stat-label"
-                                                        style="color: #166534"
-                                                    >
-                                                        Rebounds
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.reb }}
-                                                    </td>
-                                                </tr>
-                                            </table>
-                                        </td>
-                                        <td class="grey-box-cell">
-                                            <table class="inner-stat-table">
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        Assists
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.ast }}
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        Turnovers
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.tov }}
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        Steals
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.stl }}
-                                                    </td>
-                                                </tr>
-                                            </table>
-                                        </td>
-                                        <td class="grey-box-cell">
-                                            <table class="inner-stat-table">
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        Blocks
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.blk }}
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td class="stat-label">
-                                                        Fouls
-                                                    </td>
-                                                    <td class="stat-value">
-                                                        {{ p.pf }}
-                                                    </td>
-                                                </tr>
-                                            </table>
-                                        </td>
-                                    </tr>
-                                </table>
-
-                                <!-- TOP 3 PLAYS SECTION -->
-                                {% if p.top_3_plays and p.top_3_plays|length > 0 %}
-                                <div class="top-plays-card">
-                                    <div class="top-plays-label">Top Plays</div>
-                                    <div class="top-plays-content">
-                                        {% for play in p.top_3_plays %}
-                                        <span class="play-item">
-                                            <span class="play-points">{{ play.points }}pts</span> {{ play.play_name }}{% if not loop.last %} {% endif %}
-                                        </span>
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                                {% endif %}
-                            </div>
-                        </td>
-                    </tr>
-                </table>
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
 
         <div class="page-break"></div>
 
@@ -1841,7 +1465,7 @@
         <div class="glossary-item">
             <div class="glossary-term">FG% - Field Goal Percentage</div>
             <div class="glossary-desc">
-                Made field goals / Attempted field goals × 100.
+                Made field goals / Attempted field goals x 100.
             </div>
             <div class="glossary-range">
                 Range: 0-100% | Poor: <40% | Good: 45%+ | Elite: 55%+
@@ -1851,7 +1475,7 @@
         <div class="glossary-item">
             <div class="glossary-term">2P% - Two-Point Percentage</div>
             <div class="glossary-desc">
-                Made 2-point shots / Attempted 2-point shots × 100.
+                Made 2-point shots / Attempted 2-point shots x 100.
             </div>
             <div class="glossary-range">
                 Range: 0-100% | Poor: <45% | Good: 50%+ | Elite: 60%+
@@ -1861,7 +1485,7 @@
         <div class="glossary-item">
             <div class="glossary-term">3P% - Three-Point Percentage</div>
             <div class="glossary-desc">
-                Made 3-point shots / Attempted 3-point shots × 100.
+                Made 3-point shots / Attempted 3-point shots x 100.
             </div>
             <div class="glossary-range">
                 Range: 0-100% | Poor: <30% | Good: 35%+ | Elite: 40%+
@@ -1871,7 +1495,7 @@
         <div class="glossary-item">
             <div class="glossary-term">FT% - Free Throw Percentage</div>
             <div class="glossary-desc">
-                Made free throws / Attempted free throws × 100.
+                Made free throws / Attempted free throws x 100.
             </div>
             <div class="glossary-range">
                 Range: 0-100% | Poor: <65% | Good: 75%+ | Elite: 85%+
@@ -1881,8 +1505,8 @@
         <div class="glossary-item">
             <div class="glossary-term">TS% - True Shooting Percentage</div>
             <div class="glossary-desc">
-                Shooting efficiency accounting for 2P, 3P, and FT: PTS / (2 ×
-                (FGA + 0.44×FTA)) × 100.
+                Shooting efficiency accounting for 2P, 3P, and FT: PTS / (2 x
+                (FGA + 0.44xFTA)) x 100.
             </div>
             <div class="glossary-range">
                 Range: 0-100% | Poor: <50% | Good: 55%+ | Elite: 65%+
@@ -1894,8 +1518,8 @@
                 eFG% - Effective Field Goal Percentage
             </div>
             <div class="glossary-desc">
-                FG% adjusted for 3-pointers being worth more: (FGM + 0.5×3PM) /
-                FGA × 100.
+                FG% adjusted for 3-pointers being worth more: (FGM + 0.5x3PM) /
+                FGA x 100.
             </div>
             <div class="glossary-range">
                 Range: 0-100% | Poor: <45% | Good: 50%+ | Elite: 60%+
@@ -1909,8 +1533,8 @@
         <div class="glossary-item">
             <div class="glossary-term">USG% - Usage Percentage</div>
             <div class="glossary-desc">
-                Estimate of possessions used while on court: (FGA + 0.44×FTA +
-                TOV) / Minutes × scaling factor.
+                Estimate of possessions used while on court: (FGA + 0.44xFTA +
+                TOV) / Minutes x scaling factor.
             </div>
             <div class="glossary-range">
                 Range: 0-40%+ | Low: <15% | Average: 20% | High: 28%+
@@ -1920,7 +1544,7 @@
         <div class="glossary-item">
             <div class="glossary-term">ORtg - Offensive Rating</div>
             <div class="glossary-desc">
-                Points produced per 100 possessions: (Points / Possessions) ×
+                Points produced per 100 possessions: (Points / Possessions) x
                 100.
             </div>
             <div class="glossary-range">
@@ -1954,9 +1578,9 @@
         <div class="glossary-item">
             <div class="glossary-term">GmSc - Game Score</div>
             <div class="glossary-desc">
-                Hollinger's overall game performance metric: PTS + 0.4×FGM -
-                0.7×FGA - 0.4×(FTA-FTM) + 0.7×OREB + 0.3×DREB + STL + 0.7×AST +
-                0.7×BLK - 0.4×PF - TOV.
+                Hollinger's overall game performance metric: PTS + 0.4xFGM -
+                0.7xFGA - 0.4x(FTA-FTM) + 0.7xOREB + 0.3xDREB + STL + 0.7xAST +
+                0.7xBLK - 0.4xPF - TOV.
             </div>
             <div class="glossary-range">
                 Range: -10 to 40+ | Poor: <8 | Average: 12 | Good: 18+ | Elite:
@@ -1978,7 +1602,7 @@
         <div class="glossary-item">
             <div class="glossary-term">ORtg - Offensive Rating</div>
             <div class="glossary-desc">
-                <strong>Formula:</strong> (Points / Possessions) × 100<br>
+                <strong>Formula:</strong> (Points / Possessions) x 100<br>
                 Points produced per 100 possessions.
             </div>
             <div class="glossary-range">Range: 0-200+ | Poor: <90 | Average: 100 | Good: 110+</div>
@@ -1987,7 +1611,7 @@
         <div class="glossary-item">
             <div class="glossary-term">DRtg - Defensive Rating</div>
             <div class="glossary-desc">
-                <strong>Formula:</strong> (Points Allowed / Possessions) × 100<br>
+                <strong>Formula:</strong> (Points Allowed / Possessions) x 100<br>
                 Points allowed per 100 possessions. Lower is better.
             </div>
             <div class="glossary-range">Range: 0-200+ | Poor: >120 | Average: 110 | Good: <100</div>
@@ -1996,7 +1620,7 @@
         <div class="glossary-item">
             <div class="glossary-term">NET - Net Rating</div>
             <div class="glossary-desc">
-                <strong>Formula:</strong> ORtg − DRtg<br>
+                <strong>Formula:</strong> ORtg - DRtg<br>
                 ORtg minus DRtg. Positive means outscoring opponents.
             </div>
             <div class="glossary-range">Negative: Poor | 0: Average | +5: Good | +10+: Elite</div>
@@ -2005,7 +1629,7 @@
         <div class="glossary-item">
             <div class="glossary-term">TOV% - Turnover Percentage</div>
             <div class="glossary-desc">
-                <strong>Formula:</strong> (Turnovers / Possessions) × 100<br>
+                <strong>Formula:</strong> (Turnovers / Possessions) x 100<br>
                 Percentage of possessions that end in a turnover.
             </div>
             <div class="glossary-range">Range: 0-30%+ | Good: <15% | Poor: >20%</div>
@@ -2030,7 +1654,7 @@
         <div class="glossary-item">
             <div class="glossary-term">EFG% - Effective FG%</div>
             <div class="glossary-desc">
-                <strong>Formula:</strong> (FGM + 0.5 × 3PM) / FGA × 100<br>
+                <strong>Formula:</strong> (FGM + 0.5 x 3PM) / FGA x 100<br>
                 FG% adjusted for three-point shots being worth 50% more.
             </div>
             <div class="glossary-range">Range: 0-100% | Poor: <45% | Average: 50% | Good: 55%+</div>
@@ -2055,7 +1679,7 @@
         <div class="glossary-item">
             <div class="glossary-term">USG% - Usage Percentage</div>
             <div class="glossary-desc">
-                <strong>Formula:</strong> (FGA + 0.44 × FTA + TOV) / Team Possessions × 100<br>
+                <strong>Formula:</strong> (FGA + 0.44 x FTA + TOV) / Team Possessions x 100<br>
                 Percentage of team possessions used by player when on court.
             </div>
             <div class="glossary-range">Low: <15% | Role: 15-20% | Secondary: 20-27% | Primary: 27%+</div>

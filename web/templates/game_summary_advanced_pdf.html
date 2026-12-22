@@ -11,10 +11,11 @@
     h1 { font-size: 18px; }
     h2 { font-size: 13px; margin-top: 14px; padding-top: 8px; border-top: 1px solid #ddd; }
     .muted { color: #666; }
-    .row { display: flex; gap: 10px; }
-    .col { flex: 1; min-width: 0; }
+    .row { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 5px 0; }
+    .col { display: table-cell; vertical-align: top; width: 50%; }
     .card { border: 1px solid #e6e6e6; border-radius: 6px; padding: 10px; }
-    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kpis { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 4px 0; }
+    .kpis > * { display: table-cell; vertical-align: top; width: 33.333%; }
     .kpi { border: 1px solid #efefef; border-radius: 6px; padding: 8px; }
     .kpi .label { font-size: 10px; color: #666; }
     .kpi .value { font-size: 16px; font-weight: 700; margin-top: 2px; }
@@ -24,7 +25,8 @@
     .num { text-align: right; font-variant-numeric: tabular-nums; }
     .center { text-align: center; }
     .small { font-size: 10px; }
-    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .split { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 5px 0; }
+    .split > * { display: table-cell; vertical-align: top; width: 50%; }
     .bar { height: 10px; background: #eee; border-radius: 999px; overflow: hidden; }
     .bar > span { display: block; height: 100%; background: #111; }
     .legend { display: flex; gap: 10px; align-items: center; font-size: 10px; color: #666; }
@@ -55,7 +57,7 @@
         <h1>{{ report.title or "Advanced Game Report" }}</h1>
         <div class="muted">
           {% if game and game.date %}Updated {{ game.date }}{% endif %}
-          {% if game and game.location %} · {{ game.location }}{% endif %}
+          {% if game and game.location %} / {{ game.location }}{% endif %}
         </div>
       </div>
       <div class="col" style="text-align:right;">
@@ -95,7 +97,7 @@
         <div class="muted small">
           {% if report.team.fg %}{{ report.team.fg }}{% endif %}
           {% if report.team.fg_pct is not none %} ({{ report.team.fg_pct }}%) {% endif %}
-          · 3P {% if report.team.tp %}{{ report.team.tp }}{% endif %}
+          / 3P {% if report.team.tp %}{{ report.team.tp }}{% endif %}
           {% if report.team.tp_pct is not none %} ({{ report.team.tp_pct }}%) {% endif %}
         </div>
       </div>
@@ -130,7 +132,7 @@
         <div class="muted small">
           {% if report.opp.fg %}{{ report.opp.fg }}{% endif %}
           {% if report.opp.fg_pct is not none %} ({{ report.opp.fg_pct }}%) {% endif %}
-          · 3P {% if report.opp.tp %}{{ report.opp.tp }}{% endif %}
+          / 3P {% if report.opp.tp %}{{ report.opp.tp }}{% endif %}
           {% if report.opp.tp_pct is not none %} ({{ report.opp.tp_pct }}%) {% endif %}
         </div>
       </div>
@@ -291,7 +293,7 @@
       </div>
     </div>
     <div class="muted small" style="margin-top:8px;">
-      Clutch time = last 5 minutes of game with score margin ≤5 points.
+      Clutch time = last 5 minutes of game with score margin <=5 points.
     </div>
   </div>
   {% endif %}

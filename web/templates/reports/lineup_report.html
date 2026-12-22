@@ -4,10 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lineup Analysis Report</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&family=Work+Sans:wght@300;400;600&display=swap" rel="stylesheet">
     <style>
+        {{ pdf_font_faces_css()|safe }}
         :root {
             --bg-pure: #000000;
             --bg-dark: #0a0a0c;
@@ -278,11 +276,14 @@
         }
 
         .lineup-stats {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 4px;
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 2px 0;
             text-align: center;
         }
+        .lineup-stats > * { display: table-cell; vertical-align: top; width: 25%; }
 
         .lineup-stat {
             background: rgba(255, 255, 255, 0.02);
@@ -388,13 +389,16 @@
         }
 
         .matrix-legend-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 6px 10px;
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 5px 0;
             font-family: var(--font-mono);
             font-size: 9px;
             color: var(--text-main);
         }
+        .matrix-legend-grid > * { display: table-cell !important; vertical-align: top; }
 
         .matrix-legend-item {
             display: flex;
@@ -531,7 +535,9 @@
             color: var(--text-dim);
             letter-spacing: 1px;
         }
-    </style>
+
+        .page::before, .page::after, .lineup-card::after, .trio-card::before { display: none !important; }
+</style>
 </head>
 <body>
     <div class="page">
@@ -631,7 +637,7 @@
             </table>
             {% endif %}
         </div>
-        
+
         <!-- Duo Matrix -->
         {% if duo_matrix.players %}
         <div class="section page-start">
@@ -704,7 +710,7 @@
                             <div class="duo-net {% if duo.rank_metric >= 0 %}positive{% else %}negative{% endif %}">
                                 <span class="duo-metric-label">{{ duo.rank_metric_label }}</span>{% if duo.rank_metric_signed and duo.rank_metric >= 0 %}+{% endif %}{{ duo.rank_metric }}
                             </div>
-                            <div class="duo-meta">{{ duo.possessions }} poss · ON Net {% if duo.net_rating >= 0 %}+{% endif %}{{ duo.net_rating }}</div>
+                            <div class="duo-meta">{{ duo.possessions }} poss / ON Net {% if duo.net_rating >= 0 %}+{% endif %}{{ duo.net_rating }}</div>
                         </div>
                         {% endif %}
                     </td>
@@ -714,7 +720,7 @@
             </table>
             {% endif %}
         </div>
-        
+
         <!-- Top Trios -->
         {% if trios %}
         <div class="section" data-rank-metric="{{ rank_metric_key }}">
@@ -749,7 +755,7 @@
             </div>
         </div>
         {% endif %}
-        
+
         <!-- Footer -->
         <div class="footer">
             <div>LINEUP_REPORT</div>

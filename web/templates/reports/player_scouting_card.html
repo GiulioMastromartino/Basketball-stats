@@ -4,10 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Scouting Archive // {{ player_name }}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&family=Work+Sans:wght@300;400;600&display=swap" rel="stylesheet">
     <style>
+        {{ pdf_font_faces_css()|safe }}
         :root {
             --bg-pure: #000000;
             --bg-dark: #0a0a0c;
@@ -59,14 +57,18 @@
 
         /* Technical Header */
         .scout-header {
-            display: grid;
-            grid-template-columns: 120px 1fr 200px;
-            gap: 30px;
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 30px 0;
             border-bottom: 2px solid var(--text-main);
             padding-bottom: 30px;
             margin-bottom: 30px;
-            align-items: center;
         }
+        .scout-header > * { display: table-cell !important; vertical-align: middle; }
+        .scout-header > :first-child { width: 120px; }
+        .scout-header > :last-child { width: 200px; }
 
         .avatar-module {
             width: 120px;
@@ -131,11 +133,14 @@
 
         /* Core Stats Instrumentation */
         .stats-instrumentation {
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 15px;
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 7px 0;
             margin-bottom: 30px;
         }
+        .stats-instrumentation > * { display: table-cell; vertical-align: top; width: 20%; }
 
         .instrument-box {
             background: var(--bg-module);
@@ -161,10 +166,13 @@
 
         /* Layout Grid */
         .scout-layout {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 30px;
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 15px 0;
         }
+        .scout-layout > * { display: table-cell; vertical-align: top; width: 50%; }
 
         .section-module {
             margin-bottom: 30px;
@@ -422,7 +430,7 @@
                     <div class="module-title">Visual Shot Map</div>
                     <div class="shot-chart-frame">
                         {% if shot_chart %}
-                        <img src="data:image/png;base64,{{ shot_chart }}" alt="Shot chart">
+                        <img src="data:image/jpeg;base64,{{ shot_chart }}" alt="Shot chart">
                         {% else %}
                         <div style="font-family: var(--font-mono); color: var(--text-dim); padding: 40px; text-transform: uppercase;">
                             No Spatial Data Available
