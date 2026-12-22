@@ -306,15 +306,25 @@ def team_report_pdf():
     """Generate enhanced team-level PDF report"""
     game_type = _get_game_type()
     games, game_ids = _get_games(game_type, _get_season_id())
+    excluded_player = (request.args.get("exclude_player") or "").strip() or None
 
     if not games:
         return jsonify({"error": "No games for selected filter"}), 404
 
     html = render_template(
-        "team_report_pdf.html", **_build_team_report_context(game_type, games, game_ids)
+        "team_report_pdf.html",
+        **_build_team_report_context(
+            game_type, games, game_ids, excluded_player=excluded_player
+        ),
     )
 
-    return _render_pdf(html, f"Team_Report_{game_type}.pdf")
+    filename = f"Team_Report_{game_type}.pdf"
+    if excluded_player:
+        safe_name = "".join(
+            c if (c.isalnum() or c in "-_") else "_" for c in excluded_player
+        )
+        filename = f"Team_Report_{game_type}_without_{safe_name}.pdf"
+    return _render_pdf(html, filename)
 
 
 @reports_bp.route("/player/<player_name>/report.pdf")

@@ -549,7 +549,9 @@ class AnalyticsService:
         }
 
     @staticmethod
-    def calculate_enhanced_team_metrics(games, game_ids, db_session=None):
+    def calculate_enhanced_team_metrics(
+        games, game_ids, db_session=None, excluded_player=None
+    ):
         """Calculate comprehensive team-level metrics"""
         total_games = len(games)
         wins = sum(1 for g in games if g.result == "W")
@@ -568,24 +570,24 @@ class AnalyticsService:
             "opp_ppg": round(total_opp / total_games if total_games else 0, 1),
             "games": games,
             "top_contributors": AnalyticsService.get_top_contributors(
-                game_ids, db_session
+                game_ids, db_session, excluded_player=excluded_player
             ),
             "opponent_stats": AnalyticsService.analyze_opponents(games),
             "team_shooting": AnalyticsService.calculate_team_shooting(
-                game_ids, db_session
+                game_ids, db_session, excluded_player=excluded_player
             ),
             "plus_minus_leaders": AnalyticsService.calculate_plus_minus_leaders(
-                games, db_session
+                games, db_session, excluded_player=excluded_player
             ),
         }
 
     @staticmethod
-    def get_top_contributors(game_ids, db_session=None):
+    def get_top_contributors(game_ids, db_session=None, excluded_player=None):
         """Find top contributors across all games"""
         session = db_session or db.session
 
         def get_leaders(field):
-            return (
+            query = (
                 session.query(
                     PlayerStat.player_name,
                     func.sum(field).label("total"),
@@ -595,7 +597,11 @@ class AnalyticsService:
                 .filter(PlayerStat.game_id.in_(game_ids))
                 .filter(PlayerStat.minutes != "00:00")
                 .filter(PlayerStat.minutes != "0")
-                .group_by(PlayerStat.player_name)
+            )
+            if excluded_player:
+                query = query.filter(PlayerStat.player_name != excluded_player)
+            return (
+                query.group_by(PlayerStat.player_name)
                 .order_by(desc("total"))
                 .limit(5)
                 .all()
@@ -660,10 +666,13 @@ class AnalyticsService:
         return sorted(results, key=lambda x: x["diff"], reverse=True)
 
     @staticmethod
-    def calculate_team_shooting(game_ids, db_session=None):
+    def calculate_team_shooting(game_ids, db_session=None, excluded_player=None):
         """Calculate team-wide shooting statistics"""
         session = db_session or db.session
-        stats = session.query(PlayerStat).filter(PlayerStat.game_id.in_(game_ids)).all()
+        query = session.query(PlayerStat).filter(PlayerStat.game_id.in_(game_ids))
+        if excluded_player:
+            query = query.filter(PlayerStat.player_name != excluded_player)
+        stats = query.all()
 
         if not stats:
             return None
@@ -699,7 +708,7 @@ class AnalyticsService:
         }
 
     @staticmethod
-    def calculate_plus_minus_leaders(games, db_session=None):
+    def calculate_plus_minus_leaders(games, db_session=None, excluded_player=None):
         """Calculate plus/minus leaders for sources that persist real +/- values.
 
         LIVE/IMPORT_JSON games always qualify. IMPORT (CSV) games qualify when
@@ -716,7 +725,7 @@ class AnalyticsService:
         if not pm_game_ids:
             return []
 
-        data = (
+        query = (
             session.query(
                 PlayerStat.player_name,
                 func.count(PlayerStat.id).label("games"),
@@ -733,7 +742,11 @@ class AnalyticsService:
                     PlayerStat.plus_minus != 0,
                 )
             )
-            .group_by(PlayerStat.player_name)
+        )
+        if excluded_player:
+            query = query.filter(PlayerStat.player_name != excluded_player)
+        data = (
+            query.group_by(PlayerStat.player_name)
             .order_by(desc("avg_pm"))
             .limit(10)
             .all()

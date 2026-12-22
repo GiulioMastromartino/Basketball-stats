@@ -331,6 +331,9 @@
 
     <div class="header-info">
       <p><strong>Report Type:</strong> {{ game_type_label }}</p>
+      {% if excluded_player is defined and excluded_player %}
+      <p><strong>Excluded Player:</strong> {{ excluded_player }}</p>
+      {% endif %}
       <p><strong>Total Games:</strong> {{ total_games }}</p>
       <p><strong>Record:</strong> {{ wins }}-{{ losses }}</p>
       <p><strong>Generated:</strong> {{ generated_date }}</p>

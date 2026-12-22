@@ -68,16 +68,34 @@ def sync_probe():
     from core.sync_diff import sync_health_snapshot
 
     try:
-        snapshot = sync_health_snapshot() or {}
+        snapshot = sync_health_snapshot()
+        if not isinstance(snapshot, dict):
+            snapshot = {
+                "error": "health check failed: invalid snapshot",
+                "championships": [],
+            }
     except Exception as exc:  # defensive: snapshot should never raise
         snapshot = {"error": f"health check failed: {exc}", "championships": []}
 
-    championships = snapshot.get("championships") or []
+    raw_championships = snapshot.get("championships")
+    if not isinstance(raw_championships, list):
+        raw_championships = []
+    championships = []
+    for entry in raw_championships:
+        # Defensive: malformed snapshot entries must never raise a 500.
+        if not isinstance(entry, dict):
+            continue
+        recent_errors = entry.get("recent_errors")
+        championships.append({
+            "stale": bool(entry.get("stale")),
+            "recent_errors": recent_errors if isinstance(recent_errors, list)
+            else [],
+        })
     error = snapshot.get("error")
 
     if error:
         status, code = "unknown", 503
-    elif any(c.get("stale") or c.get("recent_errors") for c in championships):
+    elif any(c["stale"] or c["recent_errors"] for c in championships):
         status, code = "stale", 503
     else:
         status, code = "ok", 200

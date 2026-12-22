@@ -160,22 +160,26 @@ def generate_shot_charts_for_game(game_id, player_names, db_session=None, theme=
     }
 
 
-def generate_team_shot_chart(game_ids, db_session=None, theme="dark"):
+def generate_team_shot_chart(game_ids, db_session=None, theme="dark", exclude_player=None):
     """Team shot chart as base64 PNG.
 
     Args:
         theme: "dark" (default, web dashboards) or "light" (print/PDF pages
             with a white background, e.g. the game-summary PDF).
+        exclude_player: optional player name whose shot attempts are omitted.
     """
     session = db_session or db.session
-    shots = (
+    query = (
         session.query(ShotEvent)
                .filter(ShotEvent.game_id.in_(game_ids))
                .filter(ShotEvent.x_loc.isnot(None))
                .filter(ShotEvent.y_loc.isnot(None))
-               .limit(MAX_SHOTS_PER_CHART)
-               .all()
     )
+    if exclude_player:
+        query = query.filter(
+            ShotEvent.player_name.is_(None) | (ShotEvent.player_name != exclude_player)
+        )
+    shots = query.limit(MAX_SHOTS_PER_CHART).all()
     if not shots:
         return ""
     return _create_court_plot(shots, is_team=True, theme=theme)

@@ -19,7 +19,7 @@ These tests pin the single-prefix URLs down.
 
 from flask import url_for
 
-from core.models import Player
+from core.models import Game, Player, Team
 
 
 def _rule_strings(app):
@@ -93,3 +93,43 @@ def test_doubled_pdf_url_is_not_served(auth_client, sample_game):
     response = auth_client.get(f"/api/pdf/api/pdf/game/{sample_game.id}")
 
     assert response.status_code == 404
+
+
+def test_missing_game_pdf_returns_404(auth_client):
+    response = auth_client.get("/api/pdf/game/999999")
+
+    assert response.status_code == 404, response.status_code
+    assert response.content_type == "application/json"
+    assert "error" in response.get_json()
+
+
+def test_other_team_game_pdf_returns_404(
+    auth_client, db_session, default_org
+):
+    other_team = Team(
+        name="Other Team",
+        organization_id=default_org.id,
+        slug="other-team",
+    )
+    db_session.add(other_team)
+    db_session.commit()
+
+    other_game = Game(
+        date="17-02-2024",
+        opponent="Other Opponents",
+        team_score=70,
+        opponent_score=60,
+        result="W",
+        game_type="Season",
+        sort_date="2024-02-17",
+        source="MANUAL",
+        team_id=other_team.id,
+    )
+    db_session.add(other_game)
+    db_session.commit()
+
+    response = auth_client.get(f"/api/pdf/game/{other_game.id}")
+
+    assert response.status_code == 404, response.status_code
+    assert response.content_type == "application/json"
+    assert "error" in response.get_json()

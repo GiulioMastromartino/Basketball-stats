@@ -24,13 +24,13 @@ def export_game_pdf(game_id):
         id=game_id, team_id=session.get('current_team_id')
     ).first()
     if not game:
-        abort(404)
+        return jsonify({"error": f"Game {game_id} not found"}), 404
     try:
         generator = PlaysBasedPDFGenerator()
         pdf_buffer = generator.generate_game_report_pdf(game_id)
 
         filename = f"Game_Report_{game.opponent.replace(' ', '_')}_{game.date}.pdf"
-        
+
         return send_file(
             pdf_buffer,
             mimetype="application/pdf",

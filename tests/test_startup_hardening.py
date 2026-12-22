@@ -20,7 +20,7 @@ import types
 import pytest
 from sqlalchemy import text
 
-from config import TestingConfig, config_map
+import config as config_module
 from core import BoundedSMTPConnection
 
 
@@ -79,10 +79,12 @@ def file_backed_app(monkeypatch, tmp_path):
     QueuePool, which is the pool shape Postgres gets in production.
     """
 
-    class _FileBackedTestingConfig(TestingConfig):
+    class _FileBackedTestingConfig(config_module.TestingConfig):
         SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path}/startup_test.db"
 
-    monkeypatch.setitem(config_map, "file_backed_testing", _FileBackedTestingConfig)
+    monkeypatch.setitem(
+        config_module.config_map, "file_backed_testing", _FileBackedTestingConfig
+    )
     from web import create_app
 
     app = create_app("file_backed_testing")
@@ -283,11 +285,13 @@ def test_auto_migrate_false_skips_startup_database_work(monkeypatch, tmp_path):
     are created by the factory."""
     from sqlalchemy import inspect
 
-    class _NoMigrateTestingConfig(TestingConfig):
+    class _NoMigrateTestingConfig(config_module.TestingConfig):
         SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path}/no_migrate.db"
         AUTO_MIGRATE = False
 
-    monkeypatch.setitem(config_map, "no_migrate_testing", _NoMigrateTestingConfig)
+    monkeypatch.setitem(
+        config_module.config_map, "no_migrate_testing", _NoMigrateTestingConfig
+    )
     from web import create_app
 
     app = create_app("no_migrate_testing")

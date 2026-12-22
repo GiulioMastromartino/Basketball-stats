@@ -14,6 +14,7 @@ Usage:
     python scripts/init_db.py
 """
 
+import re
 import sys
 import os
 from pathlib import Path
@@ -419,6 +420,94 @@ def add_indexes_if_missing(app):
             print("  ✓ All indexes up to date")
 
 
+def _slugify(value, fallback="default"):
+    """Turn a display name into a url-safe slug."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(value or "").strip().lower()).strip("-")
+    return slug or fallback
+
+
+def _unique_org_slug(base_slug, exclude_id=None):
+    candidate = base_slug
+    suffix = 2
+    while True:
+        query = Organization.query.filter_by(slug=candidate)
+        if exclude_id is not None:
+            query = query.filter(Organization.id != exclude_id)
+        if query.first() is None:
+            return candidate
+        candidate = f"{base_slug}-{suffix}"
+        suffix += 1
+
+
+def _unique_team_slug(org_id, base_slug, exclude_id=None):
+    candidate = base_slug
+    suffix = 2
+    while True:
+        query = Team.query.filter_by(organization_id=org_id, slug=candidate)
+        if exclude_id is not None:
+            query = query.filter(Team.id != exclude_id)
+        if query.first() is None:
+            return candidate
+        candidate = f"{base_slug}-{suffix}"
+        suffix += 1
+
+
+def ensure_default_organization_and_team():
+    """Return (org, team), creating/reusing them safely.
+
+    ``organizations.slug`` is NOT NULL/UNIQUE and ``teams.slug`` is unique per
+    organization; legacy rows may predate those constraints and have no slug.
+    """
+    org_name = os.getenv("DEFAULT_ORG_NAME", "Default Organization")
+    team_name = os.getenv("DEFAULT_TEAM_NAME", "Default Team")
+
+    org = Organization.query.filter_by(name=org_name).order_by(Organization.id).first()
+    if org is None:
+        org = Organization.query.order_by(Organization.id).first()
+    if org is None:
+        org = Organization(
+            name=org_name,
+            slug=_unique_org_slug(_slugify(org_name, "default-organization")),
+        )
+        db.session.add(org)
+        db.session.flush()
+        print(f"  ✓ Created organization: {org_name}")
+    else:
+        if not org.slug:
+            org.slug = _unique_org_slug(
+                _slugify(org.name, "default-organization"), exclude_id=org.id
+            )
+            db.session.flush()
+        print(f"  ✓ Organization already exists: {org.name}")
+
+    team = Team.query.filter_by(name=team_name, organization_id=org.id).first()
+    if team is None:
+        team = Team.query.filter_by(organization_id=org.id, slug="default-team").first()
+    if team is None:
+        # Never reuse a team that belongs to another organization: scope the
+        # fallback to this org, otherwise PlayTypes/admin assignments would
+        # leak across tenants.
+        team = (
+            Team.query.filter_by(organization_id=org.id)
+            .order_by(Team.id)
+            .first()
+        )
+    if team is None:
+        team = Team(
+            name=team_name,
+            organization_id=org.id,
+            slug=_unique_team_slug(org.id, "default-team"),
+        )
+        db.session.add(team)
+        db.session.flush()
+        print(f"  ✓ Created team: {team_name}")
+    else:
+        print(f"  ✓ Team already exists: {team.name}")
+
+    db.session.commit()
+    return org, team
+
+
 def backfill_players(app):
     """Ensure all player names from player_stats exist in the players table.
 
@@ -447,8 +536,30 @@ def backfill_players(app):
             print("  ✓ Players table already in sync")
             return
 
+        # Derive each player's team from their stats/games; fall back to the
+        # default/first team (players.team_id is NOT NULL).
+        valid_team_ids = {t.id for t in Team.query.all()}
+        team_by_name = {}
+        rows = (
+            db.session.query(PlayerStat.player_name, Game.team_id)
+            .join(Game, PlayerStat.game_id == Game.id)
+            .all()
+        )
+        for player_name, team_id in rows:
+            if player_name and team_id in valid_team_ids:
+                team_by_name.setdefault(player_name, team_id)
+
+        fallback_team = Team.query.order_by(Team.id).first()
+        if fallback_team is None:
+            _, fallback_team = ensure_default_organization_and_team()
+
         for name in sorted(names_to_add):
-            db.session.add(Player(name=name, email=None, active=True))
+            team_id = team_by_name.get(name, fallback_team.id)
+            if team_id not in valid_team_ids:
+                team_id = fallback_team.id
+            db.session.add(
+                Player(name=name, email=None, active=True, team_id=team_id)
+            )
 
         db.session.commit()
         print(
@@ -461,16 +572,34 @@ def seed_default_data(app):
     with app.app_context():
         print("\n[Seeding] Checking default data...")
 
-        # Seed PlayTypes
-        if not PlayType.query.first():
-            play_types = ["Offense", "Defense", "Special"]
-            for pt in play_types:
-                db.session.add(PlayType(name=pt))
+        # Seed default organization and team first: PlayType.team_id is NOT NULL
+        # and play_types.team_id has a foreign key to teams.id.
+        print("\n[Multi-Tenant] Setting up default organization and team...")
+        org_name = os.getenv("DEFAULT_ORG_NAME", "Default Organization")
+        team_name = os.getenv("DEFAULT_TEAM_NAME", "Default Team")
+        org, team = ensure_default_organization_and_team()
+
+        # Seed PlayTypes scoped to the default team. PlayType.name is globally
+        # unique, so look up by name and repair legacy rows missing team_id.
+        play_type_names = ["Offense", "Defense", "Special"]
+        created_pts = []
+        repaired_pts = []
+        for pt_name in play_type_names:
+            pt = PlayType.query.filter_by(name=pt_name).first()
+            if pt is None:
+                db.session.add(PlayType(name=pt_name, team_id=team.id))
+                created_pts.append(pt_name)
+            elif pt.team_id is None:
+                pt.team_id = team.id
+                repaired_pts.append(pt_name)
+        if created_pts or repaired_pts:
             db.session.commit()
-            print(f"  ✓ Seeded PlayTypes: {', '.join(play_types)}")
+            if created_pts:
+                print(f"  ✓ Seeded PlayTypes: {', '.join(created_pts)}")
+            if repaired_pts:
+                print(f"  ✓ Linked existing PlayTypes to team: {', '.join(repaired_pts)}")
         else:
             print("  ✓ PlayTypes already exist")
-
         # Seed ShotZones
         if not ShotZone.query.first():
             shot_zones = [
@@ -541,30 +670,6 @@ def seed_default_data(app):
             print("  ✓ Seeded ShotZones (6 zones)")
         else:
             print("  ✓ ShotZones already exist")
-
-        # Seed default organization and team
-        print("\n[Multi-Tenant] Setting up default organization and team...")
-        org_name = os.getenv("DEFAULT_ORG_NAME", "Default Organization")
-        team_name = os.getenv("DEFAULT_TEAM_NAME", "Default Team")
-
-        org = Organization.query.filter_by(name=org_name).first()
-        if not org:
-            org = Organization(name=org_name)
-            db.session.add(org)
-            db.session.flush()
-            print(f"  ✓ Created organization: {org_name}")
-        else:
-            print(f"  ✓ Organization already exists: {org_name}")
-
-        team = Team.query.filter_by(name=team_name, organization_id=org.id).first()
-        if not team:
-            team = Team(name=team_name, organization_id=org.id, slug="default-team")
-            db.session.add(team)
-            db.session.flush()
-            print(f"  ✓ Created team: {team_name}")
-        else:
-            print(f"  ✓ Team already exists: {team_name}")
-        db.session.commit()
 
         # Create admin user if not exists
         print("\n[Admin] Setting up admin user...")
