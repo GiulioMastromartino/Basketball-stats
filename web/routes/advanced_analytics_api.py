@@ -214,6 +214,9 @@ def get_player_usage(player_name):
         # Fallback estimation when no minutes were recorded.
         minutes = player_result.games * 25
 
+    # Team minutes = all team games in the same team + game_type scope,
+    # 5 players x 40 min per game (not the player's own games).
+    team_games = len(_team_game_ids(team_id, game_type)) or player_result.games
     usage = AdvancedPlayerStats.calculate_true_usage_rate(
         fga=player_result.fga or 0,
         fta=player_result.fta or 0,
@@ -222,7 +225,7 @@ def get_player_usage(player_name):
         team_fta=team_result.fta or 0,
         team_tov=team_result.tov or 0,
         minutes=minutes,
-        team_minutes=player_result.games * 200,  # 5 players * 40 min
+        team_minutes=team_games * 200,  # 5 players * 40 min
     )
 
     return jsonify(
@@ -336,7 +339,7 @@ def get_season_clutch_stats():
             time_secs = parse_time_to_seconds(event.time_remaining or "5:00")
 
             if ClutchPerformance.is_clutch_situation(
-                event.score_margin or 0, time_secs
+                event.score_margin or 0, time_secs, event.quarter
             ):
                 player_clutch[event.player_name]["clutch_plays"] += 1
 
@@ -642,8 +645,25 @@ def get_game_lineup_rankings(game_id):
     if not game:
         abort(404)
 
+    from core.services.analytics_service import resolve_game_team_possessions
+
+    stats = PlayerStat.query.filter_by(game_id=game_id).all()
+    team_stats = {
+        "fga": sum((s.fga or 0) for s in stats),
+        "fta": sum((s.fta or 0) for s in stats),
+        "oreb": sum((s.oreb or 0) for s in stats),
+        "tov": sum((s.tov or 0) for s in stats),
+    }
+    team_poss = resolve_game_team_possessions(game, team_stats)
+
     rankings = safe_query(
-        lambda: LineupAnalytics.get_game_lineup_rankings(game_id, top_n),
+        lambda: LineupAnalytics.get_game_lineup_rankings(
+            game_id,
+            top_n,
+            total_pts_scored_override=game.team_score or 0,
+            total_pts_allowed_override=game.opponent_score or 0,
+            total_possessions_override=team_poss,
+        ),
         fallback_result=[],
         error_message="lineup_segments table missing",
     )
@@ -1200,20 +1220,21 @@ def get_advanced_game_report(game_id):
     # Clutch performance (last 5 minutes, margin <= 5)
     clutch_stats = {"plays": 0, "points": 0, "fgm": 0, "fga": 0}
     for e in events:
-        if e.score_margin is not None and abs(e.score_margin) <= 5:
-            time_secs = 0
-            if e.time_remaining:
-                parts = e.time_remaining.split(":")
-                if len(parts) == 2:
-                    time_secs = int(parts[0]) * 60 + int(parts[1])
-            if e.quarter == 4 and time_secs <= 300:  # Last 5 minutes
-                clutch_stats["plays"] += 1
-                if e.event_type in ["SHOT_2PT", "SHOT_3PT"]:
-                    clutch_stats["fga"] += 1
-                    if e.shot_attempt == "made":
-                        clutch_stats["fgm"] += 1
-                        pts = 2 if e.event_type == "SHOT_2PT" else 3
-                        clutch_stats["points"] += pts
+        if e.score_margin is None:
+            continue
+        time_secs = parse_time_to_seconds(e.time_remaining or "5:00")
+        if ClutchPerformance.is_clutch_situation(
+            e.score_margin, time_secs, e.quarter
+        ):
+            clutch_stats["plays"] += 1
+            if e.event_type in ["SHOT_2PT", "SHOT_3PT"]:
+                clutch_stats["fga"] += 1
+                if e.shot_attempt == "made":
+                    clutch_stats["fgm"] += 1
+                    pts = 2 if e.event_type == "SHOT_2PT" else 3
+                    clutch_stats["points"] += pts
+            elif e.event_type == "FT_MADE":
+                clutch_stats["points"] += 1
 
     return jsonify(
         {

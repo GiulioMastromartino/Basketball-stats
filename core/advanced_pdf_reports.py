@@ -52,6 +52,8 @@ class AdvancedPDFReports:
             return query.filter(Game.game_type == "Season")
         if game_type == "Friendly":
             return query.filter(Game.game_type == "Friendly")
+        if game_type == "Playoff":
+            return query.filter(Game.game_type == "Playoff")
         return query
 
     @staticmethod
@@ -660,8 +662,7 @@ class AdvancedPDFReports:
         query = Game.query
         if team_id is not None:
             query = query.filter(Game.team_id == team_id)
-        if game_type == "Season":
-            query = query.filter(Game.game_type == "Season")
+        query = AdvancedPDFReports._filter_games_by_type(query, game_type)
 
         games = query.all()
         game_ids = [g.id for g in games]
@@ -693,7 +694,7 @@ class AdvancedPDFReports:
         for event in events:
             time_secs = parse_time_to_seconds(event.time_remaining or "5:00")
             if not ClutchPerformance.is_clutch_situation(
-                event.score_margin or 0, time_secs
+                event.score_margin or 0, time_secs, event.quarter
             ):
                 continue
             bucket = player_clutch[event.player_name]

@@ -114,7 +114,7 @@ def _pdf_base_url():
 
 reports_bp = Blueprint("reports", __name__)
 
-VALID_GAME_TYPES = {"ALL", "Season", "Friendly"}
+VALID_GAME_TYPES = {"ALL", "Season", "Friendly", "Playoff"}
 MAX_PLAYERS_IN_ZIP = 50
 MIN_TOP_LINEUP_MINUTES = 10
 MIN_TOP_LINEUP_SECONDS = MIN_TOP_LINEUP_MINUTES * 60
@@ -544,6 +544,8 @@ def _get_games(game_type, season_id="ALL"):
         query = query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         query = query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        query = query.filter(Game.game_type == "Playoff")
     if season_id != "ALL":
         query = query.filter(Game.season_id == int(season_id))
     games = query.all()
