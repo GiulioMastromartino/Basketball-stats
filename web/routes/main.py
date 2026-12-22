@@ -2662,6 +2662,19 @@ def _slugify(name: str) -> str:
     return slug or "unnamed"
 
 
+def _view_org_ids():
+    """Org ids the current user may view read-only (memberships + home)."""
+    if current_app.config.get("LOGIN_DISABLED"):
+        return None
+    org_ids = {getattr(current_user, "organization_id", None)}
+    try:
+        org_ids |= {m.organization_id for m in current_user.memberships}
+    except Exception:
+        pass
+    org_ids.discard(None)
+    return org_ids
+
+
 def _gm_org_ids():
     """Org ids the current GM may administer, or None in dev (all)."""
     if current_app.config.get("LOGIN_DISABLED"):
@@ -2717,7 +2730,9 @@ def admin_panel(section="users"):
     team_id = session.get("current_team_id")
     players = Player.query.filter_by(team_id=team_id).order_by(Player.name).all()
     seasons = list_seasons(team_id) if team_id else []
-    allowed = _gm_org_ids()
+    allowed = (_view_org_ids()
+               if getattr(current_user, "is_auditor", False)
+               else _gm_org_ids())
     if allowed is None:
         # Dev/no-auth mode: show everything.
         orgs = Organization.query.order_by(Organization.name).all()
@@ -2768,8 +2783,11 @@ def admin_panel(section="users"):
             team_gms.setdefault(ta.user_id, set()).add(ta.team_id)
 
     # Audit trail viewer (GM plan C-Phase 4): latest 100 entries, scoped to
-    # orgs the viewer administers (no cross-org activity leak).
-    allowed = _gm_org_ids()
+    # orgs the viewer administers (no cross-org activity leak). Auditors are
+    # read-only so their membership orgs are viewable.
+    allowed = (_view_org_ids()
+               if getattr(current_user, "is_auditor", False)
+               else _gm_org_ids())
     audit_q = AdminAudit.query
     if allowed is not None:
         audit_q = (audit_q.filter(AdminAudit.organization_id.in_(allowed))
@@ -2813,16 +2831,20 @@ def export_orgs():
     Read-only, so auditors may use it. With no ``org_id`` parameters the
     export covers every organization the viewer may administer.
     """
-    allowed = _gm_org_ids()
-    if allowed is not None and not getattr(current_user, "is_auditor", False):
+    if getattr(current_user, "is_auditor", False):
+        # Read-only auditors may export organizations they belong to.
+        allowed = _view_org_ids()
+    else:
         # Exporting a whole organization is an administrative read. A plain
         # (non-GM) membership must not grant it, even though the admin panel
         # lists those organizations for visibility.
-        allowed = allowed & {
-            membership.organization_id
-            for membership in current_user.memberships
-            if membership.is_gm
-        }
+        allowed = _gm_org_ids()
+        if allowed is not None:
+            allowed = allowed & {
+                membership.organization_id
+                for membership in current_user.memberships
+                if membership.is_gm
+            }
     requested = []
     for raw_id in request.args.getlist("org_id"):
         try:

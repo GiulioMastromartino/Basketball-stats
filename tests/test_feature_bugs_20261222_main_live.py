@@ -595,3 +595,64 @@ class TestSeasonResetOnTeamSwitch:
             content_type="application/json",
         )
         assert resp.status_code == 201, resp.get_data(as_text=True)
+
+
+class TestAuditorReadOnlyOrgScope:
+    """Auditors keep read-only visibility of their membership organizations."""
+
+    def _login_auditor(self, client, db_session, default_org, default_team,
+                       username="fb21_auditor"):
+        auditor = User(
+            username=username, email=f"{username}@test.com",
+            organization_id=default_org.id, is_auditor=True,
+        )
+        auditor.set_password("password123")
+        db_session.add(auditor)
+        db_session.flush()
+        db_session.add(OrganizationMembership(
+            user_id=auditor.id, organization_id=default_org.id, is_gm=False
+        ))
+        db_session.commit()
+        with client.session_transaction() as sess:
+            sess["_user_id"] = str(auditor.id)
+            sess["_fresh"] = True
+            sess["current_team_id"] = default_team.id
+            sess["current_team_name"] = default_team.name
+        return auditor
+
+    def test_auditor_admin_panel_shows_own_org_and_team(
+        self, client, db_session, default_org, default_team
+    ):
+        self._login_auditor(client, db_session, default_org, default_team)
+        resp = client.get("/admin")
+        assert resp.status_code == 200
+        assert default_org.name.encode() in resp.data
+        assert default_team.name.encode() in resp.data
+
+    def test_auditor_activity_shows_own_org_entries(
+        self, client, db_session, default_org, default_team
+    ):
+        auditor = self._login_auditor(
+            client, db_session, default_org, default_team,
+            username="fb21_auditor_activity",
+        )
+        db_session.add(AdminAudit(
+            actor_id=auditor.id, organization_id=default_org.id,
+            action="test", summary="auditor-own-org-entry",
+        ))
+        db_session.commit()
+        resp = client.get("/admin/activity")
+        assert resp.status_code == 200
+        assert b"auditor-own-org-entry" in resp.data
+
+    def test_auditor_can_export_own_org_bundle(
+        self, client, db_session, default_org, default_team
+    ):
+        self._login_auditor(
+            client, db_session, default_org, default_team,
+            username="fb21_auditor_export",
+        )
+        resp = client.get(f"/admin/orgs/export?org_id={default_org.id}")
+        assert resp.status_code == 200
+        payload = json.loads(resp.data)
+        assert [o["name"] for o in payload["organizations"]] == [default_org.name]
