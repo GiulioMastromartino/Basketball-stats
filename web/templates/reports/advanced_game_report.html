@@ -5,15 +5,15 @@
 {% block extra_css %}
 <style>
 .report-header {
-    background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
-    color: white;
+    background: linear-gradient(135deg, #1a2029 0%, #2a2420 45%, #3d1810 100%);
+    color: #fff8eb;
     border-radius: 12px;
     padding: 2rem;
     margin-bottom: 2rem;
 }
 .report-header .game-date {
     font-size: 0.875rem;
-    opacity: 0.8;
+    color: #e8e2d6;
 }
 .report-header .game-title {
     font-size: 1.5rem;
@@ -65,7 +65,7 @@
 .factor-item .factor-value {
     font-size: 1.75rem;
     font-weight: 700;
-    color: var(--primary);
+    color: #0f766e;
 }
 .factor-item .factor-bar {
     height: 6px;
@@ -114,7 +114,7 @@
 .zone-item .zone-value {
     font-size: 1.25rem;
     font-weight: 700;
-    color: var(--primary);
+    color: #0f766e;
 }
 .zone-item .zone-detail {
     font-size: 0.7rem;
@@ -169,11 +169,11 @@
 .quarter-box .team-score {
     font-size: 1.5rem;
     font-weight: 700;
-    color: var(--primary);
+    color: #0f766e;
 }
 .quarter-box .opp-score {
     font-size: 1rem;
-    color: #dc3545;
+    color: #b02a37;
 }
 
 /* Score Progression */
@@ -218,7 +218,7 @@
 .performer-card .performer-points {
     font-size: 2.5rem;
     font-weight: 700;
-    color: var(--primary);
+    color: #0f766e;
 }
 .performer-card .performer-stats {
     font-size: 0.75rem;
@@ -335,7 +335,7 @@
     <!-- Top Performers -->
     <div class="row mb-4" id="top-performers-row">
         <div class="col-12">
-            <h5 class="text-muted text-uppercase mb-3">Top Performers</h5>
+            <h5 class="text-muted-on-dark text-uppercase mb-3">Top Performers</h5>
         </div>
         <div class="col-md-4" id="performer-1">
             <div class="performer-card">
@@ -364,8 +364,8 @@
     <div class="stat-card">
         <h5>Four Factors Comparison</h5>
         <div class="row mb-2">
-            <div class="col-md-6 text-center"><strong style="color: var(--primary);">Our Team</strong></div>
-            <div class="col-md-6 text-center"><strong style="color: #dc3545;">Opponent</strong></div>
+            <div class="col-md-6 text-center"><strong style="color: #0f766e;">Our Team</strong></div>
+            <div class="col-md-6 text-center"><strong style="color: #b02a37;">Opponent</strong></div>
         </div>
         <div class="four-factors-grid" id="four-factors-grid">
             <div class="factor-item">
@@ -492,15 +492,15 @@
         <h5>Team Advanced Stats</h5>
         <div class="row text-center">
             <div class="col-md-3">
-                <div style="font-size: 2rem; font-weight: 700; color: var(--primary);" id="team-poss">--</div>
+                <div style="font-size: 2rem; font-weight: 700; color: #0f766e;" id="team-poss">--</div>
                 <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Possessions</div>
             </div>
             <div class="col-md-3">
-                <div style="font-size: 2rem; font-weight: 700; color: var(--primary);" id="team-oer">--</div>
+                <div style="font-size: 2rem; font-weight: 700; color: #0f766e;" id="team-oer">--</div>
                 <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">ORtg</div>
             </div>
             <div class="col-md-3">
-                <div style="font-size: 2rem; font-weight: 700; color: var(--primary);" id="team-der">--</div>
+                <div style="font-size: 2rem; font-weight: 700; color: #0f766e;" id="team-der">--</div>
                 <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">DRtg</div>
             </div>
             <div class="col-md-3">

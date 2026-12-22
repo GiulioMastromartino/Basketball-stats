@@ -213,7 +213,7 @@ body.app-sidebar-open .app-sidebar-backdrop {
 .app-sidebar__tagline {
   margin: 0.4rem 0 0 3.1rem;
   font-size: 0.72rem;
-  color: rgba(255, 248, 235, 0.45);
+  color: rgba(255, 248, 235, 0.64);
   font-weight: 500;
   letter-spacing: 0.02em;
 }
@@ -305,7 +305,7 @@ body.app-sidebar-open .app-sidebar-backdrop {
 .app-sidebar__logout {
   text-align: center;
   font-size: 0.82rem;
-  color: rgba(255, 248, 235, 0.45);
+  color: rgba(255, 248, 235, 0.64);
   padding: 0.4rem;
 }
 
@@ -1290,4 +1290,186 @@ button.app-sidebar__logout {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+/* ==========================================================================
+   Contrast & accessibility fixes (UI audit round 2)
+   ========================================================================== */
+
+/* Copy rendered directly on the dark app canvas. */
+.app-main .text-on-dark {
+  color: #fff8eb !important;
+}
+
+.app-main .text-muted-on-dark {
+  color: #cbd5e1 !important;
+}
+
+/* Anchor buttons keep their own variant foreground instead of inheriting
+   the global link teal from `body:not(.legacy-shell) a`. */
+body:not(.legacy-shell) a.btn-primary,
+body:not(.legacy-shell) a.btn-primary:hover,
+body:not(.legacy-shell) a.btn-primary:focus,
+body:not(.legacy-shell) a.btn-primary:active,
+body:not(.legacy-shell) a.btn-secondary,
+body:not(.legacy-shell) a.btn-secondary:hover,
+body:not(.legacy-shell) a.btn-secondary:focus,
+body:not(.legacy-shell) a.btn-secondary:active,
+body:not(.legacy-shell) a.btn-success,
+body:not(.legacy-shell) a.btn-success:hover,
+body:not(.legacy-shell) a.btn-success:focus,
+body:not(.legacy-shell) a.btn-success:active,
+body:not(.legacy-shell) a.btn-danger,
+body:not(.legacy-shell) a.btn-danger:hover,
+body:not(.legacy-shell) a.btn-danger:focus,
+body:not(.legacy-shell) a.btn-danger:active {
+  color: #ffffff;
+}
+
+body:not(.legacy-shell) a.btn-light,
+body:not(.legacy-shell) a.btn-light:hover,
+body:not(.legacy-shell) a.btn-light:focus,
+body:not(.legacy-shell) a.btn-light:active,
+body:not(.legacy-shell) a.btn-warning,
+body:not(.legacy-shell) a.btn-warning:hover,
+body:not(.legacy-shell) a.btn-warning:focus,
+body:not(.legacy-shell) a.btn-warning:active,
+body:not(.legacy-shell) a.btn-info,
+body:not(.legacy-shell) a.btn-info:hover,
+body:not(.legacy-shell) a.btn-info:focus,
+body:not(.legacy-shell) a.btn-info:active {
+  color: #1a1714;
+}
+
+body:not(.legacy-shell) a.btn-outline-light {
+  color: #f8f9fa;
+}
+
+body:not(.legacy-shell) a.btn-outline-light:hover,
+body:not(.legacy-shell) a.btn-outline-light:focus,
+body:not(.legacy-shell) a.btn-outline-light:active {
+  color: #1a1714;
+}
+
+/* Outline buttons directly on the dark app canvas: readable light text. */
+.app-main .btn-outline-secondary {
+  border-color: rgba(255, 248, 235, 0.38);
+  color: #e8e2d6;
+}
+
+.app-main .btn-outline-secondary:hover,
+.app-main .btn-outline-secondary:focus,
+.app-main .btn-outline-secondary.active {
+  background: rgba(255, 248, 235, 0.12);
+  border-color: rgba(255, 248, 235, 0.6);
+  color: #fff8eb;
+}
+
+.app-main .btn-outline-danger {
+  color: #ff9aa8;
+  border-color: rgba(255, 154, 168, 0.45);
+}
+
+.app-main .btn-outline-danger:hover,
+.app-main .btn-outline-danger:focus,
+.app-main .btn-outline-danger:active {
+  background: #9f2638;
+  border-color: #9f2638;
+  color: #fff8eb;
+}
+
+/* Inside light surfaces (cards, modals, panels, tables, charts) links,
+   outline buttons and text-primary need dark, WCAG-readable tones. */
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-secondary {
+  color: var(--hs-ink);
+  border-color: rgba(26, 23, 20, 0.28);
+}
+
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-secondary:hover,
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-secondary:focus,
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-secondary.active {
+  background: var(--hs-surface-2);
+  border-color: rgba(26, 23, 20, 0.42);
+  color: var(--hs-ink);
+}
+
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-danger {
+  color: #9f2638;
+  border-color: rgba(159, 38, 56, 0.45);
+}
+
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-danger:hover,
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-danger:focus,
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-danger:active {
+  background: #9f2638;
+  border-color: #9f2638;
+  color: #fff8eb;
+}
+
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-primary {
+  color: #0f766e;
+  border-color: #0f766e;
+}
+
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-primary:hover,
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-primary:focus {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #fff8eb;
+}
+
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) a:not(.btn) {
+  color: #0f766e;
+}
+
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) a:not(.btn):hover,
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) a:not(.btn):focus {
+  color: #0b5c56;
+}
+
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .text-primary {
+  color: #b23c00 !important;
+}
+
+/* Admin navigation tabs sit directly on the dark canvas. */
+.app-main .nav-tabs.admin-tabs .nav-link {
+  color: #cbd5e1;
+  border-color: transparent;
+  font-weight: 500;
+}
+
+.app-main .nav-tabs.admin-tabs .nav-link:hover {
+  color: #fff8eb;
+  border-color: rgba(255, 248, 235, 0.25);
+}
+
+.app-main .nav-tabs.admin-tabs .nav-link.active {
+  color: var(--hs-ink);
+  background: var(--hs-surface);
+  border-color: var(--border-color) var(--border-color) var(--hs-surface);
+}
+
+/* Badges: keep text readable on light semantic fills and on the brand orange. */
+.app-main .badge.bg-primary {
+  background-color: #c2410c !important;
+}
+
+.app-main .badge.bg-info,
+.app-main .badge.bg-warning,
+.app-main .badge.bg-light {
+  color: #1a1714 !important;
+}
+
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .text-success {
+  color: #166534 !important;
+}
+
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .text-danger {
+  color: #b02a37 !important;
+}
+
+/* Team total card in Players keeps its tinted gradient over the cream
+   surface (the template only supplies translucent gradient stops). */
+.app-main .player-card.team-total-card {
+  background-color: var(--hs-surface);
 }
