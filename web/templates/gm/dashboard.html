@@ -1,5 +1,32 @@
 {% extends "base.html" %}
 
+{% block extra_css %}
+<style>
+    /* GM dashboard cards sit on the cream surface (#f3efe6): the global
+       teal (#2ec4b6) link/button color is too light there (contrast ~1.9:1).
+       Use a darker teal scoped to cards so hero buttons on the dark
+       background keep the global color. */
+    .app-main .card a:not(.btn) {
+        color: #0b5f58;
+        text-decoration: underline;
+    }
+    .app-main .card a:not(.btn):hover,
+    .app-main .card a:not(.btn):focus {
+        color: #084740;
+    }
+    .app-main .card .btn-outline-primary {
+        color: #0b5f58;
+        border-color: #0b5f58;
+    }
+    .app-main .card .btn-outline-primary:hover,
+    .app-main .card .btn-outline-primary:focus {
+        background-color: #0b5f58;
+        border-color: #0b5f58;
+        color: #fff8eb;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container-fluid">
     <div class="page-hero">
