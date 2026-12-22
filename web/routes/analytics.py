@@ -22,7 +22,7 @@ analytics_bp = Blueprint("analytics", __name__)
 MIN_FGA_PER_GAME = 4.0
 MIN_3PA_PER_GAME = 1.0
 MIN_FTA_PER_GAME = 1.0
-VALID_GAME_TYPES = {"ALL", "Season", "Friendly"}
+VALID_GAME_TYPES = {"ALL", "Season", "Friendly", "Playoff"}
 
 
 @analytics_bp.route("/analytics")
@@ -390,6 +390,8 @@ def get_team_overview():
         query = query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         query = query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        query = query.filter(Game.game_type == "Playoff")
     if season_id != "ALL":
         query = query.filter(Game.season_id == int(season_id))
 
@@ -546,6 +548,8 @@ def multi_compare():
         query = query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         query = query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        query = query.filter(Game.game_type == "Playoff")
     if season_id != "ALL":
         query = query.filter(Game.season_id == int(season_id))
     filtered_games = query.all()
@@ -567,6 +571,8 @@ def multi_compare():
             stat_query = stat_query.filter(Game.game_type == "Season")
         elif game_type == "Friendly":
             stat_query = stat_query.filter(Game.game_type == "Friendly")
+        elif game_type == "Playoff":
+            stat_query = stat_query.filter(Game.game_type == "Playoff")
 
         stats = stat_query.all()
         stat_map = {s[1].date: s[0] for s in stats}
@@ -741,6 +747,8 @@ def player_progression():
         query = query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         query = query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        query = query.filter(Game.game_type == "Playoff")
     if season_id != "ALL":
         query = query.filter(Game.season_id == int(season_id))
 
@@ -810,11 +818,17 @@ def consistency_leaderboard():
         game_type = "ALL"
 
     # Get games
+    from core.services.season_service import resolve_request_season_id
+    season_id = resolve_request_season_id(session.get('current_team_id'))
     query = Game.query.filter(Game.team_id == session['current_team_id']).order_by(Game.sort_date.desc())
     if game_type == "Season":
         query = query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         query = query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        query = query.filter(Game.game_type == "Playoff")
+    if season_id != "ALL":
+        query = query.filter(Game.season_id == int(season_id))
 
     games = query.all()
     game_ids = [g.id for g in games]
@@ -944,11 +958,17 @@ def role_analysis():
         game_type = "ALL"
 
     # Get games
+    from core.services.season_service import resolve_request_season_id
+    season_id = resolve_request_season_id(session.get('current_team_id'))
     query = Game.query.filter(Game.team_id == session['current_team_id']).order_by(Game.sort_date.desc())
     if game_type == "Season":
         query = query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
         query = query.filter(Game.game_type == "Friendly")
+    elif game_type == "Playoff":
+        query = query.filter(Game.game_type == "Playoff")
+    if season_id != "ALL":
+        query = query.filter(Game.season_id == int(season_id))
 
     games = query.all()
     game_ids = [g.id for g in games]

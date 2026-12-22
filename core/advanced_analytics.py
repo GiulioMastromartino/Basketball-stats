@@ -171,8 +171,17 @@ class ClutchPerformance:
     CLUTCH_TIME_SECONDS = 300  # 5 minutes
 
     @staticmethod
-    def is_clutch_situation(score_margin: int, time_remaining_seconds: int) -> bool:
-        """Determine if a situation qualifies as 'clutch' using Rust."""
+    def is_clutch_situation(
+        score_margin: int, time_remaining_seconds: int, quarter: Optional[int] = None
+    ) -> bool:
+        """Determine if a situation qualifies as 'clutch'.
+
+        Clutch requires a close score (|margin| <= 5) and <= 5:00 remaining in
+        the 4th quarter or overtime. ``quarter=None`` keeps the legacy
+        two-argument behavior (treated as a valid clutch period).
+        """
+        if quarter is not None and quarter < 4:
+            return False
         return rust_analytics.is_clutch_situation(score_margin, time_remaining_seconds)
 
     @staticmethod
@@ -201,7 +210,9 @@ class ClutchPerformance:
             e
             for e in events
             if ClutchPerformance.is_clutch_situation(
-                e.score_margin or 0, parse_time_to_seconds(e.time_remaining or "5:00")
+                e.score_margin or 0,
+                parse_time_to_seconds(e.time_remaining or "5:00"),
+                e.quarter,
             )
         ]
 
@@ -1356,6 +1367,17 @@ class AnalyticsEngine:
         Returns:
             Dictionary with all player statistics
         """
+        def _apply_scope(q):
+            if team_id is not None:
+                q = q.filter(Game.team_id == team_id)
+            if game_type == "Season":
+                q = q.filter(Game.game_type == "Season")
+            elif game_type == "Friendly":
+                q = q.filter(Game.game_type == "Friendly")
+            elif game_type == "Playoff":
+                q = q.filter(Game.game_type == "Playoff")
+            return q
+
         query = db.session.query(
             func.count(PlayerStat.id).label("games"),
             func.sum(PlayerStat.points).label("points"),
@@ -1430,12 +1452,58 @@ class AnalyticsEngine:
             totals["fgm"] + 0.5 * totals["tpm"], totals["fga"]
         )
 
-        # True Usage Rate
+        # True Usage Rate (USG%): player plays / (minutes * team plays)
+        # scaled by team minutes (5 players x 40 min x team games in scope).
         player_poss = (
             totals["fga"] + (FT_ATTEMPT_WEIGHT * totals["fta"]) + totals["tov"]
         )
         totals["possessions"] = round(player_poss, 1)
-        totals["usage_rate"] = round(player_poss / games, 1)  # Per game
+
+        minute_rows = [
+            row[0]
+            for row in _apply_scope(
+                db.session.query(PlayerStat.minutes)
+                .join(Game, PlayerStat.game_id == Game.id)
+                .filter(PlayerStat.player_name == player_name)
+            ).all()
+        ]
+        if any(m not in (None, "") for m in minute_rows):
+            minutes = sum(parse_minutes(m) for m in minute_rows if m)
+        else:
+            minutes = games * 25
+
+        team_scoped = _apply_scope(
+            db.session.query(
+                func.sum(PlayerStat.fga).label("fga"),
+                func.sum(PlayerStat.fta).label("fta"),
+                func.sum(PlayerStat.tov).label("tov"),
+            )
+            .select_from(PlayerStat)
+            .join(Game, PlayerStat.game_id == Game.id)
+        )
+        team_result = team_scoped.first()
+
+        team_games_query = Game.query
+        if team_id is not None:
+            team_games_query = team_games_query.filter(Game.team_id == team_id)
+        if game_type == "Season":
+            team_games_query = team_games_query.filter(Game.game_type == "Season")
+        elif game_type == "Friendly":
+            team_games_query = team_games_query.filter(Game.game_type == "Friendly")
+        elif game_type == "Playoff":
+            team_games_query = team_games_query.filter(Game.game_type == "Playoff")
+        team_games = team_games_query.count()
+
+        totals["usage_rate"] = AdvancedPlayerStats.calculate_true_usage_rate(
+            fga=int(totals["fga"]),
+            fta=int(totals["fta"]),
+            tov=int(totals["tov"]),
+            team_fga=int((team_result.fga if team_result else 0) or 0),
+            team_fta=int((team_result.fta if team_result else 0) or 0),
+            team_tov=int((team_result.tov if team_result else 0) or 0),
+            minutes=minutes,
+            team_minutes=float(team_games * 200),
+        )
 
         # Points Per Shot
         totals["pps"] = round(safe_divide(totals["points"], totals["fga"]), 2)
@@ -1482,7 +1550,14 @@ class AnalyticsEngine:
 
         result = query.first()
 
-        if not result:
+        # Aggregate queries return a Row of Nones (truthy) when no
+        # PlayerStat rows match, so check the sums rather than the Row.
+        if not result or (
+            result.fgm is None
+            and result.fga is None
+            and result.points is None
+            and result.tov is None
+        ):
             return {}
 
         fgm = result.fgm or 0
@@ -1490,6 +1565,7 @@ class AnalyticsEngine:
         tpm = result.tpm or 0
         tov = result.tov or 0
         oreb = result.oreb or 0
+        dreb = result.dreb or 0
         ftm = result.ftm or 0
         fta = result.fta or 0
         points = result.points or 0
@@ -1504,7 +1580,7 @@ class AnalyticsEngine:
         return {
             "efg_pct": safe_percentage(fgm + 0.5 * tpm, fga),
             "tov_pct": safe_percentage(tov, plays),
-            "orb_pct": safe_percentage(oreb, (oreb + result.dreb or 1)),
+            "orb_pct": safe_percentage(oreb, (oreb + dreb) or 1),
             "ft_rate": safe_divide(fta, fga),
             "ts_pct": _utils.calculate_ts_percent(points, fga, fta),
         }
