@@ -128,7 +128,7 @@
 
     .stat-card-subvalue {
         font-size: 11px;
-        color: #999;
+        color: #5f5a52;
         margin-bottom: 6px;
         line-height: 1.3;
     }
@@ -339,6 +339,53 @@
     .pm-pos { color: #15803d; background: #dcfce7; }
     .pm-neg { color: #b91c1c; background: #fee2e2; }
     .pm-neu { color: #6b7280; background: #f3f4f6; }
+
+    {% if not pdf_mode %}
+    /* Web only: section headings sit directly on the dark app body.
+       PDF mode keeps the dark #2d3748 headings on the white PDF page. */
+    .section-title {
+        color: var(--hs-surface);
+        border-bottom-color: rgba(255, 248, 235, 0.18);
+    }
+
+    /* Header actions sit on the purple player header. The global anchor
+       color (teal) was overriding the light pill/button ink. */
+    .app-main .player-header .btn-light,
+    .app-main .player-header .btn-light:hover,
+    .app-main .player-header .btn-light:focus {
+        color: var(--hs-ink);
+    }
+
+    .app-main .player-header .btn-light {
+        background: var(--hs-surface);
+        border-color: var(--hs-surface);
+    }
+
+    .app-main .player-header .btn-light:hover,
+    .app-main .player-header .btn-light:focus {
+        background: #ffffff;
+        border-color: #ffffff;
+    }
+
+    .app-main .player-header .btn-outline-light,
+    .app-main .player-header .btn-outline-light:hover,
+    .app-main .player-header .btn-outline-light:focus {
+        color: #fff8eb;
+        border-color: rgba(255, 248, 235, 0.55);
+    }
+
+    .app-main .player-header .btn-outline-light:hover,
+    .app-main .player-header .btn-outline-light:focus {
+        background: rgba(255, 248, 235, 0.16);
+        color: #ffffff;
+    }
+
+    .app-main .player-header .btn-primary,
+    .app-main .player-header .btn-primary:hover,
+    .app-main .player-header .btn-primary:focus {
+        color: #1a0f08;
+    }
+    {% endif %}
 
     {% if pdf_mode %}
     body {
@@ -854,7 +901,7 @@
                 {% if averages.pm is not none %}
                     {% if averages.pm > 0 %}+{% endif %}{{ averages.pm|round(1) }}
                 {% else %}
-                    <span style="color: #999; font-size: 22px;">N/A</span>
+                    <span style="color: #5f5a52; font-size: 22px;">N/A</span>
                 {% endif %}
             </div>
             <div class="stat-card-label">Plus/Minus</div>
