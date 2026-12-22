@@ -213,6 +213,67 @@ def test_index_scopes_games_and_players_to_team_and_season(
     assert _metric_value(html, "Active Players") == "3"
 
 
+def test_index_includes_active_roster_players_without_games(
+    admin_client, db_session, default_team
+):
+    """Roster-only team with no games reports its active players on "/"."""
+    db_session.add(Player(team_id=default_team.id, name="Roster One", active=True))
+    db_session.add(Player(team_id=default_team.id, name="Roster Two", active=True))
+    db_session.add(Player(team_id=default_team.id, name="Inactive Guy", active=False))
+    db_session.commit()
+
+    resp = admin_client.get("/")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert _metric_value(html, "Total Games") == "0"
+    assert _metric_value(html, "Active Players") == "2"
+    assert _metric_value(html, "Record") == "0W - 0L"
+
+
+def test_index_season_scope_unions_roster_with_season_stats(
+    admin_client, db_session, default_team
+):
+    season_one = _make_season(
+        db_session, default_team, "2024/2025", "2024-09-01", "2025-06-30",
+        active=True,
+    )
+    season_two = _make_season(
+        db_session, default_team, "2025/2026", "2025-09-01", "2026-06-30",
+    )
+    db_session.add(Player(team_id=default_team.id, name="Roster One", active=True))
+    db_session.commit()
+    _add_game(
+        db_session, default_team, season_one, "Opp A", "W", 80, 70,
+        "2024-12-01",
+        [("Stat One", "25:00"), ("roster one", "20:00")],
+    )
+    _add_game(
+        db_session, default_team, season_two, "Opp B", "W", 85, 75,
+        "2026-01-15",
+        [("Stat Two", "18:00")],
+    )
+
+    # All seasons: roster player + Stat One + Stat Two (case-insensitive dedupe).
+    resp = admin_client.get("/?season=ALL")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert _metric_value(html, "Total Games") == "2"
+    assert _metric_value(html, "Active Players") == "3"
+
+    # Each season still includes the active roster player.
+    resp = admin_client.get(f"/?season={season_one.id}")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert _metric_value(html, "Total Games") == "1"
+    assert _metric_value(html, "Active Players") == "2"
+
+    resp = admin_client.get(f"/?season={season_two.id}")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert _metric_value(html, "Total Games") == "1"
+    assert _metric_value(html, "Active Players") == "2"
+
+
 # ---------------------------------------------------------------------------
 # 2. GM dashboard player counts + checklist
 # ---------------------------------------------------------------------------
@@ -382,3 +443,18 @@ def test_gm_dashboard_card_links_have_readable_contrast():
     )
     assert hover_bg and hover_color
     assert _contrast_ratio(hover_bg.group(1), hover_color.group(1)) >= 4.5
+
+    # Active (pressed) state must also pair the dark background with light text.
+    active_match = re.search(
+        r"\.app-main\s+\.card\s+\.btn-outline-primary:active[^{]*\{([^}]*)\}",
+        css,
+    )
+    assert active_match, "missing card outline-primary :active rule"
+    active_bg = re.search(
+        r"background-color:\s*(#[0-9a-fA-F]{6})", active_match.group(1)
+    )
+    active_color = re.search(
+        r"(?<!-)color:\s*(#[0-9a-fA-F]{6})", active_match.group(1)
+    )
+    assert active_bg and active_color
+    assert _contrast_ratio(active_bg.group(1), active_color.group(1)) >= 4.5

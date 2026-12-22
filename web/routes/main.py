@@ -349,9 +349,10 @@ def landing():
 def _stat_player_name_keys(team_id, season_id=None):
     """Case-insensitive names of players with recorded minutes in a team.
 
-    Mirrors the Players listing scope: only stats belonging to games owned
-    by ``team_id`` (and the selected season) count, and DNP rows with zero
-    minutes are ignored.
+    Stat-derived part of the Players listing scope: only stats belonging to
+    games owned by ``team_id`` (and the selected season) count, and DNP rows
+    with zero minutes are ignored. Active roster players are added by
+    ``_count_team_active_players`` so roster-only teams are included too.
     """
     query = (
         db.session.query(PlayerStat.player_name)
@@ -372,8 +373,12 @@ def _stat_player_name_keys(team_id, season_id=None):
     }
 
 
-def _count_team_active_players(team_id):
-    """Union of active roster players and players with recorded game stats."""
+def _count_team_active_players(team_id, season_id=None):
+    """Union of active roster players and players with recorded game stats.
+
+    ``season_id`` scopes only the stat-derived names; active roster players
+    apply regardless of season, matching the Players listing fallback.
+    """
     roster_rows = (
         db.session.query(Player.name)
         .filter(Player.team_id == team_id, Player.active.is_(True))
@@ -384,7 +389,7 @@ def _count_team_active_players(team_id):
         for row in roster_rows
         if row[0] and str(row[0]).strip()
     }
-    names |= _stat_player_name_keys(team_id)
+    names |= _stat_player_name_keys(team_id, season_id=season_id)
     return len(names)
 
 
@@ -401,7 +406,7 @@ def index():
         games_query = games_query.filter(Game.season_id == int(season_id))
     games = games_query.order_by(Game.sort_date.desc()).all()
     total_games = len(games)
-    total_players = len(_stat_player_name_keys(team_id, season_id=season_id))
+    total_players = _count_team_active_players(team_id, season_id=season_id)
     wins = sum(1 for g in games if g.result == "W")
     losses = sum(1 for g in games if g.result == "L")
 
