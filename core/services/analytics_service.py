@@ -25,7 +25,7 @@ from core.utils import (
     normalize_shot_events,
 )
 
-from core.stat_formulas import player_possessions_used
+from core.stat_formulas import player_possessions_used, tov_pct
 
 from core.charts import (
     generate_player_charts,
@@ -1297,7 +1297,10 @@ class AnalyticsService:
             .filter(PlayerStat.minutes != "0")
             .join(Game)
         )
-        
+
+        if team_id is not None:
+            career_highs_query = career_highs_query.filter(Game.team_id == team_id)
+
         if game_type == "Season":
             career_highs_query = career_highs_query.filter(Game.game_type == "Season")
         elif game_type == "Friendly":
@@ -2188,7 +2191,10 @@ class AnalyticsService:
                 ),
                 1,
             ),
-            "tov_pct": round(safe_percentage(team_stats["tov"], team_poss), 1),
+            "tov_pct": round(
+                tov_pct(team_stats["tov"], team_stats["fga"], team_stats["fta"]),
+                1,
+            ),
             "ft_rate": round(safe_percentage(team_stats["fta"], team_stats["fga"]), 1),
             "oreb_pct": round(
                 safe_percentage(team_stats["oreb"], team_stats["reb"]), 1

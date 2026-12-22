@@ -653,7 +653,7 @@ def _import_team(org, raw_team, warnings):
             for field in (
                 "provider", "comitato_codice", "province_codice",
                 "codice_campionato", "codice_fase", "codice_girone",
-                "season_label",
+                "season_label", "sesso",
             )
         )
         if key in seen_tracked:
