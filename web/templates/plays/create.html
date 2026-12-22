@@ -6,7 +6,7 @@
 <style>
     /* UI Theme Colors */
     :root {
-        --primary-teal: #00a09d;
+        --primary-teal: #006e6a;
         --sidebar-bg: #ffffff;
         --canvas-bg: #f8f9fa;
         --text-dark: #333;
@@ -47,7 +47,7 @@
         align-items: center;
         justify-content: center;
         padding: 0 20px;
-        color: rgba(255,255,255,0.8);
+        color: rgba(255,255,255,0.92);
         cursor: pointer;
         font-size: 0.85rem;
         border-bottom: 4px solid transparent;
@@ -270,6 +270,7 @@
         flex-shrink: 0;
         min-height: 0;
         background-color: var(--sidebar-bg);
+        color: var(--text-dark);
         border-left: 1px solid var(--border-color);
         display: flex;
         flex-direction: column;
@@ -285,7 +286,7 @@
         font-size: 0.75rem;
         font-weight: bold;
         text-transform: uppercase;
-        color: #888;
+        color: #555;
         margin-bottom: 15px;
         display: flex;
         align-items: center;
@@ -516,6 +517,9 @@
     }
 
     /* Save Button */
+    .btn-tool.text-danger {
+        color: #b02a37 !important;
+    }
     .btn-save {
         background-color: white;
         color: #333;
@@ -760,11 +764,11 @@
         <div class="mt-auto text-center pt-4 border-top">
             <div class="section-title justify-content-center">LET'S GET STARTED!</div>
             <div class="d-flex justify-content-around mt-2">
-                <div class="text-center small cursor-pointer">
+                <div class="text-center small cursor-pointer" style="color: var(--text-dark);">
                     <div class="p-2 bg-light rounded mb-1"><i class="fas fa-film text-success"></i></div>
                     Watch Tutorial
                 </div>
-                <div class="text-center small cursor-pointer">
+                <div class="text-center small cursor-pointer" style="color: var(--text-dark);">
                     <div class="p-2 bg-light rounded mb-1"><i class="fas fa-laptop text-primary"></i></div>
                     Load Example
                 </div>
