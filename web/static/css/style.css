@@ -1251,7 +1251,11 @@ button.app-sidebar__logout {
 
 .app-main .header a {
   font-weight: 600;
-  color: var(--hs-cool);
+  color: #0f766e;
+}
+.app-main .header a:hover,
+.app-main .header a:focus {
+  color: #0b5c56;
 }
 
 /* ----- Play builder / canvas ----- */
@@ -1472,4 +1476,34 @@ body:not(.legacy-shell) a.btn-outline-light:active {
    surface (the template only supplies translucent gradient stops). */
 .app-main .player-card.team-total-card {
   background-color: var(--hs-surface);
+}
+
+/* Radio/checkbox button-group labels: keep the checked (active) state
+   readable instead of dark teal on Bootstrap blue. */
+.app-main .btn-check:checked + .btn-outline-primary,
+.app-main .btn-check:checked + .btn-outline-primary:hover,
+.app-main .btn-check:checked + .btn-outline-primary:focus {
+  background-color: #0f766e;
+  border-color: #0f766e;
+  color: #fff8eb !important;
+}
+
+.app-main .btn-check:checked + .btn-outline-danger,
+.app-main .btn-check:checked + .btn-outline-danger:hover,
+.app-main .btn-check:checked + .btn-outline-danger:focus {
+  background-color: #9f2638;
+  border-color: #9f2638;
+  color: #fff8eb !important;
+}
+
+/* Outline-info buttons on light cards (e.g. GM dashboard Track). */
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-info {
+  color: #0e7490;
+  border-color: #0e7490;
+}
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-info:hover,
+.app-main :is(.card, .modal-content, .player-card, .panel-surface, .panel, .chart-container, .stat-card, .table-container) .btn-outline-info:focus {
+  background-color: #0e7490;
+  border-color: #0e7490;
+  color: #fff8eb;
 }
