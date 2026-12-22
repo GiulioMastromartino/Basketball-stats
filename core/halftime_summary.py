@@ -282,7 +282,7 @@ def _blank_quarter():
     return {key: 0 for key in _QUARTER_KEYS}
 
 
-def _build_quarterly_stats(game_events, shot_locations):
+def _build_quarterly_stats(game_events, shot_locations, shot_events=None):
     """Build Q1/Q2 team totals from whichever shot source the payload has."""
     quarterly = {str(quarter): _blank_quarter() for quarter in _QUARTERS}
 
@@ -291,7 +291,10 @@ def _build_quarterly_stats(game_events, shot_locations):
         event for event in events
         if isinstance(event, dict) and not _is_opponent_entry(event)
     ]
-    shots = shot_locations if isinstance(shot_locations, list) else []
+    raw_shots = shot_locations
+    if not isinstance(raw_shots, list) or not raw_shots:
+        raw_shots = shot_events
+    shots = raw_shots if isinstance(raw_shots, list) else []
     shots = [
         shot for shot in shots
         if isinstance(shot, dict) and not _is_opponent_entry(shot)
@@ -595,26 +598,7 @@ def _build_shot_maps(data):
     """
     team_shots = []
     opp_shots = []
-
-    shots = data.get("shot_locations")
-    if not isinstance(shots, list) or not shots:
-        shots = data.get("shot_events")
-    if isinstance(shots, list):
-        for shot in shots:
-            if not isinstance(shot, dict) or _is_opponent_entry(shot):
-                continue
-            quarter = _entry_quarter(shot)
-            if quarter is None:
-                continue
-            team_shots.append(
-                _map_shot(
-                    shot,
-                    _shot_made(shot),
-                    _shot_type(shot),
-                    quarter,
-                    shot.get("shooter") or shot.get("player_name"),
-                )
-            )
+    canonical_shots = []
 
     events = data.get("game_events")
     events = events if isinstance(events, list) else []
@@ -632,16 +616,15 @@ def _build_shot_maps(data):
                 merged.setdefault(key, event.get(key))
 
         if event_type in _SHOT_EVENT_TYPES and not _is_opponent_entry(event):
-            if not team_shots:
-                team_shots.append(
-                    _map_shot(
-                        merged,
-                        _event_made(event, event_type),
-                        _SHOT_EVENT_TYPES[event_type],
-                        quarter,
-                        event.get("player") or event.get("player_name"),
-                    )
+            canonical_shots.append(
+                _map_shot(
+                    merged,
+                    _event_made(event, event_type),
+                    _SHOT_EVENT_TYPES[event_type],
+                    quarter,
+                    event.get("player") or event.get("player_name"),
                 )
+            )
         elif event_type in {"OPP_SCORE", "OPP_MISS", "OPP_SHOT"}:
             shot_type = merged.get("shot_type") or merged.get("type") or ""
             shot_type = str(shot_type).lower()
@@ -652,6 +635,31 @@ def _build_shot_maps(data):
                 made = _num(merged.get("points")) > 0
             kind = "3pt" if "3" in shot_type else "2pt"
             opp_shots.append(_map_shot(merged, made, kind, quarter))
+
+    if canonical_shots:
+        # Canonical SHOT_* rows are authoritative; legacy trackers have no
+        # such rows, so any extra shot_locations/shot_events are duplicates.
+        team_shots = canonical_shots
+    else:
+        shots = data.get("shot_locations")
+        if not isinstance(shots, list) or not shots:
+            shots = data.get("shot_events")
+        if isinstance(shots, list):
+            for shot in shots:
+                if not isinstance(shot, dict) or _is_opponent_entry(shot):
+                    continue
+                quarter = _entry_quarter(shot)
+                if quarter is None:
+                    continue
+                team_shots.append(
+                    _map_shot(
+                        shot,
+                        _shot_made(shot),
+                        _shot_type(shot),
+                        quarter,
+                        shot.get("shooter") or shot.get("player_name"),
+                    )
+                )
 
     return {"team": team_shots, "opponent": opp_shots}
 
@@ -826,7 +834,8 @@ def build_halftime_summary(data):
     opp_line = _shooting_line(shot_maps["opponent"])
     opp_stats = _build_opponent_stats(data)
     quarterly = _build_quarterly_stats(
-        data.get("game_events"), data.get("shot_locations")
+        data.get("game_events"), data.get("shot_locations"),
+        data.get("shot_events"),
     )
 
     return {
