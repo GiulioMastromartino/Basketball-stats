@@ -25,6 +25,7 @@ from flask import (
 from flask_login import current_user, login_required
 
 from core.services import drive_service, drive_sync_types
+from web.decorators import auditor_write_guard
 
 integrations_bp = Blueprint("integrations", __name__)
 
@@ -75,6 +76,9 @@ def drive_settings():
 @integrations_bp.route("/google/start")
 @login_required
 def google_start():
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     _require_drive_enabled()
     state = drive_service.build_state(current_user.id)
     return redirect(drive_service.build_auth_url(state))
@@ -94,6 +98,9 @@ _KNOWN_OAUTH_ERRORS = {
 @integrations_bp.route("/google/callback")
 @login_required
 def google_callback():
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     _require_drive_enabled()
 
     if request.args.get("error"):
@@ -135,6 +142,9 @@ def google_callback():
 @integrations_bp.route("/google/disconnect", methods=["POST"])
 @login_required
 def google_disconnect():
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     _require_drive_enabled()
     drive_service.disconnect(int(current_user.id))
     flash(
@@ -148,6 +158,9 @@ def google_disconnect():
 @login_required
 def google_update_prefs():
     """Persist the master switch and the per-document-type toggles."""
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     _require_drive_enabled()
     user_id = int(current_user.id)
 
