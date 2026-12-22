@@ -117,6 +117,38 @@ def _normalize_action(raw):
     return None, None
 
 
+def _normalize_outcome(value):
+    """Normalize a caller-supplied shot outcome to 'made'/'missed'/None.
+
+    Returns 'invalid' when the value is present but not a recognized outcome.
+    """
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        return "made" if value else "missed"
+    if isinstance(value, (int, float)):
+        return "made" if value else "missed"
+    text = str(value).strip().lower()
+    if text in {"made", "make", "m", "true", "yes", "y", "1"}:
+        return "made"
+    if text in {"missed", "miss", "false", "no", "n", "0"}:
+        return "missed"
+    return "invalid"
+
+
+def _parse_shot_outcome(data):
+    """Read an explicit outcome from shot_attempt/result/made in the payload."""
+    for key in ("shot_attempt", "result", "made"):
+        value = data.get(key)
+        if value is None or value == "":
+            continue
+        outcome = _normalize_outcome(value)
+        if outcome == "invalid":
+            return "invalid"
+        return outcome
+    return None
+
+
 def _parse_period(value):
     if value is None or value == "":
         return None
@@ -253,6 +285,15 @@ def post_event():
     event_type, shot_attempt = _normalize_action(raw_action)
     if event_type is None:
         return _error("Unknown event type", 400)
+
+    if event_type in _SHOT_TYPES:
+        outcome = _parse_shot_outcome(data)
+        if outcome == "invalid":
+            return _error("shot_attempt must be made or missed", 400)
+        if outcome is not None:
+            shot_attempt = outcome
+        if event_type in ("FT_MADE", "FT_MISS"):
+            event_type = "FT_MADE" if shot_attempt == "made" else "FT_MISS"
 
     player_name = data.get("player_name", data.get("player", data.get("name")))
     if isinstance(player_name, str):
