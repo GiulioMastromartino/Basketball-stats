@@ -146,6 +146,48 @@
         width: 100%;
     }
 
+    /* Table header links/text sit on the cream header surface. The global
+       anchor color (teal) has higher specificity than .sort-link and turned
+       every column label teal-on-cream, so force readable dark ink here. */
+    .app-main #playersTable thead th:hover {
+        color: var(--hs-ink);
+        background: rgba(23, 162, 162, 0.10);
+    }
+
+    .app-main #playersTable thead .sort-link,
+    .app-main #playersTable thead .sort-link:hover,
+    .app-main #playersTable thead .sort-link:focus {
+        color: var(--hs-ink);
+        text-decoration: none;
+    }
+
+    .app-main #playersTable thead .header-content {
+        color: var(--hs-ink);
+    }
+
+    .app-main #playersTable thead .sort-icon {
+        color: rgba(26, 23, 20, 0.45);
+    }
+
+    .app-main #playersTable thead .sort-icon.active-sort {
+        color: var(--hs-ink);
+        opacity: 1;
+    }
+
+    /* Header actions sit on the dark page hero; keep them light-on-dark. */
+    .app-main .page-hero .btn-outline-secondary {
+        color: #fff8eb;
+        border-color: rgba(255, 248, 235, 0.38);
+        background: transparent;
+    }
+
+    .app-main .page-hero .btn-outline-secondary:hover,
+    .app-main .page-hero .btn-outline-secondary:focus {
+        color: #fff8eb;
+        border-color: rgba(255, 248, 235, 0.65);
+        background: rgba(255, 248, 235, 0.12);
+    }
+
     /* Fixed Tooltip */
     #global-tooltip {
         position: fixed;
