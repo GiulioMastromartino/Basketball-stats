@@ -25,6 +25,8 @@ from core.utils import (
     normalize_shot_events,
 )
 
+from core.stat_formulas import player_possessions_used
+
 from core.charts import (
     generate_player_charts,
     generate_shot_chart,
@@ -2086,9 +2088,11 @@ class AnalyticsService:
         players_plays_data = get_player_play_stats(game.id, play_type="Offense")
         untracked = get_untracked_percentages(game.id)
 
-        team_possessions = sum(
-            calculate_possessions(p.fga, p.fta, p.oreb, p.tov) for p in stats
-        )
+        player_usage = {
+            p.id: player_possessions_used(p.fga or 0, p.fta or 0, p.tov or 0)
+            for p in stats
+        }
+        team_usage_possessions = sum(player_usage.values())
 
         for p in stats:
             p.min_decimal = parse_minutes(p.minutes)
@@ -2098,7 +2102,8 @@ class AnalyticsService:
             p.poss_per_40 = (
                 p.possessions / (p.min_decimal / 40) if p.min_decimal > 0 else 0
             )
-            p.usg_pct = safe_percentage(p.possessions, team_possessions)
+            p.usage_possessions = player_usage[p.id]
+            p.usg_pct = safe_percentage(p.usage_possessions, team_usage_possessions)
             p.ast_tov_ratio = (p.ast / p.tov) if p.tov > 0 else p.ast
             p.eff = calculate_efficiency(
                 p.points, p.reb, p.ast, p.stl, p.blk, p.fgm, p.fga, p.ftm, p.fta, p.tov

@@ -60,11 +60,44 @@ Host: Ubuntu Server, bare metal (not a VM). Docker runs natively.
   costs real wall-clock on every build.
 - Postgres runs with Docker's 64 MB `/dev/shm` default unless
   `shm_size` is set, which breaks parallel-query workers.
-- The local macOS release build fails with `mis-aligned LINKEDIT`
-  under rustc 1.96 + Xcode 26; build release artifacts on Linux
-  (x86_64) instead.
+- The local macOS release build failed with `mis-aligned LINKEDIT`
+  under rustc 1.96 + Xcode 26 because Rust stripped the dylib; the
+  `[profile.release] strip = false` setting in `Cargo.toml` avoids it
+  (a `RUSTFLAGS="-C strip=none"` build also works). Release artifacts
+  are still built on Linux (x86_64) in Docker.
 - Re-run `bench_perf_improvements.py` on this hardware before claiming
   speedups. Note it runs single-threaded against in-memory SQLite, so
   it cannot observe CPU contention or Postgres behaviour — pair it with
   `vmstat 1`/`iostat -x` and the `flask_http_request_duration_seconds`
   percentiles already exported to Prometheus.
+
+## December 2026 PDF/API optimization pass
+
+Local macOS/ARM64 measurements on a seeded 12-game synthetic season
+(120 player stats, 2,101 events, 309 shots, lineups; not prod numbers):
+
+- Upgraded WeasyPrint 61 → 70 (`pydyf` 0.13, `fonttools` 4.69) and reused a
+  thread-local `FontConfiguration` (`core/pdf_render.py`).
+- Removed all remote Google Fonts references from PDF templates; fonts are
+  now local files (`core/pdf_assets.py`), making PDF rendering offline-safe
+  and avoiding network fetches on every report.
+- Replaced CSS grid/flex report rows with table/block layout in the PDF
+  templates (WeasyPrint 70's grid/flex engines dominated layout time), and
+  removed full-page gradient overlays that were re-painted on every page.
+- Removed emoji/entity icon glyphs from PDF templates (they forced large
+  Apple Color Emoji/fallback font subsets), and switched chart images from
+  PNG to direct-embed JPEG with fixed margins/no tight-bbox pass.
+- Bulk ZIP generation now renders sequentially with one warm font config
+  (threads contended on the GIL and added per-thread font configs), avoids
+  per-report `gc.collect()`, and uses level-1 ZIP deflate.
+- Rust analytics upgraded to PyO3 0.30 / rayon 1.12 / md5 0.8 / rustc-hash
+  2.1; zone classification uses a copyable enum with no per-shot Strings,
+  shot loops use fixed buckets, combinatorial loops avoid itertools
+  allocations, and impact metrics build dicts directly.
+
+Representative local medians (warm, synthetic DB): team PDF 5.55s → 0.51s,
+player PDF 5.90s → 0.51–0.62s, bulk download-all 54.2s → 5.5s (11 MB →
+1.1 MB), season trend 1.79s → 0.24–0.29s, lineup 1.24s → 0.38s, clutch
+0.94s → 0.17s, scouting 0.72s → 0.17s, game summary 1.59s → 1.07s,
+pages.zip 11 PDFs ~4s (was ~7s before the PDF pass). Verify on prod before
+quoting externally.

@@ -55,76 +55,62 @@ def ready():
         ), 503
 
 
-_WHATSAPP_STATES = ("open", "connecting", "close", "unknown")
-
-
-def _whatsapp_state():
-    """Best-effort Evolution instance state; never raises."""
-    try:
-        from core.services.whatsapp_service import get_connection_state
-
-        state = get_connection_state()
-        return state if state in _WHATSAPP_STATES else "unknown"
-    except Exception:
-        return "unknown"
-
-
 @health_bp.route("/health/sync", methods=["GET"])
-def sync():
-    """Monitor-friendly probe for championship sync freshness.
+def sync_probe():
+    """Monitor-friendly sync + WhatsApp probe (no login required).
 
-    200 + status "ok" when every tracked active championship is fresh,
-    503 + status "stale" when any is stale or has recent sync errors,
-    503 + status "unknown" when the sidecar/snapshot itself is unreadable.
-    Never raises and requires no authentication.
+    ``200 ok`` when every active championship is fresh and error-free,
+    ``503 stale`` when any is stale or has recent sync errors, and
+    ``503 unknown`` when the sidecar snapshot itself could not be read.
+    The ``whatsapp`` field is informational only.
     """
-    try:
-        from core.sync_diff import sync_health_snapshot
+    from core.services import whatsapp_service
+    from core.sync_diff import sync_health_snapshot
 
+    try:
         snapshot = sync_health_snapshot()
         if not isinstance(snapshot, dict):
             snapshot = {
                 "error": "health check failed: invalid snapshot",
                 "championships": [],
             }
-    except Exception as e:
-        snapshot = {"error": f"health check failed: {e}", "championships": []}
+    except Exception as exc:  # defensive: snapshot should never raise
+        snapshot = {"error": f"health check failed: {exc}", "championships": []}
 
-    raw_champs = snapshot.get("championships")
-    if not isinstance(raw_champs, list):
-        raw_champs = []
-    champs = []
-    for c in raw_champs:
+    raw_championships = snapshot.get("championships")
+    if not isinstance(raw_championships, list):
+        raw_championships = []
+    championships = []
+    for entry in raw_championships:
         # Defensive: malformed snapshot entries must never raise a 500.
-        if not isinstance(c, dict):
+        if not isinstance(entry, dict):
             continue
-        recent_errors = c.get("recent_errors")
-        champs.append({
-            "id": c.get("id"),
-            "display_name": c.get("display_name"),
-            "stale": bool(c.get("stale")),
+        recent_errors = entry.get("recent_errors")
+        championships.append({
+            "stale": bool(entry.get("stale")),
             "recent_errors": recent_errors if isinstance(recent_errors, list)
             else [],
         })
     error = snapshot.get("error")
 
     if error:
-        status = "unknown"
-    elif any(c["stale"] or c["recent_errors"] for c in champs):
-        status = "stale"
+        status, code = "unknown", 503
+    elif any(c["stale"] or c["recent_errors"] for c in championships):
+        status, code = "stale", 503
     else:
-        status = "ok"
+        status, code = "ok", 200
 
+    try:
+        whatsapp = whatsapp_service.get_connection_state()
+    except Exception:  # defensive: probe must never fail on WhatsApp
+        whatsapp = "unknown"
+
+    # Unauthenticated probe: expose only aggregate status/count plus the
+    # informational WhatsApp state. Per-championship detail stays behind
+    # login at /analytics/championship/sync-health; never leak raw errors.
     payload = {
         "status": status,
-        "whatsapp": _whatsapp_state(),
-        "count": len(champs),
-        "championships": champs,
+        "whatsapp": whatsapp,
+        "count": 0 if error else len(championships),
     }
-    if error:
-        payload["error"] = error
-    try:
-        payload["instance"] = _instance_id()
-    except Exception:
-        pass
-    return jsonify(payload), 200 if status == "ok" else 503
+    return jsonify(payload), code

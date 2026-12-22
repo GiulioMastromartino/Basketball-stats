@@ -57,9 +57,20 @@ def _apply_dark_style(fig, axes):
 
 
 def _savefig_b64(fig, dpi=120):
+    # JPEG (opaque chart backgrounds) embeds directly in PDFs via DCTDecode.
+    # WeasyPrint otherwise re-encodes every PNG through Pillow for each PDF,
+    # which dominated bulk report generation. Quality 85 keeps text crisp.
     img_io = BytesIO()
-    fig.savefig(img_io, format="png", dpi=dpi, bbox_inches="tight",
-                facecolor=fig.get_facecolor())
+    # Fixed margins + no bbox_inches='tight': every tight-bbox pass walked
+    # all text artists/legends (and dominated chart generation). Templates
+    # use object-fit/contain, so a slight margin difference is invisible.
+    fig.savefig(
+        img_io,
+        format="jpeg",
+        dpi=dpi,
+        facecolor=fig.get_facecolor(),
+        pil_kwargs={"quality": 85},
+    )
     img_io.seek(0)
     data = base64.b64encode(img_io.read()).decode()
     plt.close(fig)
@@ -252,8 +263,8 @@ def _create_court_plot(shots, is_team=False, theme="dark"):
         ax.set_ylim(-15, 510)
         ax.set_aspect("equal")
         ax.axis("off")
-        plt.tight_layout(pad=0.3)
-        return _savefig_b64(fig, dpi=130)
+        fig.subplots_adjust(left=0.02, right=0.98, top=0.98, bottom=0.02)
+        return _savefig_b64(fig, dpi=100)
     except Exception:
         plt.close("all")
         return ""
@@ -369,12 +380,12 @@ def generate_player_charts(stats, game_map, player_name, db_session=None):
         for t in leg.get_texts():
             t.set_fontfamily(FONT_FAMILY)
 
-        fig.suptitle(f"{player_name}  —  Scoring & +/- Trend",
+        fig.suptitle(f"{player_name}  -  Scoring & +/- Trend",
                      color=WHITE, fontsize=10, fontfamily=FONT_FAMILY,
-                     x=0.5, y=1.02)
+                     x=0.5, y=0.98)
 
-        plt.tight_layout(pad=0.6)
-        return {"chart_scoring": _savefig_b64(fig, dpi=140)}
+        fig.subplots_adjust(left=0.06, right=0.94, top=0.88, bottom=0.20)
+        return {"chart_scoring": _savefig_b64(fig, dpi=100)}
 
     except Exception:
         plt.close("all")
@@ -434,8 +445,8 @@ def generate_team_scoring_trend(games):
 
         fig.suptitle("Team Scoring Trends", color=WHITE,
                      fontsize=9, fontfamily=FONT_FAMILY)
-        plt.tight_layout(pad=0.5)
-        return _savefig_b64(fig, dpi=120)
+        fig.subplots_adjust(left=0.08, right=0.98, top=0.88, bottom=0.16)
+        return _savefig_b64(fig, dpi=100)
     except Exception:
         plt.close("all")
         return ""
@@ -490,8 +501,8 @@ def generate_quarter_scoring_base64(chart_data, title):
             leg = ax2.legend(fontsize=7, framealpha=0, labelcolor=WHITE)
             for t in leg.get_texts():
                 t.set_fontfamily(FONT_FAMILY)
-        plt.tight_layout(pad=0.5)
-        return _savefig_b64(fig, dpi=120)
+        fig.subplots_adjust(left=0.10, right=0.98, top=0.92, bottom=0.12, hspace=0.30)
+        return _savefig_b64(fig, dpi=100)
     except Exception:
         plt.close("all")
         return ""
@@ -535,8 +546,8 @@ def generate_shooting_trend_base64(chart_data, title):
             leg = ax.legend(fontsize=7, framealpha=0, labelcolor=WHITE)
             for t in leg.get_texts():
                 t.set_fontfamily(FONT_FAMILY)
-        plt.tight_layout(pad=0.5)
-        return _savefig_b64(fig, dpi=120)
+        fig.subplots_adjust(left=0.09, right=0.98, top=0.86, bottom=0.30)
+        return _savefig_b64(fig, dpi=100)
     except Exception:
         plt.close("all")
         return ""

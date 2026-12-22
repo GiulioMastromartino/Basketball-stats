@@ -25,12 +25,11 @@ def export_game_pdf(game_id):
     ).first()
     if not game:
         return jsonify({"error": f"Game {game_id} not found"}), 404
-
-    filename = f"Game_Report_{game.opponent.replace(' ', '_')}_{game.date}.pdf"
-
     try:
         generator = PlaysBasedPDFGenerator()
         pdf_buffer = generator.generate_game_report_pdf(game_id)
+
+        filename = f"Game_Report_{game.opponent.replace(' ', '_')}_{game.date}.pdf"
 
         return send_file(
             pdf_buffer,
@@ -66,9 +65,12 @@ def export_player_pdf(player_id):
 @team_access_required
 def export_team_pdf():
     """Export professional team-wide report PDF."""
+    team_id = session.get('current_team_id')
+    if team_id is None:
+        abort(404)
     try:
         generator = PlaysBasedPDFGenerator()
-        pdf_buffer = generator.generate_team_report_pdf()
+        pdf_buffer = generator.generate_team_report_pdf(team_id=team_id)
         
         filename = "Team_Statistical_Report.pdf"
         

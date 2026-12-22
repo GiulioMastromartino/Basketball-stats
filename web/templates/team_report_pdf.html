@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <title>Team Report - Basketball Stats</title>
   <style>
-    /* ── Fonts ── */
-    @import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&family=Work+Sans:wght@400;600&display=swap');
+    /* ── Fonts (vendored local files; no network fetch) ── */
+    {{ pdf_font_faces_css()|safe }}
 
     /* ── Page setup ── */
     @page {
@@ -131,6 +131,7 @@
 
     table {
       width: 100%;
+      table-layout: fixed;
       border-collapse: collapse;
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -180,10 +181,18 @@
     }
 
     .stat-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 6px 0;
       margin: 8px 0;
+    }
+
+    .stat-grid > * {
+      display: table-cell;
+      vertical-align: top;
+      width: 25%;
     }
 
     .stat-card {
@@ -214,7 +223,7 @@
       font-family: var(--font-mono);
       font-size: 7px;
       color: var(--dim);
-      font-style: italic;
+      font-style: normal;
       margin-top: 3px;
     }
 
@@ -273,10 +282,18 @@
     }
 
     .two-column {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 6px 0;
       margin: 8px 0;
+    }
+
+    .two-column > * {
+      display: table-cell;
+      vertical-align: top;
+      width: 50%;
     }
 
     .pm-pos {
@@ -290,18 +307,28 @@
     }
 
     .summary-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 6px 0;
     }
-  </style>
+
+    .summary-grid > * {
+      display: table-cell;
+      vertical-align: top;
+      width: 50%;
+    }
+
+    .page::before { display: none !important; }
+</style>
 </head>
 <body>
 
   <!-- PAGE 1: TEAM OVERVIEW -->
   <div class="page">
-    <h1>🏆 Team Report</h1>
-    
+    <h1> Team Report</h1>
+
     <div class="header-info">
       <p><strong>Report Type:</strong> {{ game_type_label }}</p>
       {% if excluded_player is defined and excluded_player %}
@@ -315,7 +342,7 @@
     <h2>Record ({{ game_type_label }})</h2>
     <div class="record-label">WINS - LOSSES</div>
     <div class="record-display">{{ wins }} - {{ losses }}</div>
-    
+
     <div class="stat-grid">
       <div class="stat-card">
         <div class="stat-label">Win Percentage</div>
@@ -348,13 +375,13 @@
           <td class="highlight">{{ "%.1f"|format(win_pct) }}%</td>
           <td>
             {% if win_pct >= 60 %}
-              ✅ Excellent
+              [+] Excellent
             {% elif win_pct >= 50 %}
-              ✅ Above .500
+              [+] Above .500
             {% elif win_pct >= 40 %}
-              ⚠️ Below .500
+              [!] Below .500
             {% else %}
-              ❌ Needs Improvement
+              [-] Needs Improvement
             {% endif %}
           </td>
         </tr>
@@ -363,13 +390,13 @@
           <td>{{ "%.1f"|format(ppg) }} PPG</td>
           <td>
             {% if ppg >= 80 %}
-              ✅ High Scoring
+              [+] High Scoring
             {% elif ppg >= 70 %}
-              ✅ Good Offense
+              [+] Good Offense
             {% elif ppg >= 60 %}
-              ⚠️ Average
+              [!] Average
             {% else %}
-              ❌ Low Scoring
+              [-] Low Scoring
             {% endif %}
           </td>
         </tr>
@@ -378,13 +405,13 @@
           <td>{{ "%.1f"|format(opp_ppg) }} PPG Allowed</td>
           <td>
             {% if opp_ppg <= 65 %}
-              ✅ Elite Defense
+              [+] Elite Defense
             {% elif opp_ppg <= 75 %}
-              ✅ Good Defense
+              [+] Good Defense
             {% elif opp_ppg <= 85 %}
-              ⚠️ Average
+              [!] Average
             {% else %}
-              ❌ Weak Defense
+              [-] Weak Defense
             {% endif %}
           </td>
         </tr>
@@ -393,13 +420,13 @@
           <td>{{ "%+.1f"|format(ppg - opp_ppg) }} per game</td>
           <td>
             {% if (ppg - opp_ppg) >= 10 %}
-              ✅ Dominant
+              [+] Dominant
             {% elif (ppg - opp_ppg) >= 5 %}
-              ✅ Strong
+              [+] Strong
             {% elif (ppg - opp_ppg) >= 0 %}
-              ⚠️ Competitive
+              [!] Competitive
             {% else %}
-              ❌ Struggling
+              [-] Struggling
             {% endif %}
           </td>
         </tr>
@@ -410,11 +437,11 @@
     {% if chart_trend %}
     <h2>Scoring Trends</h2>
     <div class="chart-container">
-      <img src="data:image/png;base64,{{ chart_trend }}" alt="Team Scoring Trends">
+      <img src="data:image/jpeg;base64,{{ chart_trend }}" alt="Team Scoring Trends">
     </div>
     {% endif %}
   </div>
-  
+
   <div class="page-break"></div>
 
   <!-- PAGE 2: TOP CONTRIBUTORS -->
@@ -486,7 +513,7 @@
 
   <!-- PAGE 3: SHOOTING ANALYSIS & CHART -->
   <div class="page">
-    <h1>🎯 Team Shooting Analysis</h1>
+    <h1> Team Shooting Analysis</h1>
 
     <h2>Shooting Averages ({{ game_type_label }})</h2>
     {% if team_shooting %}
@@ -530,7 +557,7 @@
     {% if chart_shooting %}
     <h2 style="margin-top: 25px;">Team Shot Chart</h2>
     <div class="chart-container">
-      <img src="data:image/png;base64,{{ chart_shooting }}" alt="Team Shot Chart">
+      <img src="data:image/jpeg;base64,{{ chart_shooting }}" alt="Team Shot Chart">
     </div>
     <p class="note" style="text-align: center; margin-top: 8px;">
       * Chart shows all team field goal attempts across the season with location data.
@@ -542,7 +569,7 @@
 
   <!-- PAGE 4: PLUS/MINUS ANALYSIS -->
   <div class="page">
-    <h1>📈 Plus/Minus Analysis</h1>
+    <h1> Plus/Minus Analysis</h1>
 
     {% if plus_minus_leaders %}
     <h2>+/- Leaders (LIVE Games Only)</h2>
@@ -568,13 +595,13 @@
         </td>
         <td>
           {% if player.avg_pm >= 5 %}
-            ⭐ Elite Impact
+            * Elite Impact
           {% elif player.avg_pm >= 2 %}
-            ✅ Positive
+            [+] Positive
           {% elif player.avg_pm >= -2 %}
-            ➡️ Neutral
+            > Neutral
           {% else %}
-            ⚠️ Negative
+            [!] Negative
           {% endif %}
         </td>
       </tr>
@@ -584,7 +611,7 @@
     <div class="section-box" style="margin-top: 15px;">
       <h3>Understanding Plus/Minus</h3>
       <p style="margin: 8px 0; line-height: 1.6;">
-        <strong>Plus/Minus (+/-)</strong> measures the point differential when a player is on the court. 
+        <strong>Plus/Minus (+/-)</strong> measures the point differential when a player is on the court.
         A positive number indicates the team outscored opponents, while a negative number shows the team was outscored.
       </p>
       <p class="note" style="margin-top: 8px;">
@@ -593,7 +620,7 @@
     </div>
     {% else %}
     <div class="section-box">
-      <p style="text-align: center; color: #666; font-style: italic; padding: 20px;">
+      <p style="text-align: center; color: #666; font-style: normal; padding: 20px;">
         No Plus/Minus data available. This metric is only tracked for LIVE games.
       </p>
     </div>
@@ -702,7 +729,7 @@
       {% if lineup_summary.top_offensive %}
       <tr>
         <td>Best Offense</td>
-        <td>{{ lineup_summary.top_offensive[0].players|join(' · ') }}</td>
+        <td>{{ lineup_summary.top_offensive[0].players|join(' / ') }}</td>
         <td>{{ "%.1f"|format(lineup_summary.top_offensive[0].minutes) }}</td>
         <td>{{ lineup_summary.top_offensive[0].possessions }}</td>
         <td>{{ "%.1f"|format(lineup_summary.top_offensive[0].ortg) }}</td>
@@ -711,12 +738,12 @@
         <td>{{ lineup_summary.top_offensive[0].games_played }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="8" class="u-dim" style="text-align:center;padding:12px 4px;">Insufficient data — minimum 50 possessions required per lineup</td></tr>
+      <tr><td colspan="8" class="u-dim" style="text-align:center;padding:12px 4px;">Insufficient data - minimum 50 possessions required per lineup</td></tr>
       {% endif %}
       {% if lineup_summary.top_defensive %}
       <tr>
         <td>Best Defense</td>
-        <td>{{ lineup_summary.top_defensive[0].players|join(' · ') }}</td>
+        <td>{{ lineup_summary.top_defensive[0].players|join(' / ') }}</td>
         <td>{{ "%.1f"|format(lineup_summary.top_defensive[0].minutes) }}</td>
         <td>{{ lineup_summary.top_defensive[0].possessions }}</td>
         <td>{{ "%.1f"|format(lineup_summary.top_defensive[0].ortg) }}</td>
@@ -725,12 +752,12 @@
         <td>{{ lineup_summary.top_defensive[0].games_played }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="8" class="u-dim" style="text-align:center;padding:12px 4px;">Insufficient data — minimum 50 possessions required per lineup</td></tr>
+      <tr><td colspan="8" class="u-dim" style="text-align:center;padding:12px 4px;">Insufficient data - minimum 50 possessions required per lineup</td></tr>
       {% endif %}
       {% if lineup_summary.most_used %}
       <tr>
         <td>Most Used</td>
-        <td>{{ lineup_summary.most_used[0].players|join(' · ') }}</td>
+        <td>{{ lineup_summary.most_used[0].players|join(' / ') }}</td>
         <td>{{ "%.1f"|format(lineup_summary.most_used[0].minutes) }}</td>
         <td>{{ lineup_summary.most_used[0].possessions }}</td>
         <td>{{ "%.1f"|format(lineup_summary.most_used[0].ortg) }}</td>

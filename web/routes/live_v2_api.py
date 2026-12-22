@@ -15,7 +15,7 @@ from flask import Blueprint, current_app, jsonify, request, session
 from flask_login import current_user, login_required
 
 from core.models import Game, GameEvent, ShotEvent, db
-from web.decorators import team_access_required
+from web.decorators import auditor_write_guard, team_access_required
 
 live_v2_bp = Blueprint("live_v2", __name__, url_prefix="/api/live-v2")
 
@@ -230,6 +230,9 @@ def _event_to_dict(event):
 @team_access_required
 def post_event():
     """Persist a single console action as GameEvent (+ShotEvent for shots)."""
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return _error("Request body must be JSON", 400)
@@ -380,6 +383,9 @@ def list_events():
 @team_access_required
 def undo_event():
     """Delete the most recent event for the game (console undo)."""
+    denied = auditor_write_guard()
+    if denied is not None:
+        return denied
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return _error("Request body must be JSON", 400)

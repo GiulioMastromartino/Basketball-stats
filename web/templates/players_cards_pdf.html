@@ -121,9 +121,9 @@
   <div class="header">
     <h1 class="title">Player Cards</h1>
     <p class="subtitle">
-      {{ stats|length }} player cards • Filter: {{ filters.type }}
+      {{ stats|length }} player cards * Filter: {{ filters.type }}
       {% if total_row and total_row.excluded_player %}
-      • Team total excludes {{ total_row.excluded_player }}
+      * Team total excludes {{ total_row.excluded_player }}
       {% endif %}
     </p>
   </div>
@@ -136,9 +136,9 @@
         <div>
           <div class="name">Team Total</div>
           <div class="meta">
-            {{ total_row.games_played }} Games • {{ total_row.mpg|round(1) }} MPG
+            {{ total_row.games_played }} Games * {{ total_row.mpg|round(1) }} MPG
             {% if total_row.excluded_player %}
-            • without {{ total_row.excluded_player }}
+            * without {{ total_row.excluded_player }}
             {% endif %}
           </div>
         </div>
@@ -162,7 +162,7 @@
         <div class="avatar">{{ p.player_name[:2]|upper }}</div>
         <div>
           <div class="name">{{ p.player_name }}</div>
-          <div class="meta">{{ p.games_played }} Games • {{ p.mpg|round(1) }} MPG</div>
+          <div class="meta">{{ p.games_played }} Games * {{ p.mpg|round(1) }} MPG</div>
         </div>
       </div>
       <div class="stats">

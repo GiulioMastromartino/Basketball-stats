@@ -4,23 +4,129 @@
 //! to provide significant performance improvements (10-30x faster).
 
 use pyo3::prelude::*;
+use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
-use pyo3::types::{PyAny, PyDict, PyList};
+use pyo3::types::{PyAny, PyDict, PyList, PyString};
 use serde::{Deserialize, Serialize};
 use rustc_hash::FxHashMap;
 use std::collections::HashMap;
-use itertools::Itertools;
 use rayon::prelude::*;
 
-/// Default expected values for shot zones (can be customized)
-const DEFAULT_ZONE_VALUES: &[(&str, f64); 6] = &[
-    ("Rim", 1.20),
-    ("Paint", 0.85),
-    ("Midrange", 0.75),
-    ("Corner_3", 1.10),
-    ("Above_Break_3", 1.05),
-    ("FT", 0.75),
-];
+/// Fixed shot zones. Kept as a copyable enum internally so the hot shot loops
+/// never allocate a String just to look up a zone or its expected value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Zone {
+    Rim,
+    Paint,
+    Midrange,
+    Corner3,
+    AboveBreak3,
+    Ft,
+}
+
+impl Zone {
+    const ALL: [Zone; 6] = [
+        Zone::Rim,
+        Zone::Paint,
+        Zone::Midrange,
+        Zone::Corner3,
+        Zone::AboveBreak3,
+        Zone::Ft,
+    ];
+
+    #[inline]
+    fn as_str(self) -> &'static str {
+        match self {
+            Zone::Rim => "Rim",
+            Zone::Paint => "Paint",
+            Zone::Midrange => "Midrange",
+            Zone::Corner3 => "Corner_3",
+            Zone::AboveBreak3 => "Above_Break_3",
+            Zone::Ft => "FT",
+        }
+    }
+
+    #[inline]
+    fn expected_value(self) -> f64 {
+        match self {
+            Zone::Rim => 1.20,
+            Zone::Paint => 0.85,
+            Zone::Midrange => 0.75,
+            Zone::Corner3 => 1.10,
+            Zone::AboveBreak3 => 1.05,
+            Zone::Ft => 0.75,
+        }
+    }
+
+    #[inline]
+    fn index(self) -> usize {
+        match self {
+            Zone::Rim => 0,
+            Zone::Paint => 1,
+            Zone::Midrange => 2,
+            Zone::Corner3 => 3,
+            Zone::AboveBreak3 => 4,
+            Zone::Ft => 5,
+        }
+    }
+
+    #[inline]
+    fn contains_3pt(shot_type: &str) -> bool {
+        if shot_type.is_ascii() {
+            let bytes = shot_type.as_bytes();
+            bytes.windows(3).any(|w| {
+                w[0] == b'3'
+                    && (w[1] == b'p' || w[1] == b'P')
+                    && (w[2] == b't' || w[2] == b'T')
+            })
+        } else {
+            shot_type.to_lowercase().contains("3pt")
+        }
+    }
+
+    #[inline]
+    fn classify(x_loc: Option<f64>, y_loc: Option<f64>, shot_type: Option<&str>) -> Zone {
+        let st = match shot_type {
+            Some(s) if !s.is_empty() => s,
+            _ => return Zone::Midrange,
+        };
+        if st.eq_ignore_ascii_case("ft") {
+            return Zone::Ft;
+        }
+        let (x, y) = match (x_loc, y_loc) {
+            (Some(x), Some(y)) => (x, y),
+            _ => return Zone::Midrange,
+        };
+        // Distance from basket (centered at x=250, y=50)
+        let dx = x - 250.0;
+        let dy = y - 50.0;
+        let distance_sq = dx * dx + dy * dy;
+        if distance_sq <= 40.0 * 40.0 {
+            Zone::Rim
+        } else if distance_sq <= 100.0 * 100.0 {
+            Zone::Paint
+        } else if Self::contains_3pt(st) {
+            if y < 140.0 {
+                Zone::Corner3
+            } else {
+                Zone::AboveBreak3
+            }
+        } else {
+            Zone::Midrange
+        }
+    }
+}
+
+/// Below this payload size, serial classification beats Rayon's dispatch cost.
+const PARALLEL_SHOT_THRESHOLD: usize = 4096;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ZoneStats {
+    pub makes: i32,
+    pub attempts: i32,
+    pub points: i32,
+    pub expected: f64,
+}
 
 /// Shot data structure for Python interop.
 ///
@@ -38,15 +144,6 @@ pub struct ShotData {
     pub y_loc: Option<f64>,
     #[serde(default)]
     pub shot_type: Option<String>,
-}
-
-/// Zone breakdown statistics
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ZoneStats {
-    pub makes: i32,
-    pub attempts: i32,
-    pub points: i32,
-    pub expected: f64,
 }
 
 /// Shot quality result
@@ -149,78 +246,83 @@ pub struct HexBin {
 /// Combined duo/trio aggregation output
 #[derive(Debug, Clone)]
 pub struct CombinedResult {
-    pub duos: HashMap<String, AggregatedStats>,
-    pub trios: HashMap<String, AggregatedStats>,
+    pub duos: FxHashMap<String, AggregatedStats>,
+    pub trios: FxHashMap<String, AggregatedStats>,
     pub totals: SegmentTotals,
 }
 
-/// Per-combination ON/OFF impact output
+/// Per-combination ON/OFF impact output. Concrete fields avoid building three
+/// temporary HashMaps (and dozens of owned key Strings) for every combination.
 #[derive(Debug, Clone)]
 pub struct ImpactResult {
     pub players: Vec<String>,
-    pub on: HashMap<String, f64>,
-    pub off: HashMap<String, f64>,
-    pub impact: HashMap<String, f64>,
     pub segments: i32,
+    pub on_ortg: f64,
+    pub on_drtg: f64,
+    pub on_net: f64,
+    pub on_possessions: f64,
+    pub on_minutes: f64,
+    pub on_points_scored: f64,
+    pub on_points_allowed: f64,
+    pub on_reb_conceded: f64,
+    pub off_ortg: f64,
+    pub off_drtg: f64,
+    pub off_net: f64,
+    pub off_possessions: f64,
+    pub off_reb_conceded: f64,
+    pub offense_delta: f64,
+    pub defense_delta: f64,
+    pub net_differential: f64,
+    pub reb_conceded_delta: f64,
 }
 
 /// Convert output structs into Python dicts (pyo3 0.22 has no output
 /// derive macro, so conversion is explicit). Shapes match the old
 /// JSON-bridge outputs key-for-key.
-fn zone_stats_to_py(py: Python<'_>, z: &ZoneStats) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
+fn zone_stats_to_py(py: Python<'_>, z: &ZoneStats) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
     d.set_item("makes", z.makes)?;
     d.set_item("attempts", z.attempts)?;
     d.set_item("points", z.points)?;
     d.set_item("expected", z.expected)?;
-    Ok(d.to_object(py))
+    Ok(d.into_any().unbind())
 }
 
-fn str_map_to_py(py: Python<'_>, m: &HashMap<String, f64>) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
-    let mut keys: Vec<&String> = m.keys().collect();
-    keys.sort();
-    for k in keys {
-        d.set_item(k.as_str(), m[k])?;
-    }
-    Ok(d.to_object(py))
-}
-
-fn aggregated_stats_to_py(py: Python<'_>, s: &AggregatedStats) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
+fn aggregated_stats_to_py(py: Python<'_>, s: &AggregatedStats) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
     d.set_item("segments", s.segments)?;
     d.set_item("points_scored", s.points_scored)?;
     d.set_item("points_allowed", s.points_allowed)?;
     d.set_item("possessions", s.possessions)?;
     d.set_item("reb_conceded", s.reb_conceded)?;
     d.set_item("duration_seconds", s.duration_seconds)?;
-    Ok(d.to_object(py))
+    Ok(d.into_any().unbind())
 }
 
-fn segment_totals_to_py(py: Python<'_>, t: &SegmentTotals) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
+fn segment_totals_to_py(py: Python<'_>, t: &SegmentTotals) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
     d.set_item("segments", t.segments)?;
     d.set_item("points_scored", t.points_scored)?;
     d.set_item("points_allowed", t.points_allowed)?;
     d.set_item("possessions", t.possessions)?;
     d.set_item("reb_conceded", t.reb_conceded)?;
     d.set_item("duration_seconds", t.duration_seconds)?;
-    Ok(d.to_object(py))
+    Ok(d.into_any().unbind())
 }
 
-fn possession_to_py(py: Python<'_>, p: &PossessionResult) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
+fn possession_to_py(py: Python<'_>, p: &PossessionResult) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
     d.set_item("start_event_id", p.start_event_id)?;
     d.set_item("end_event_id", p.end_event_id)?;
     d.set_item("team_possession", p.team_possession)?;
     d.set_item("quarter", p.quarter)?;
     d.set_item("points", p.points)?;
     d.set_item("events", p.events.clone())?;
-    Ok(d.to_object(py))
+    Ok(d.into_any().unbind())
 }
 
-fn heatmap_entry_to_py(py: Python<'_>, e: &HeatmapEntry) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
+fn heatmap_entry_to_py(py: Python<'_>, e: &HeatmapEntry) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
     d.set_item("zone", e.zone.clone())?;
     d.set_item("makes", e.makes)?;
     d.set_item("attempts", e.attempts)?;
@@ -230,46 +332,46 @@ fn heatmap_entry_to_py(py: Python<'_>, e: &HeatmapEntry) -> PyResult<PyObject> {
     d.set_item("actual_pps", e.actual_pps)?;
     d.set_item("expected_value", e.expected_value)?;
     d.set_item("efficiency_delta", e.efficiency_delta)?;
-    Ok(d.to_object(py))
+    Ok(d.into_any().unbind())
 }
 
-fn hexbin_to_py(py: Python<'_>, h: &HexBin) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
+fn hexbin_to_py(py: Python<'_>, h: &HexBin) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
     d.set_item("x", h.x)?;
     d.set_item("y", h.y)?;
     d.set_item("attempts", h.attempts)?;
     d.set_item("makes", h.makes)?;
     d.set_item("fg_pct", h.fg_pct)?;
     d.set_item("points", h.points)?;
-    Ok(d.to_object(py))
+    Ok(d.into_any().unbind())
 }
 
-fn shot_quality_to_py(py: Python<'_>, r: &ShotQualityResult) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
+fn shot_quality_to_py(py: Python<'_>, r: &ShotQualityResult) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
     d.set_item("total_shots", r.total_shots)?;
     d.set_item("total_points", r.total_points)?;
     d.set_item("expected_points", r.expected_points)?;
     d.set_item("shot_quality_delta", r.shot_quality_delta)?;
     d.set_item("ppps", r.ppps)?;
-    let zb = PyDict::new_bound(py);
+    let zb = PyDict::new(py);
     let mut zones: Vec<&String> = r.zone_breakdown.keys().collect();
     zones.sort();
     for zone in zones {
         zb.set_item(zone.as_str(), zone_stats_to_py(py, &r.zone_breakdown[zone])?)?;
     }
     d.set_item("zone_breakdown", zb)?;
-    Ok(d.to_object(py))
+    Ok(d.into_any().unbind())
 }
 
-fn combined_result_to_py(py: Python<'_>, r: &CombinedResult) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
-    let duos = PyDict::new_bound(py);
+fn combined_result_to_py(py: Python<'_>, r: &CombinedResult) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
+    let duos = PyDict::new(py);
     let mut duo_keys: Vec<&String> = r.duos.keys().collect();
     duo_keys.sort();
     for k in duo_keys {
         duos.set_item(k.as_str(), aggregated_stats_to_py(py, &r.duos[k])?)?;
     }
-    let trios = PyDict::new_bound(py);
+    let trios = PyDict::new(py);
     let mut trio_keys: Vec<&String> = r.trios.keys().collect();
     trio_keys.sort();
     for k in trio_keys {
@@ -278,17 +380,41 @@ fn combined_result_to_py(py: Python<'_>, r: &CombinedResult) -> PyResult<PyObjec
     d.set_item("duos", duos)?;
     d.set_item("trios", trios)?;
     d.set_item("totals", segment_totals_to_py(py, &r.totals)?)?;
-    Ok(d.to_object(py))
+    Ok(d.into_any().unbind())
 }
 
-fn impact_result_to_py(py: Python<'_>, r: &ImpactResult) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
-    d.set_item("players", r.players.clone())?;
-    d.set_item("on", str_map_to_py(py, &r.on)?)?;
-    d.set_item("off", str_map_to_py(py, &r.off)?)?;
-    d.set_item("impact", str_map_to_py(py, &r.impact)?)?;
+fn impact_result_to_py(py: Python<'_>, r: &ImpactResult) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
+    d.set_item("players", &r.players)?;
+
+    let on = PyDict::new(py);
+    on.set_item("ortg", r.on_ortg)?;
+    on.set_item("drtg", r.on_drtg)?;
+    on.set_item("net", r.on_net)?;
+    on.set_item("possessions", r.on_possessions)?;
+    on.set_item("minutes", r.on_minutes)?;
+    on.set_item("points_scored", r.on_points_scored)?;
+    on.set_item("points_allowed", r.on_points_allowed)?;
+    on.set_item("reb_conceded", r.on_reb_conceded)?;
+
+    let off = PyDict::new(py);
+    off.set_item("ortg", r.off_ortg)?;
+    off.set_item("drtg", r.off_drtg)?;
+    off.set_item("net", r.off_net)?;
+    off.set_item("possessions", r.off_possessions)?;
+    off.set_item("reb_conceded", r.off_reb_conceded)?;
+
+    let impact = PyDict::new(py);
+    impact.set_item("offense_delta", r.offense_delta)?;
+    impact.set_item("defense_delta", r.defense_delta)?;
+    impact.set_item("net_differential", r.net_differential)?;
+    impact.set_item("reb_conceded_delta", r.reb_conceded_delta)?;
+
+    d.set_item("on", on)?;
+    d.set_item("off", off)?;
+    d.set_item("impact", impact)?;
     d.set_item("segments", r.segments)?;
-    Ok(d.to_object(py))
+    Ok(d.into_any().unbind())
 }
 
 /// Shot payload for hexbin aggregation
@@ -312,57 +438,29 @@ fn normalize_combo_is_trio(combination_type: &str) -> bool {
     t == "trio"
 }
 
-fn classify_zone_inner(x_loc: Option<f64>, y_loc: Option<f64>, shot_type: Option<&str>) -> String {
-    let st_owned: String = shot_type.unwrap_or("").to_lowercase();
-
-    if st_owned.is_empty() {
-        return "Midrange".to_string();
-    }
-
-    if st_owned == "ft" {
-        return "FT".to_string();
-    }
-
-    let (x, y) = match (x_loc, y_loc) {
-        (Some(x), Some(y)) => (x, y),
-        _ => return "Midrange".to_string(),
-    };
-
-    // Distance from basket (centered at x=250, y=50)
-    let dx = x - 250.0;
-    let dy = y - 50.0;
-    let distance = (dx * dx + dy * dy).sqrt();
-
-    if distance <= 40.0 {
-        "Rim".to_string()
-    } else if distance <= 100.0 {
-        "Paint".to_string()
-    } else if st_owned.contains("3pt") {
-        if y < 140.0 {
-            "Corner_3".to_string()
-        } else {
-            "Above_Break_3".to_string()
-        }
-    } else {
-        "Midrange".to_string()
-    }
-}
-
 /// Classify a shot into a zone based on court coordinates
 #[pyfunction]
 #[pyo3(signature = (x_loc, y_loc, shot_type))]
-pub fn classify_shot_zone(x_loc: Option<f64>, y_loc: Option<f64>, shot_type: Option<&str>) -> String {
-    classify_zone_inner(x_loc, y_loc, shot_type)
+pub fn classify_shot_zone(
+    x_loc: Option<f64>,
+    y_loc: Option<f64>,
+    shot_type: Option<&str>,
+) -> &'static str {
+    Zone::classify(x_loc, y_loc, shot_type).as_str()
 }
 
 /// Get expected point value for a zone
 #[pyfunction]
 pub fn get_expected_value(zone: &str) -> f64 {
-    DEFAULT_ZONE_VALUES
-        .iter()
-        .find(|(z, _)| *z == zone)
-        .map(|(_, v)| *v)
-        .unwrap_or(0.80)
+    match zone {
+        "Rim" => 1.20,
+        "Paint" => 0.85,
+        "Midrange" => 0.75,
+        "Corner_3" => 1.10,
+        "Above_Break_3" => 1.05,
+        "FT" => 0.75,
+        _ => 0.80,
+    }
 }
 
 /// Calculate True Usage Rate (USG%)
@@ -392,7 +490,7 @@ pub fn calculate_true_usage_rate(
     
     let usage = (player_possessions * (team_minutes / 5.0)) / (minutes * team_possessions) * 100.0;
     
-    usage.min(100.0).round() * 10.0_f64.powi(-1)
+    (usage.min(100.0) * 10.0).round() / 10.0
 }
 
 /// Calculate Points Per Shot (PPS)
@@ -413,7 +511,7 @@ pub fn calculate_shot_quality_delta(actual_points: f64, expected_points: f64) ->
 /// Calculate comprehensive shot quality metrics for a player.
 /// Takes Python dicts directly (no JSON bridge).
 #[pyfunction]
-pub fn calculate_shot_quality_score(py: Python<'_>, shots: Vec<ShotData>) -> PyResult<PyObject> {
+pub fn calculate_shot_quality_score(py: Python<'_>, shots: Vec<ShotData>) -> PyResult<Py<PyAny>> {
     if shots.is_empty() {
         return shot_quality_to_py(py, &ShotQualityResult {
             total_shots: 0,
@@ -425,33 +523,42 @@ pub fn calculate_shot_quality_score(py: Python<'_>, shots: Vec<ShotData>) -> PyR
         });
     }
 
-    let mut total_points = 0;
-    let mut total_expected = 0.0;
-    let mut zone_stats: FxHashMap<String, ZoneStats> = FxHashMap::default();
+    let mut total_points = 0i32;
+    let mut total_expected = 0.0f64;
+    let mut buckets = [ZoneStats::default(), ZoneStats::default(), ZoneStats::default(),
+                       ZoneStats::default(), ZoneStats::default(), ZoneStats::default()];
 
-    // Parallel zone classification (rayon), serial aggregation (FxHashMap is !Sync).
-    let zones: Vec<String> = shots
-        .par_iter()
-        .map(|s| classify_zone_inner(s.x_loc, s.y_loc, s.shot_type.as_deref()))
-        .collect();
+    let zones: Vec<Zone> = if shots.len() >= PARALLEL_SHOT_THRESHOLD {
+        shots
+            .par_iter()
+            .map(|s| Zone::classify(s.x_loc, s.y_loc, s.shot_type.as_deref()))
+            .collect()
+    } else {
+        shots
+            .iter()
+            .map(|s| Zone::classify(s.x_loc, s.y_loc, s.shot_type.as_deref()))
+            .collect()
+    };
 
-    for (shot, zone) in shots.iter().zip(zones.iter()) {
+    for (shot, zone) in shots.iter().zip(zones) {
         total_points += shot.points;
-
-        let expected = get_expected_value(zone);
+        let expected = zone.expected_value();
         total_expected += expected;
 
-        let entry = zone_stats.entry(zone.clone()).or_insert(ZoneStats {
-            makes: 0,
-            attempts: 0,
-            points: 0,
-            expected: 0.0,
-        });
+        let entry = &mut buckets[zone.index()];
         entry.attempts += 1;
         entry.points += shot.points;
         entry.expected += expected;
         if shot.points > 0 {
             entry.makes += 1;
+        }
+    }
+
+    let mut zone_breakdown: HashMap<String, ZoneStats> = HashMap::with_capacity(6);
+    for zone in Zone::ALL {
+        let stats = &mut buckets[zone.index()];
+        if stats.attempts > 0 {
+            zone_breakdown.insert(zone.as_str().to_string(), stats.clone());
         }
     }
 
@@ -461,7 +568,7 @@ pub fn calculate_shot_quality_score(py: Python<'_>, shots: Vec<ShotData>) -> PyR
         expected_points: (total_expected * 100.0).round() / 100.0,
         shot_quality_delta: ((total_points as f64 - total_expected) * 100.0).round() / 100.0,
         ppps: (total_points as f64 / shots.len() as f64 * 100.0).round() / 100.0,
-        zone_breakdown: zone_stats.into_iter().collect(),
+        zone_breakdown,
     })
 }
 
@@ -623,25 +730,25 @@ fn py_int(value: Option<Bound<'_, PyAny>>) -> i32 {
 
 /// Calculate game flow data points (typed: avoids Value clone per row)
 #[pyfunction]
-pub fn calculate_game_flow(py: Python<'_>, scores: Vec<Bound<'_, PyAny>>) -> PyResult<Vec<PyObject>> {
-    let mut result: Vec<PyObject> = Vec::with_capacity(scores.len());
+pub fn calculate_game_flow(py: Python<'_>, scores: Vec<Bound<'_, PyAny>>) -> PyResult<Vec<Py<PyAny>>> {
+    let mut result: Vec<Py<PyAny>> = Vec::with_capacity(scores.len());
     let (mut running_team, mut running_opp) = (0i32, 0i32);
 
     for sp in &scores {
-        let base = sp.downcast::<PyDict>().map_err(|_| {
+        let base = sp.cast::<PyDict>().map_err(|_| {
             PyValueError::new_err("game_flow entries must be dicts")
         })?;
         running_team += py_int(base.get_item("team_score")?);
         running_opp += py_int(base.get_item("opp_score")?);
 
-        let out = PyDict::new_bound(py);
+        let out = PyDict::new(py);
         for (k, v) in base.iter() {
             out.set_item(k, v)?;
         }
         out.set_item("running_team_score", running_team)?;
         out.set_item("running_opp_score", running_opp)?;
         out.set_item("margin", running_team - running_opp)?;
-        result.push(out.to_object(py));
+        result.push(out.into_any().unbind());
     }
 
     Ok(result)
@@ -651,47 +758,71 @@ pub fn calculate_game_flow(py: Python<'_>, scores: Vec<Bound<'_, PyAny>>) -> PyR
 /// Takes Python dicts directly (no JSON bridge); the Python wrapper
 /// normalizes payloads so every key is present.
 #[pyfunction]
-pub fn aggregate_combinatorial_stats(py: Python<'_>, segments: Vec<LineupSegmentData>) -> PyResult<PyObject> {
-    let mut duo_stats: HashMap<String, AggregatedStats> = HashMap::new();
-    let mut trio_stats: HashMap<String, AggregatedStats> = HashMap::new();
+pub fn aggregate_combinatorial_stats(py: Python<'_>, segments: Vec<LineupSegmentData>) -> PyResult<Py<PyAny>> {
+    let mut duo_stats: FxHashMap<String, AggregatedStats> = FxHashMap::default();
+    let mut trio_stats: FxHashMap<String, AggregatedStats> = FxHashMap::default();
+    duo_stats.reserve(segments.len().saturating_mul(4));
+    trio_stats.reserve(segments.len().saturating_mul(4));
     let mut totals = SegmentTotals::default();
 
     for segment in &segments {
+        let reb_conceded = segment.reb_conceded.unwrap_or(0);
         totals.segments += 1;
         totals.points_scored += segment.points_scored;
         totals.points_allowed += segment.points_allowed;
         totals.possessions += segment.possessions;
-        totals.reb_conceded += segment.reb_conceded.unwrap_or(0);
+        totals.reb_conceded += reb_conceded;
         totals.duration_seconds += segment.duration_seconds;
 
-        if segment.players.len() < 2 { continue; }
+        let n = segment.players.len();
+        if n < 2 { continue; }
 
         let mut sorted_players: Vec<&str> = segment.players.iter().map(|s| s.as_str()).collect();
         sorted_players.sort_unstable();
 
-        // Duo combinations
-        for duo in sorted_players.iter().combinations(2) {
-            let key = format!("{},{}", duo[0], duo[1]);
-            let entry = duo_stats.entry(key).or_default();
-            entry.segments += 1;
-            entry.points_scored += segment.points_scored;
-            entry.points_allowed += segment.points_allowed;
-            entry.possessions += segment.possessions;
-            entry.reb_conceded += segment.reb_conceded.unwrap_or(0);
-            entry.duration_seconds += segment.duration_seconds;
-        }
-
-        // Trio combinations
-        if sorted_players.len() >= 3 {
-            for trio in sorted_players.iter().combinations(3) {
-                let key = format!("{},{},{}", trio[0], trio[1], trio[2]);
-                let entry = trio_stats.entry(key).or_default();
+        // Manual nested loops avoid itertools' per-combination Vec allocation.
+        for i in 0..n {
+            for j in (i + 1)..n {
+                let mut key = String::with_capacity(
+                    sorted_players[i].len() + sorted_players[j].len() + 1,
+                );
+                key.push_str(sorted_players[i]);
+                key.push(',');
+                key.push_str(sorted_players[j]);
+                let entry = duo_stats.entry(key).or_default();
                 entry.segments += 1;
                 entry.points_scored += segment.points_scored;
                 entry.points_allowed += segment.points_allowed;
                 entry.possessions += segment.possessions;
-                entry.reb_conceded += segment.reb_conceded.unwrap_or(0);
+                entry.reb_conceded += reb_conceded;
                 entry.duration_seconds += segment.duration_seconds;
+            }
+        }
+
+        if n >= 3 {
+            for i in 0..(n - 2) {
+                for j in (i + 1)..(n - 1) {
+                    for k in (j + 1)..n {
+                        let mut key = String::with_capacity(
+                            sorted_players[i].len()
+                                + sorted_players[j].len()
+                                + sorted_players[k].len()
+                                + 2,
+                        );
+                        key.push_str(sorted_players[i]);
+                        key.push(',');
+                        key.push_str(sorted_players[j]);
+                        key.push(',');
+                        key.push_str(sorted_players[k]);
+                        let entry = trio_stats.entry(key).or_default();
+                        entry.segments += 1;
+                        entry.points_scored += segment.points_scored;
+                        entry.points_allowed += segment.points_allowed;
+                        entry.possessions += segment.possessions;
+                        entry.reb_conceded += reb_conceded;
+                        entry.duration_seconds += segment.duration_seconds;
+                    }
+                }
             }
         }
     }
@@ -706,92 +837,91 @@ pub fn aggregate_combinatorial_stats(py: Python<'_>, segments: Vec<LineupSegment
 /// High-performance possession reconstruction from game events.
 /// Takes Python dicts directly (no JSON bridge).
 #[pyfunction]
-pub fn reconstruct_possessions_rust(py: Python<'_>, events: Vec<GameEventData>) -> PyResult<PyObject> {
-    if events.is_empty() { return Ok(PyList::empty_bound(py).to_object(py)); }
+pub fn reconstruct_possessions_rust(py: Python<'_>, events: Vec<GameEventData>) -> PyResult<Py<PyAny>> {
+    if events.is_empty() { return Ok(PyList::empty(py).into_any().unbind()); }
     
     let mut possessions: Vec<PossessionResult> = Vec::new();
     let mut current_possession: Option<PossessionResult> = None;
     let mut team_possession = true;
     
-    let end_events = ["SHOT_2PT", "SHOT_3PT", "TURNOVER", "FOUL_DEFENSIVE", "OPP_SCORE"];
-    let start_events = ["REBOUND_DEFENSIVE", "OPP_TURNOVER", "OPP_MISS", "SUB_IN", "TIMEOUT"];
-    
     for event in events {
-        let is_end = end_events.contains(&event.event_type.as_str());
-        let is_start = start_events.contains(&event.event_type.as_str());
-        
-        if event.event_type == "SHOT_2PT" || event.event_type == "SHOT_3PT" {
-            let mut pos = current_possession.unwrap_or(PossessionResult {
-                start_event_id: event.id,
-                end_event_id: None,
-                team_possession,
-                quarter: event.quarter.or(Some(0)),
-                points: 0,
-                events: Vec::new(),
-            });
-            pos.events.push(event.id);
-            
-            if event.shot_attempt.as_deref() == Some("made") {
-                pos.points += if event.event_type == "SHOT_2PT" { 2 } else { 3 };
-                pos.end_event_id = Some(event.id);
-                possessions.push(pos);
-                current_possession = None;
-            } else {
-                current_possession = Some(pos);
-            }
-        } else if event.event_type == "FT_MADE" {
-            if let Some(mut pos) = current_possession {
-                pos.points += 1;
-                pos.events.push(event.id);
-                current_possession = Some(pos);
-            }
-        } else if event.event_type == "TURNOVER" {
-             if let Some(mut pos) = current_possession {
-                pos.events.push(event.id);
-                pos.end_event_id = Some(event.id);
-                possessions.push(pos);
-            }
-            team_possession = !team_possession;
-            current_possession = None;
-        } else if event.event_type == "OPP_SCORE" {
-            if let Some(mut pos) = current_possession {
-                pos.end_event_id = Some(event.id);
-                possessions.push(pos);
-            }
-            team_possession = !team_possession;
-            current_possession = None;
-        } else if is_start {
-            if current_possession.is_none() {
-                if event.event_type == "REBOUND_DEFENSIVE" { team_possession = true; }
-                current_possession = Some(PossessionResult {
+        match event.event_type.as_str() {
+            "SHOT_2PT" | "SHOT_3PT" => {
+                let mut pos = current_possession.take().unwrap_or(PossessionResult {
                     start_event_id: event.id,
                     end_event_id: None,
                     team_possession,
                     quarter: event.quarter.or(Some(0)),
                     points: 0,
-                    events: vec![event.id],
+                    events: Vec::new(),
                 });
+                pos.events.push(event.id);
+
+                if event.shot_attempt.as_deref() == Some("made") {
+                    pos.points += if event.event_type == "SHOT_2PT" { 2 } else { 3 };
+                    pos.end_event_id = Some(event.id);
+                    possessions.push(pos);
+                } else {
+                    current_possession = Some(pos);
+                }
             }
-        } else if is_end {
-            if let Some(mut pos) = current_possession {
-                pos.end_event_id = Some(event.id);
-                possessions.push(pos);
-                current_possession = None;
+            "FT_MADE" => {
+                if let Some(pos) = current_possession.as_mut() {
+                    pos.points += 1;
+                    pos.events.push(event.id);
+                }
             }
+            "TURNOVER" => {
+                if let Some(mut pos) = current_possession.take() {
+                    pos.events.push(event.id);
+                    pos.end_event_id = Some(event.id);
+                    possessions.push(pos);
+                }
+                team_possession = !team_possession;
+            }
+            "OPP_SCORE" => {
+                if let Some(mut pos) = current_possession.take() {
+                    pos.end_event_id = Some(event.id);
+                    possessions.push(pos);
+                }
+                team_possession = !team_possession;
+            }
+            "REBOUND_DEFENSIVE" | "OPP_TURNOVER" | "OPP_MISS" | "SUB_IN" | "TIMEOUT" => {
+                if current_possession.is_none() {
+                    if event.event_type == "REBOUND_DEFENSIVE" {
+                        team_possession = true;
+                    }
+                    current_possession = Some(PossessionResult {
+                        start_event_id: event.id,
+                        end_event_id: None,
+                        team_possession,
+                        quarter: event.quarter.or(Some(0)),
+                        points: 0,
+                        events: vec![event.id],
+                    });
+                }
+            }
+            "FOUL_DEFENSIVE" => {
+                if let Some(mut pos) = current_possession.take() {
+                    pos.end_event_id = Some(event.id);
+                    possessions.push(pos);
+                }
+            }
+            _ => {}
         }
     }
 
-    let items: PyResult<Vec<PyObject>> = possessions
+    let items: PyResult<Vec<Py<PyAny>>> = possessions
         .iter()
         .map(|p| possession_to_py(py, p))
         .collect();
-    Ok(items?.to_object(py))
+    items?.into_py_any(py)
 }
 
 /// Calculate detailed ON/OFF impact metrics for combinations.
 /// Takes Python dicts directly (no JSON bridge).
 #[pyfunction]
-pub fn calculate_impact_metrics(py: Python<'_>, segments: Vec<LineupSegmentData>, combination_type: &str, min_possessions: f64) -> PyResult<PyObject> {
+pub fn calculate_impact_metrics(py: Python<'_>, segments: Vec<LineupSegmentData>, combination_type: &str, min_possessions: f64) -> PyResult<Py<PyAny>> {
     // 1. Calculate Grand Totals
     let mut total_possessions = 0.0;
     let mut total_points_scored = 0;
@@ -806,34 +936,67 @@ pub fn calculate_impact_metrics(py: Python<'_>, segments: Vec<LineupSegmentData>
     }
 
     // 2. Aggregate per combination
-    let mut combo_stats: HashMap<String, AggregatedStats> = HashMap::new();
+    let mut combo_stats: FxHashMap<String, AggregatedStats> = FxHashMap::default();
+    combo_stats.reserve(segments.len().saturating_mul(4));
     let is_trio = normalize_combo_is_trio(combination_type);
     let combo_size = if is_trio { 3 } else { 2 };
 
     for s in &segments {
-        if s.players.len() < combo_size { continue; }
-        
+        let n = s.players.len();
+        if n < combo_size { continue; }
+
         let mut sorted_players: Vec<&str> = s.players.iter().map(|p| p.as_str()).collect();
         sorted_players.sort_unstable();
+        let reb_conceded = s.reb_conceded.unwrap_or(0);
 
-        for combo in sorted_players.iter().combinations(combo_size) {
-            let key = if is_trio {
-                format!("{},{},{}", combo[0], combo[1], combo[2])
-            } else {
-                format!("{},{}", combo[0], combo[1])
-            };
-            let entry = combo_stats.entry(key).or_default();
-            entry.segments += 1;
-            entry.possessions += s.possessions;
-            entry.points_scored += s.points_scored;
-            entry.points_allowed += s.points_allowed;
-            entry.reb_conceded += s.reb_conceded.unwrap_or(0);
-            entry.duration_seconds += s.duration_seconds;
+        if is_trio {
+            for i in 0..(n - 2) {
+                for j in (i + 1)..(n - 1) {
+                    for k in (j + 1)..n {
+                        let mut key = String::with_capacity(
+                            sorted_players[i].len()
+                                + sorted_players[j].len()
+                                + sorted_players[k].len()
+                                + 2,
+                        );
+                        key.push_str(sorted_players[i]);
+                        key.push(',');
+                        key.push_str(sorted_players[j]);
+                        key.push(',');
+                        key.push_str(sorted_players[k]);
+                        let entry = combo_stats.entry(key).or_default();
+                        entry.segments += 1;
+                        entry.possessions += s.possessions;
+                        entry.points_scored += s.points_scored;
+                        entry.points_allowed += s.points_allowed;
+                        entry.reb_conceded += reb_conceded;
+                        entry.duration_seconds += s.duration_seconds;
+                    }
+                }
+            }
+        } else {
+            for i in 0..(n - 1) {
+                for j in (i + 1)..n {
+                    let mut key = String::with_capacity(
+                        sorted_players[i].len() + sorted_players[j].len() + 1,
+                    );
+                    key.push_str(sorted_players[i]);
+                    key.push(',');
+                    key.push_str(sorted_players[j]);
+                    let entry = combo_stats.entry(key).or_default();
+                    entry.segments += 1;
+                    entry.possessions += s.possessions;
+                    entry.points_scored += s.points_scored;
+                    entry.points_allowed += s.points_allowed;
+                    entry.reb_conceded += reb_conceded;
+                    entry.duration_seconds += s.duration_seconds;
+                }
+            }
         }
     }
 
     // 3. Calculate Metrics and Deltas
-    let mut results: Vec<ImpactResult> = Vec::new();
+    let mut results: Vec<ImpactResult> = Vec::with_capacity(combo_stats.len());
 
     for (key, stats) in combo_stats {
         if stats.possessions < min_possessions { continue; }
@@ -865,88 +1028,85 @@ pub fn calculate_impact_metrics(py: Python<'_>, segments: Vec<LineupSegmentData>
         results.push(ImpactResult {
             players,
             segments: stats.segments,
-            on: HashMap::from_iter([
-                ("ortg".to_string(), (on_ortg * 10.0).round() / 10.0),
-                ("drtg".to_string(), (on_drtg * 10.0).round() / 10.0),
-                ("net".to_string(), (on_net * 10.0).round() / 10.0),
-                ("possessions".to_string(), (stats.possessions * 10.0).round() / 10.0),
-                ("minutes".to_string(), (stats.duration_seconds as f64 / 60.0 * 10.0).round() / 10.0),
-                ("points_scored".to_string(), stats.points_scored as f64),
-                ("points_allowed".to_string(), stats.points_allowed as f64),
-                ("reb_conceded".to_string(), stats.reb_conceded as f64),
-            ]),
-            off: HashMap::from_iter([
-                ("ortg".to_string(), (off_ortg * 10.0).round() / 10.0),
-                ("drtg".to_string(), (off_drtg * 10.0).round() / 10.0),
-                ("net".to_string(), (off_net * 10.0).round() / 10.0),
-                ("possessions".to_string(), (off_poss * 10.0).round() / 10.0),
-                ("reb_conceded".to_string(), off_reb_conceded as f64),
-            ]),
-            impact: HashMap::from_iter([
-                ("offense_delta".to_string(), (off_delta * 10.0).round() / 10.0),
-                ("defense_delta".to_string(), (def_delta * 10.0).round() / 10.0),
-                ("net_differential".to_string(), (net_delta * 10.0).round() / 10.0),
-                ("reb_conceded_delta".to_string(), reb_conceded_delta),
-            ]),
+            on_ortg: (on_ortg * 10.0).round() / 10.0,
+            on_drtg: (on_drtg * 10.0).round() / 10.0,
+            on_net: (on_net * 10.0).round() / 10.0,
+            on_possessions: (stats.possessions * 10.0).round() / 10.0,
+            on_minutes: (stats.duration_seconds as f64 / 60.0 * 10.0).round() / 10.0,
+            on_points_scored: stats.points_scored as f64,
+            on_points_allowed: stats.points_allowed as f64,
+            on_reb_conceded: stats.reb_conceded as f64,
+            off_ortg: (off_ortg * 10.0).round() / 10.0,
+            off_drtg: (off_drtg * 10.0).round() / 10.0,
+            off_net: (off_net * 10.0).round() / 10.0,
+            off_possessions: (off_poss * 10.0).round() / 10.0,
+            off_reb_conceded: off_reb_conceded as f64,
+            offense_delta: (off_delta * 10.0).round() / 10.0,
+            defense_delta: (def_delta * 10.0).round() / 10.0,
+            net_differential: (net_delta * 10.0).round() / 10.0,
+            reb_conceded_delta,
         });
     }
 
     // Sort by Net Differential desc (safer sorting)
     results.sort_by(|a, b| {
-        let val_a = a.impact.get("net_differential").cloned().unwrap_or(0.0);
-        let val_b = b.impact.get("net_differential").cloned().unwrap_or(0.0);
-        val_b.partial_cmp(&val_a).unwrap_or(std::cmp::Ordering::Equal)
+        b.net_differential
+            .partial_cmp(&a.net_differential)
+            .unwrap_or(std::cmp::Ordering::Equal)
     });
 
-    let items: PyResult<Vec<PyObject>> = results
+    let items: PyResult<Vec<Py<PyAny>>> = results
         .iter()
         .map(|r| impact_result_to_py(py, r))
         .collect();
-    Ok(items?.to_object(py))
+    items?.into_py_any(py)
 }
 
 /// Calculate Shot Heatmap stats.
 /// Takes Python dicts directly (no JSON bridge).
 #[pyfunction]
-pub fn calculate_shot_heatmap(py: Python<'_>, shots: Vec<ShotData>) -> PyResult<PyObject> {
-    // Parallel zone classification, serial aggregation.
-    let zones: Vec<String> = shots
-        .par_iter()
-        .map(|s| classify_zone_inner(s.x_loc, s.y_loc, s.shot_type.as_deref()))
-        .collect();
-
-    let mut zone_stats: FxHashMap<String, ZoneStats> = FxHashMap::default();
+pub fn calculate_shot_heatmap(py: Python<'_>, shots: Vec<ShotData>) -> PyResult<Py<PyAny>> {
     let total_attempts = shots.len() as i32;
+    if shots.is_empty() {
+        return Ok(PyList::empty(py).into_any().unbind());
+    }
+
+    let zones: Vec<Zone> = if shots.len() >= PARALLEL_SHOT_THRESHOLD {
+        shots
+            .par_iter()
+            .map(|s| Zone::classify(s.x_loc, s.y_loc, s.shot_type.as_deref()))
+            .collect()
+    } else {
+        shots
+            .iter()
+            .map(|s| Zone::classify(s.x_loc, s.y_loc, s.shot_type.as_deref()))
+            .collect()
+    };
+
+    let mut buckets = [ZoneStats::default(), ZoneStats::default(), ZoneStats::default(),
+                       ZoneStats::default(), ZoneStats::default(), ZoneStats::default()];
 
     for (shot, zone) in shots.iter().zip(zones) {
-        let expected = get_expected_value(&zone);
-
-        let entry = zone_stats.entry(zone).or_insert(ZoneStats {
-            makes: 0,
-            attempts: 0,
-            points: 0,
-            expected: 0.0,
-        });
-
+        let entry = &mut buckets[zone.index()];
         entry.attempts += 1;
         entry.points += shot.points;
-        entry.expected += expected;
-
+        entry.expected += zone.expected_value();
         if shot.points > 0 {
             entry.makes += 1;
         }
     }
 
-    let mut results: Vec<HeatmapEntry> = Vec::new();
-
-    for (zone, stats) in zone_stats {
-        let freq = if total_attempts > 0 { stats.attempts as f64 / total_attempts as f64 * 100.0 } else { 0.0 };
-        let fg_pct = if stats.attempts > 0 { stats.makes as f64 / stats.attempts as f64 * 100.0 } else { 0.0 };
-        let pps = if stats.attempts > 0 { stats.points as f64 / stats.attempts as f64 } else { 0.0 };
-        let expected = get_expected_value(&zone);
+    let mut results: Vec<HeatmapEntry> = Vec::with_capacity(6);
+    for zone in Zone::ALL {
+        let stats = &buckets[zone.index()];
+        if stats.attempts == 0 { continue; }
+        let freq = stats.attempts as f64 / total_attempts as f64 * 100.0;
+        let fg_pct = stats.makes as f64 / stats.attempts as f64 * 100.0;
+        let pps = stats.points as f64 / stats.attempts as f64;
+        let expected = zone.expected_value();
 
         results.push(HeatmapEntry {
-            zone,
+            zone: zone.as_str().to_string(),
             makes: stats.makes,
             attempts: stats.attempts,
             frequency: (freq * 10.0).round() / 10.0,
@@ -958,17 +1118,17 @@ pub fn calculate_shot_heatmap(py: Python<'_>, shots: Vec<ShotData>) -> PyResult<
         });
     }
 
-    let items: PyResult<Vec<PyObject>> = results
+    let items: PyResult<Vec<Py<PyAny>>> = results
         .iter()
         .map(|e| heatmap_entry_to_py(py, e))
         .collect();
-    Ok(items?.to_object(py))
+    items?.into_py_any(py)
 }
 
 /// Enhanced possession tracking with point attribution.
 /// Currently an alias for reconstruct_possessions_rust (kept for compat).
 #[pyfunction]
-pub fn enhance_possession_tracking(py: Python<'_>, events: Vec<GameEventData>) -> PyResult<PyObject> {
+pub fn enhance_possession_tracking(py: Python<'_>, events: Vec<GameEventData>) -> PyResult<Py<PyAny>> {
     reconstruct_possessions_rust(py, events)
 }
 
@@ -987,20 +1147,34 @@ pub fn calculate_lineup_hash(players: Vec<String>) -> String {
 /// (Scalar classify_shot_zone in a loop is faster for trivial predicates;
 /// this stays for API compatibility and mid-size payloads.)
 #[pyfunction]
-pub fn classify_shot_zones_batch(shots: Vec<ShotData>) -> Vec<String> {
-    shots
-        .par_iter()
-        .map(|s| classify_zone_inner(s.x_loc, s.y_loc, s.shot_type.as_deref()))
-        .collect()
+pub fn classify_shot_zones_batch(shots: Vec<ShotData>) -> Vec<&'static str> {
+    if shots.len() >= PARALLEL_SHOT_THRESHOLD {
+        shots
+            .par_iter()
+            .map(|s| Zone::classify(s.x_loc, s.y_loc, s.shot_type.as_deref()).as_str())
+            .collect()
+    } else {
+        shots
+            .iter()
+            .map(|s| Zone::classify(s.x_loc, s.y_loc, s.shot_type.as_deref()).as_str())
+            .collect()
+    }
 }
 
 /// Batch possessions: input list of [fga, fta, oreb, tov], output list of floats.
 #[pyfunction]
 pub fn calculate_possessions_batch(entries: Vec<[f64; 4]>) -> Vec<f64> {
-    entries
-        .par_iter()
-        .map(|e| e[0] + e[1] * 0.44 - e[2] + e[3])
-        .collect()
+    if entries.len() >= PARALLEL_SHOT_THRESHOLD {
+        entries
+            .par_iter()
+            .map(|e| e[0] + e[1] * 0.44 - e[2] + e[3])
+            .collect()
+    } else {
+        entries
+            .iter()
+            .map(|e| e[0] + e[1] * 0.44 - e[2] + e[3])
+            .collect()
+    }
 }
 
 /// Batch parse "MM:SS" (or plain seconds) values in one crossing.
@@ -1008,75 +1182,87 @@ pub fn calculate_possessions_batch(entries: Vec<[f64; 4]>) -> Vec<f64> {
 /// Output: list of ints.
 #[pyfunction]
 pub fn parse_times_batch(times: Vec<Bound<'_, PyAny>>) -> Vec<i32> {
-    times.iter().map(|t| parse_time_value(Some(t.clone()))).collect()
+    times.iter().map(parse_time_ref).collect()
 }
 
-/// Parse one time value (shared by the batch parser).
-fn parse_time_value(t: Option<Bound<'_, PyAny>>) -> i32 {
-    match t {
-        None => 0,
-        Some(o) => {
-            if o.is_none() {
-                0
-            } else if let Ok(n) = o.extract::<i64>() {
-                n as i32
-            } else if let Ok(f) = o.extract::<f64>() {
-                f as i32
-            } else if let Ok(s) = o.extract::<String>() {
-                if let Some(colon) = s.find(':') {
-                    let m: i32 = s[..colon].trim().parse().unwrap_or(0);
-                    let sec: i32 = s[colon + 1..].trim().parse().unwrap_or(0);
-                    m * 60 + sec
-                } else if s.trim().is_empty() {
-                    0
-                } else {
-                    s.trim().parse().unwrap_or(0)
-                }
-            } else {
-                0
-            }
-        }
+fn parse_time_text(s: &str) -> i32 {
+    if let Some(colon) = s.find(':') {
+        let m: i32 = s[..colon].trim().parse().unwrap_or(0);
+        let sec: i32 = s[colon + 1..].trim().parse().unwrap_or(0);
+        m * 60 + sec
+    } else if s.trim().is_empty() {
+        0
+    } else {
+        s.trim().parse().unwrap_or(0)
     }
+}
+
+/// Parse one time value without cloning the Python object or extracting into
+/// an intermediate Rust String (direct UTF-8 borrow for the common string case).
+fn parse_time_ref(o: &Bound<'_, PyAny>) -> i32 {
+    if o.is_none() {
+        return 0;
+    }
+    if let Ok(s) = o.cast::<PyString>() {
+        if let Ok(text) = s.to_str() {
+            return parse_time_text(text);
+        }
+        return 0;
+    }
+    if let Ok(n) = o.extract::<i64>() {
+        return n as i32;
+    }
+    if let Ok(f) = o.extract::<f64>() {
+        return f as i32;
+    }
+    0
 }
 
 /// Batch clutch check: input list of [margin, seconds_remaining] (lists or
 /// tuples of length 2), output list of bools.
 #[pyfunction]
 pub fn batch_is_clutch(entries: Vec<[i32; 2]>) -> Vec<bool> {
-    entries
-        .par_iter()
-        .map(|e| e[0].abs() <= 5 && e[1] <= 300)
-        .collect()
+    if entries.len() >= PARALLEL_SHOT_THRESHOLD {
+        entries
+            .par_iter()
+            .map(|e| e[0].abs() <= 5 && e[1] <= 300)
+            .collect()
+    } else {
+        entries
+            .iter()
+            .map(|e| e[0].abs() <= 5 && e[1] <= 300)
+            .collect()
+    }
 }
 
 /// Convert a serde_json Value into the equivalent Python object.
-fn json_value_to_py(py: Python<'_>, v: &serde_json::Value) -> PyResult<PyObject> {
+fn json_value_to_py(py: Python<'_>, v: &serde_json::Value) -> PyResult<Py<PyAny>> {
     match v {
         serde_json::Value::Null => Ok(py.None()),
-        serde_json::Value::Bool(b) => Ok(b.to_object(py)),
+        serde_json::Value::Bool(b) => (*b).into_py_any(py),
         serde_json::Value::Number(n) => {
             if let Some(i) = n.as_i64() {
-                Ok(i.to_object(py))
+                i.into_py_any(py)
             } else if let Some(u) = n.as_u64() {
-                Ok(u.to_object(py))
+                u.into_py_any(py)
             } else {
-                Ok(n.as_f64().unwrap_or(0.0).to_object(py))
+                n.as_f64().unwrap_or(0.0).into_py_any(py)
             }
         }
-        serde_json::Value::String(s) => Ok(s.to_object(py)),
+        serde_json::Value::String(s) => s.as_str().into_py_any(py),
         serde_json::Value::Array(items) => {
-            let list = PyList::empty_bound(py);
+            let list = PyList::empty(py);
             for item in items {
                 list.append(json_value_to_py(py, item)?)?;
             }
-            Ok(list.to_object(py))
+            Ok(list.into_any().unbind())
         }
         serde_json::Value::Object(map) => {
-            let dict = PyDict::new_bound(py);
+            let dict = PyDict::new(py);
             for (k, val) in map {
                 dict.set_item(k, json_value_to_py(py, val)?)?;
             }
-            Ok(dict.to_object(py))
+            Ok(dict.into_any().unbind())
         }
     }
 }
@@ -1086,27 +1272,27 @@ fn json_value_to_py(py: Python<'_>, v: &serde_json::Value) -> PyResult<PyObject>
 /// Python-repr strings are returned as empty dicts here; the Python wrapper
 /// fills those in with ast.literal_eval so both paths agree.
 #[pyfunction]
-pub fn parse_details_batch(py: Python<'_>, details: Vec<Bound<'_, PyAny>>) -> PyResult<Vec<PyObject>> {
-    let mut out: Vec<PyObject> = Vec::with_capacity(details.len());
-    for d in &details {
+pub fn parse_details_batch(py: Python<'_>, details: Vec<Bound<'_, PyAny>>) -> PyResult<Vec<Py<PyAny>>> {
+    let mut out: Vec<Py<PyAny>> = Vec::with_capacity(details.len());
+    for d in details {
         if d.is_none() {
-            out.push(PyDict::new_bound(py).to_object(py));
-        } else if let Ok(dict) = d.downcast::<PyDict>() {
-            out.push(dict.clone().to_object(py));
-        } else if let Ok(s) = d.extract::<String>() {
-            if s.is_empty() {
-                out.push(PyDict::new_bound(py).to_object(py));
-            } else if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&s) {
-                if parsed.is_object() {
-                    out.push(json_value_to_py(py, &parsed)?);
-                } else {
-                    out.push(PyDict::new_bound(py).to_object(py));
-                }
-            } else {
-                out.push(PyDict::new_bound(py).to_object(py));
+            out.push(PyDict::new(py).into_any().unbind());
+        } else if let Ok(dict) = d.cast::<PyDict>() {
+            out.push(dict.clone().into_any().unbind());
+        } else if let Ok(s) = d.cast::<PyString>() {
+            let parsed = match s.to_str() {
+                Ok(text) if !text.is_empty() => serde_json::from_str::<serde_json::Value>(text),
+                _ => Err(serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "empty or non-utf8 detail",
+                ))),
+            };
+            match parsed {
+                Ok(value) if value.is_object() => out.push(json_value_to_py(py, &value)?),
+                _ => out.push(PyDict::new(py).into_any().unbind()),
             }
         } else {
-            out.push(PyDict::new_bound(py).to_object(py));
+            out.push(PyDict::new(py).into_any().unbind());
         }
     }
     Ok(out)
@@ -1116,7 +1302,7 @@ pub fn parse_details_batch(py: Python<'_>, details: Vec<Bound<'_, PyAny>>) -> Py
 /// Input: list of {x_loc, y_loc, points, result} dicts, hex_size float.
 /// Output: list of {x, y, attempts, makes, fg_pct, points} dicts.
 #[pyfunction]
-pub fn aggregate_hexbins(py: Python<'_>, shots: Vec<HexShot>, hex_size: f64) -> PyResult<PyObject> {
+pub fn aggregate_hexbins(py: Python<'_>, shots: Vec<HexShot>, hex_size: f64) -> PyResult<Py<PyAny>> {
     let hs = if hex_size >= 1.0 { hex_size } else { 50.0 };
     let hs_i = hs as i32;
     let half = hs_i / 2;
@@ -1147,11 +1333,11 @@ pub fn aggregate_hexbins(py: Python<'_>, shots: Vec<HexShot>, hex_size: f64) -> 
         out.push(HexBin { x, y, attempts, makes, fg_pct: fg, points });
     }
     out.sort_by_key(|b| std::cmp::Reverse(b.attempts));
-    let items: PyResult<Vec<PyObject>> = out
+    let items: PyResult<Vec<Py<PyAny>>> = out
         .iter()
         .map(|h| hexbin_to_py(py, h))
         .collect();
-    Ok(items?.to_object(py))
+    items?.into_py_any(py)
 }
 
 /// Python module definition

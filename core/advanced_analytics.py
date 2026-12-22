@@ -1377,7 +1377,7 @@ class AnalyticsEngine:
         ).filter(PlayerStat.player_name == player_name)
 
         needs_game_join = (
-            game_type in ("Season", "Friendly") or team_id is not None
+            game_type in ("Season", "Friendly", "Playoff") or team_id is not None
         )
         if needs_game_join:
             query = query.join(Game, PlayerStat.game_id == Game.id)
@@ -1385,6 +1385,8 @@ class AnalyticsEngine:
                 query = query.filter(Game.game_type == "Season")
             elif game_type == "Friendly":
                 query = query.filter(Game.game_type == "Friendly")
+            elif game_type == "Playoff":
+                query = query.filter(Game.game_type == "Playoff")
             if team_id is not None:
                 query = query.filter(Game.team_id == team_id)
 

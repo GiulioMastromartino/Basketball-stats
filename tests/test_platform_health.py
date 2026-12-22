@@ -81,8 +81,9 @@ class TestSyncProbe:
         assert data["status"] == "ok"
         assert data["whatsapp"] == "open"
         assert data["count"] == 1
-        assert data["championships"][0]["id"] == 1
+        assert set(data) == {"status", "whatsapp", "count"}
         assert "error" not in data
+        assert "Fresh Champ" not in resp.get_data(as_text=True)
 
     def test_stale_503(self, client, monkeypatch):
         self._patch(monkeypatch, {
@@ -97,6 +98,8 @@ class TestSyncProbe:
         data = json.loads(resp.data)
         assert data["status"] == "stale"
         assert data["whatsapp"] == "connecting"
+        assert data["count"] == 1
+        assert set(data) == {"status", "whatsapp", "count"}
 
     def test_recent_errors_503(self, client, monkeypatch):
         self._patch(monkeypatch, {
@@ -110,7 +113,9 @@ class TestSyncProbe:
         assert resp.status_code == 503
         data = json.loads(resp.data)
         assert data["status"] == "stale"
-        assert data["championships"][0]["recent_errors"] == ["boom"]
+        assert data["count"] == 1
+        assert set(data) == {"status", "whatsapp", "count"}
+        assert "recent_errors" not in resp.get_data(as_text=True)
 
     def test_unknown_503(self, client, monkeypatch):
         self._patch(monkeypatch, {
@@ -121,9 +126,11 @@ class TestSyncProbe:
         assert resp.status_code == 503
         data = json.loads(resp.data)
         assert data["status"] == "unknown"
-        assert "sidecar unavailable" in data["error"]
+        assert "error" not in data
+        assert "sidecar unavailable" not in resp.get_data(as_text=True)
         assert data["whatsapp"] == "unknown"
         assert data["count"] == 0
+        assert set(data) == {"status", "whatsapp", "count"}
 
     def test_snapshot_exception_and_whatsapp_defensive(
             self, client, monkeypatch):
@@ -142,8 +149,11 @@ class TestSyncProbe:
         assert resp.status_code == 503
         data = json.loads(resp.data)
         assert data["status"] == "unknown"
-        assert "db exploded" in data["error"]
+        assert "error" not in data
+        assert "db exploded" not in resp.get_data(as_text=True)
         assert data["whatsapp"] == "unknown"
+        assert data["count"] == 0
+        assert set(data) == {"status", "whatsapp", "count"}
 
     def test_non_dict_championship_entries_ignored(self, client, monkeypatch):
         self._patch(monkeypatch, {
@@ -159,10 +169,7 @@ class TestSyncProbe:
         data = json.loads(resp.data)
         assert data["status"] == "ok"
         assert data["count"] == 1
-        assert data["championships"] == [{
-            "id": 7, "display_name": "Fresh", "stale": False,
-            "recent_errors": [],
-        }]
+        assert set(data) == {"status", "whatsapp", "count"}
 
     def test_non_list_recent_errors_normalized(self, client, monkeypatch):
         self._patch(monkeypatch, {
@@ -178,7 +185,8 @@ class TestSyncProbe:
         assert resp.status_code == 200
         data = json.loads(resp.data)
         assert data["status"] == "ok"
-        assert all(c["recent_errors"] == [] for c in data["championships"])
+        assert data["count"] == 2
+        assert set(data) == {"status", "whatsapp", "count"}
 
     def test_check_script_runs(self, capsys):
         from jobs.check_sync_health import main

@@ -12,7 +12,7 @@ The assets are now vendored under ``web/static/vendor`` and served from
 
 * no template may point a ``<script src>``, ``<link href>`` or a CSS
   ``@import`` at an external host (a small, documented allowlist exists for
-  the WeasyPrint PDF templates);
+  the unrendered legacy landing pages);
 * every asset referenced by a template or by the vendored CSS has to exist
   under ``web/static``;
 * the shell declares a favicon;
@@ -54,75 +54,10 @@ FORBIDDEN_HOSTS = {
 
 #: ``(template path relative to the repo root, host) -> reason``.
 #:
-#: Every entry must explain *why* an external reference is acceptable.  The
-#: PDF templates are rendered by WeasyPrint in a background job, they never
-#: serve assets to a browser and the remote font is a nice-to-have for the
-#: printed layout only.
+#: Every entry must explain *why* an external reference is acceptable.
+#: PDF templates are offline-safe now (see core/pdf_assets.py), so only
+#: legacy landing page variants that no route renders remain listed.
 EXTERNAL_REFERENCE_ALLOWLIST = {
-    (
-        "web/templates/team_report_pdf.html",
-        "fonts.googleapis.com",
-    ): (
-        "PDF template rendered by WeasyPrint (core/services/report_service.py). "
-        "It is never served to a browser and the remote font only affects the "
-        "printed PDF; the interactive pages use the vendored fonts."
-    ),
-    (
-        "web/templates/reports/lineup_report.html",
-        "fonts.googleapis.com",
-    ): (
-        "PDF template rendered by WeasyPrint (core/advanced_pdf_reports.py). "
-        "It is never served to a browser and the remote font only affects the "
-        "printed PDF; the interactive pages use the vendored fonts."
-    ),
-    (
-        "web/templates/reports/lineup_report.html",
-        "fonts.gstatic.com",
-    ): (
-        "preconnect hint for the WeasyPrint PDF font - see above."
-    ),
-    (
-        "web/templates/reports/player_scouting_card.html",
-        "fonts.googleapis.com",
-    ): (
-        "PDF template rendered by WeasyPrint (core/advanced_pdf_reports.py). "
-        "It is never served to a browser and the remote font only affects the "
-        "printed PDF; the interactive pages use the vendored fonts."
-    ),
-    (
-        "web/templates/reports/player_scouting_card.html",
-        "fonts.gstatic.com",
-    ): (
-        "preconnect hint for the WeasyPrint PDF font - see above."
-    ),
-    (
-        "web/templates/reports/season_trend_report.html",
-        "fonts.googleapis.com",
-    ): (
-        "PDF template rendered by WeasyPrint (core/advanced_pdf_reports.py). "
-        "It is never served to a browser and the remote font only affects the "
-        "printed PDF; the interactive pages use the vendored fonts."
-    ),
-    (
-        "web/templates/reports/season_trend_report.html",
-        "fonts.gstatic.com",
-    ): (
-        "preconnect hint for the WeasyPrint PDF font - see above."
-    ),
-    (
-        "web/templates/reports/clutch_report.html",
-        "fonts.googleapis.com",
-    ): (
-        "PDF template rendered by WeasyPrint (core/advanced_pdf_reports.py). "
-        "It is never served to a browser and the remote font only affects the "
-        "printed PDF; the interactive pages use the vendored fonts."
-    ),
-    (
-        "web/templates/reports/clutch_report.html",
-        "fonts.gstatic.com",
-    ): (
-        "preconnect hint for the WeasyPrint PDF font - see above."
-    ),
     (
         "web/templates/landing.html",
         "fonts.googleapis.com",
@@ -348,7 +283,7 @@ def test_external_reference_allowlist_is_documented_and_used():
 def test_no_forbidden_host_is_allowlisted():
     """The allowlist may only cover the documented exceptions."""
     allowed_hosts = {
-        # WeasyPrint PDF templates: the remote font only affects the PDF.
+        # Legacy landing page variants that no route renders.
         "fonts.googleapis.com",
         "fonts.gstatic.com",
         # Redundant duplicate in live_game.html - base_live.html already

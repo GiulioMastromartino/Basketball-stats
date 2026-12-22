@@ -66,6 +66,7 @@ from core.advanced_analytics import (
     parse_time_to_seconds,
 )
 from core.game_recap import build_recap
+from core.pdf_render import PDF_BASE_URL, render_pdf
 
 # Import functions extracted to report_service
 from core.services.report_service import (
@@ -108,10 +109,7 @@ from core.services.report_service import (
 
 def _pdf_base_url():
     """Resolve relative template assets (fonts) from the project root."""
-    project_root = os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    )
-    return f"file://{project_root}/"
+    return PDF_BASE_URL
 
 
 reports_bp = Blueprint("reports", __name__)
@@ -138,7 +136,10 @@ def game_recap_json(game_id):
 @team_access_required
 def game_summary_pdf(game_id):
     """Generate full game summary PDF"""
-    filename, pdf_bytes = generate_game_pdf_bytes(game_id)
+    team_id = session.get("current_team_id")
+    if team_id is None:
+        abort(404)
+    filename, pdf_bytes = generate_game_pdf_bytes(game_id, team_id=team_id)
 
     if not pdf_bytes:
         return jsonify({"error": "No stats for this game or game not found"}), 404
@@ -355,43 +356,32 @@ def render_player_report_pdf(player_name):
     return _render_pdf(html, f"{player_name.replace(' ', '_')}_report_{game_type}.pdf")
 
 
-def _render_chunk(pending, zipf, logger, get_mem, total, max_workers=2):
-    """Render prebuilt (filename, html, start, idx) PDFs on a small pool.
+def _render_chunk(pending, zipf, logger, get_mem, total, max_workers=1):
+    """Render prebuilt (filename, html, start, idx) PDFs sequentially.
 
-    WeasyPrint is C-bound (Pango/Cairo) and releases the GIL, so 2 workers
-    ~halve render time. HTML is prebuilt in the request thread (matplotlib
-    pyplot state is not thread-safe); workers only run write_pdf, which
-    needs no Flask/DB state. Failures fall back to inline rendering.
-    Zip order stays deterministic. Returns success count.
+    WeasyPrint's layout, font subsetting and PDF assembly are Python/GIL
+    bound; a thread pool added contention and extra per-thread
+    FontConfigurations while giving no speedup. Sequential rendering reuses
+    one thread-local font configuration across all reports and keeps memory
+    bounded. Zip order stays deterministic. Returns success count.
     """
-    from concurrent.futures import ThreadPoolExecutor
-
     from weasyprint import HTML as _HTML
 
     def _render(html):
-        return _HTML(string=html, base_url=_pdf_base_url()).write_pdf()
+        return render_pdf(_HTML, html, base_url=_pdf_base_url())
 
     count = 0
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        jobs = [
-            (filename, html, start, idx, pool.submit(_render, html))
-            for filename, html, start, idx in pending
-        ]
-        for filename, html, start, idx, fut in jobs:
-            try:
-                pdf_data = fut.result()
-            except Exception as exc:
-                logger.warning(f"Parallel render failed for {filename} ({exc}); retrying inline")
-                try:
-                    pdf_data = _render(html)
-                except Exception as exc2:
-                    logger.error(f"Failed report for {filename}: {exc2}")
-                    continue
-            if pdf_data:
-                zipf.writestr(filename, pdf_data)
-                count += 1
-            duration = time.time() - start
-            logger.info(f"[{idx + 1}/{total}] {filename}: {duration:.2f}s | Mem: {get_mem():.1f}MB")
+    for filename, html, start, idx in pending:
+        try:
+            pdf_data = _render(html)
+        except Exception as exc:
+            logger.error(f"Failed report for {filename}: {exc}")
+            continue
+        if pdf_data:
+            zipf.writestr(filename, pdf_data)
+            count += 1
+        duration = time.time() - start
+        logger.info(f"[{idx + 1}/{total}] {filename}: {duration:.2f}s | Mem: {get_mem():.1f}MB")
     return count
 
 
@@ -401,19 +391,16 @@ def _render_chunk(pending, zipf, logger, get_mem, total, max_workers=2):
 def download_all_reports():
     """Generate ZIP with all player reports.
 
-    Shared game-wide queries are preloaded once; per-player HTML is built
-    sequentially (matplotlib/pyplot state is not thread-safe) while
-    WeasyPrint rendering runs on a small worker pool (C-bound, GIL-free).
-    Chunked to bound peak memory.
+    Shared game-wide queries are preloaded once; each player's HTML is built
+    and rendered immediately (one PDF in memory at a time) so peak memory
+    stays bounded and the thread-local WeasyPrint font configuration is
+    reused across reports.
     """
     import time
     import gc
     import psutil
     import os
     import tempfile
-
-    BULK_PDF_WORKERS = 2
-    BULK_CHUNK_SIZE = 8
 
     current_app.logger.info("Starting memory-optimized bulk player report download...")
     game_type = _get_game_type()
@@ -457,15 +444,17 @@ def download_all_reports():
         with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
             zip_path = tmp.name
 
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
+        # PDFs are already compressed; level-1 deflate avoids spending ~400ms
+        # re-compressing JPEG/font streams while still shrinking the archive.
+        with zipfile.ZipFile(
+            zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=1
+        ) as zipf:
             success_count = 0
 
             try:
                 team_context = _build_team_report_context(game_type, games, game_ids)
                 team_html = render_template("team_report_pdf.html", **team_context)
-                team_pdf = HTML(
-                    string=team_html, base_url=_pdf_base_url()
-                ).write_pdf()
+                team_pdf = render_pdf(HTML, team_html, base_url=_pdf_base_url())
                 if team_pdf:
                     zipf.writestr(f"Team_Report_{game_type}.pdf", team_pdf)
                     success_count += 1
@@ -475,9 +464,6 @@ def download_all_reports():
             for i, player_name in enumerate(player_names):
                 player_start_time = time.time()
                 try:
-                    # Clear memory before starting each player
-                    gc.collect()
-
                     context = _generate_player_report_data(
                         player_name,
                         games,
@@ -487,34 +473,25 @@ def download_all_reports():
                         preload=preload,
                     )
                     html = render_template("player_report_pdf.html", **context)
-
-                    filename = f"{player_name.replace(' ', '_')}_report_{game_type}.pdf"
-                    pending.append((filename, html, player_start_time, i))
-
-                    # Force cleanup after each report
                     del context
 
-                    if len(pending) >= BULK_CHUNK_SIZE:
-                        chunk = pending
-                        pending = []
-                        success_count += _render_chunk(
-                            chunk, zipf, current_app.logger, get_mem, len(player_names),
-                            max_workers=BULK_PDF_WORKERS,
+                    pdf_data = render_pdf(HTML, html, base_url=_pdf_base_url())
+                    del html
+                    if pdf_data:
+                        filename = (
+                            f"{player_name.replace(' ', '_')}_report_{game_type}.pdf"
                         )
-                        gc.collect()
+                        zipf.writestr(filename, pdf_data)
+                        success_count += 1
+                        duration = time.time() - player_start_time
+                        current_app.logger.info(
+                            f"[{i + 1}/{len(player_names)}] {filename}: "
+                            f"{duration:.2f}s | Mem: {get_mem():.1f}MB"
+                        )
 
                 except Exception as e:
                     current_app.logger.error(f"Failed report for {player_name}: {e}")
                     continue
-
-            if pending:
-                chunk = pending
-                pending = []
-                success_count += _render_chunk(
-                    chunk, zipf, current_app.logger, get_mem, len(player_names),
-                    max_workers=BULK_PDF_WORKERS,
-                )
-                gc.collect()
 
             # Release the season-wide preload before building the response.
             preload = None
@@ -574,8 +551,7 @@ def _get_games(game_type, season_id="ALL"):
 
 
 def _render_pdf(html, filename):
-    html_doc = HTML(string=html, base_url=_pdf_base_url())
-    pdf_bytes = html_doc.write_pdf()
+    pdf_bytes = render_pdf(HTML, html, base_url=_pdf_base_url())
     pdf_io = BytesIO(pdf_bytes)
     pdf_io.seek(0)
     return send_file(
@@ -591,7 +567,10 @@ def _render_pdf(html, filename):
 @team_access_required
 def visual_game_report_pdf(game_id):
     """Generate visual game report with score worm, quarterly flow, four factors."""
-    filename, pdf_bytes = generate_visual_game_report_bytes(game_id)
+    team_id = session.get("current_team_id")
+    if team_id is None:
+        abort(404)
+    filename, pdf_bytes = generate_visual_game_report_bytes(game_id, team_id=team_id)
 
     if not pdf_bytes:
         return jsonify({"error": "Could not generate visual report"}), 404
@@ -655,9 +634,14 @@ def lineup_report_pdf():
 @team_access_required
 def player_scouting_card_pdf(player_name):
     """Generate player scouting card with shot chart and hot zones."""
+    team_id = session.get("current_team_id")
+    if team_id is None:
+        abort(404)
     game_type = _get_game_type()
 
-    filename, pdf_bytes = generate_player_scouting_card_bytes(player_name, game_type)
+    filename, pdf_bytes = generate_player_scouting_card_bytes(
+        player_name, game_type, team_id=team_id
+    )
 
     if not pdf_bytes:
         return jsonify({"error": "No data for player"}), 404
@@ -678,10 +662,18 @@ def player_scouting_card_pdf(player_name):
 @team_access_required
 def season_trend_report_pdf():
     """Generate season trend report with rolling averages."""
+    team_id = session.get("current_team_id")
+    if team_id is None:
+        abort(404)
     game_type = _get_game_type(default="Season")
     player_name = request.args.get("player", None)
 
-    filename, pdf_bytes = generate_season_trend_report_bytes(player_name, game_type)
+    filename, pdf_bytes = generate_season_trend_report_bytes(
+        player_name, game_type, team_id=team_id
+    )
+
+    if not pdf_bytes:
+        return jsonify({"error": "No data for season trends"}), 404
 
     pdf_io = BytesIO(pdf_bytes)
     pdf_io.seek(0)
@@ -699,9 +691,15 @@ def season_trend_report_pdf():
 @team_access_required
 def clutch_report_pdf():
     """Generate clutch time performance report."""
+    team_id = session.get("current_team_id")
+    if team_id is None:
+        abort(404)
     game_type = _get_game_type(default="Season")
 
-    filename, pdf_bytes = generate_clutch_report_bytes(game_type)
+    filename, pdf_bytes = generate_clutch_report_bytes(game_type, team_id=team_id)
+
+    if not pdf_bytes:
+        return jsonify({"error": "No data for clutch report"}), 404
 
     pdf_io = BytesIO(pdf_bytes)
     pdf_io.seek(0)
@@ -810,8 +808,7 @@ def live_halftime_pdf():
         is_live=True,
     )
 
-    pdf_doc = HTML(string=html)
-    pdf_bytes = pdf_doc.write_pdf()
+    pdf_bytes = render_pdf(HTML, html)
 
     filename = f"halftime_{opponent}_{date}.pdf"
     pdf_io = BytesIO(pdf_bytes)

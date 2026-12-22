@@ -84,7 +84,7 @@
                 border-radius: 6px;
                 padding: 8px 10px;
                 color: #718096;
-                font-style: italic;
+                font-style: normal;
                 margin-bottom: 4px;
             }
             .result-W { color: #28a745; font-weight: bold; }
@@ -102,7 +102,7 @@
         <div class="header-container">
             <div class="header-left">
                 <h1>Opponent Scout Report</h1>
-                <div class="sub">vs {{ opponent }} &mdash; last {{ limit }} meeting{% if limit != 1 %}s{% endif %}</div>
+                <div class="sub">vs {{ opponent }} - last {{ limit }} meeting{% if limit != 1 %}s{% endif %}</div>
             </div>
             <div class="header-right">
                 <div>Generated: {{ generated_at }}</div>
@@ -133,7 +133,7 @@
             </tbody>
         </table>
         {% else %}
-        <div class="insufficient">insufficient data &mdash; no games recorded vs this opponent.</div>
+        <div class="insufficient">insufficient data - no games recorded vs this opponent.</div>
         {% endif %}
 
         <div class="section-title">Team Averages vs {{ opponent }}</div>
@@ -148,7 +148,7 @@
             <div><div class="avg-label">TOV</div><div class="avg-value">{{ averages.tov }}</div></div>
         </div>
         {% else %}
-        <div class="insufficient">insufficient data &mdash; no player stats recorded vs this opponent.</div>
+        <div class="insufficient">insufficient data - no player stats recorded vs this opponent.</div>
         {% endif %}
 
         <div class="section-title">Top Opponent-Beaters (Game Score)</div>
@@ -174,7 +174,7 @@
             </tbody>
         </table>
         {% else %}
-        <div class="insufficient">insufficient data &mdash; no qualifying player performances vs this opponent.</div>
+        <div class="insufficient">insufficient data - no qualifying player performances vs this opponent.</div>
         {% endif %}
 
         <div class="section-title">Zone Tendencies</div>
@@ -200,17 +200,17 @@
             </tbody>
         </table>
         {% else %}
-        <div class="insufficient">insufficient data &mdash; no shot tracking available vs this opponent.</div>
+        <div class="insufficient">insufficient data - no shot tracking available vs this opponent.</div>
         {% endif %}
 
         <div class="section-title">Latest External Score</div>
         {% if external %}
         <div class="external-box">
-            {{ external.home }} {{ external.home_score }} &ndash; {{ external.away_score }} {{ external.away }}
+            {{ external.home }} {{ external.home_score }} - {{ external.away_score }} {{ external.away }}
             {% if external.date %}({{ external.date }}){% endif %}
         </div>
         {% else %}
-        <div class="insufficient">insufficient data &mdash; no external reference score vs this opponent.</div>
+        <div class="insufficient">insufficient data - no external reference score vs this opponent.</div>
         {% endif %}
     </body>
 </html>

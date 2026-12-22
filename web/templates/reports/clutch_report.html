@@ -4,10 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clutch Time Performance Report</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&family=Work+Sans:wght@300;400;600&display=swap" rel="stylesheet">
     <style>
+        {{ pdf_font_faces_css()|safe }}
         :root {
             --bg-pure: #000000;
             --bg-dark: #0a0a0c;
@@ -80,14 +78,16 @@
         }
 
         .header {
-            display: grid;
-            grid-template-columns: 1fr auto;
-            gap: 30px;
+            display: table;
+            width: 100%;
+            table-layout: auto;
+            border-collapse: separate;
+            border-spacing: 30px 0;
             border-bottom: 2px solid var(--text-main);
             padding-bottom: 20px;
             margin-bottom: 25px;
-            align-items: center;
         }
+        .header > * { display: table-cell; vertical-align: middle; }
 
         .header-title h1 {
             font-family: var(--font-display);
@@ -221,11 +221,14 @@
         }
 
         .clutch-stat-boxes {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 15px;
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 7px 0;
             margin-bottom: 25px;
         }
+        .clutch-stat-boxes > * { display: table-cell; vertical-align: top; width: 25%; }
 
         .clutch-stat-box {
             background: var(--bg-module);
@@ -318,7 +321,9 @@
                 box-shadow: none;
             }
         }
-    </style>
+
+        .page::after { display: none !important; }
+</style>
 </head>
 <body>
     <div class="page">
@@ -337,7 +342,7 @@
         <!-- Definition -->
         <div class="definition-box">
             <h3>// Clutch Time Protocol</h3>
-            <p>Score differential ≤ 5 points // Remaining time &lt; 5:00</p>
+            <p>Score differential <= 5 points // Remaining time &lt; 5:00</p>
         </div>
 
         <!-- Top Clutch Performers -->

@@ -25,6 +25,7 @@ from core.models import User, Team, bcrypt, db, PlayType
 from core.db_migrations import add_missing_columns as auto_add_missing_columns
 from core import mail
 from core.logger import configure_root_logger, get_logger
+from core.pdf_assets import pdf_font_faces_css
 
 
 # Initialize extensions
@@ -85,6 +86,7 @@ def create_app(config_name: str = None) -> Flask:
     Application factory with full security stack.
     """
     app = Flask(__name__)
+    app.jinja_env.globals["pdf_font_faces_css"] = pdf_font_faces_css
 
     from werkzeug.middleware.proxy_fix import ProxyFix
 
