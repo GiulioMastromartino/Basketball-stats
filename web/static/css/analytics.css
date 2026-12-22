@@ -668,6 +668,54 @@
 
 /* ========== GENERAL ANALYTICS STYLES ========== */
 
+/* Analytics panels (Team Overview, Consistency, Roles, Glossary).
+   analytics.html uses <div class="panel"> inside the dark app shell, so
+   each panel needs its own light surface + ink tokens to stay readable. */
+.panel {
+    background: var(--hs-surface, #f3efe6);
+    color: var(--hs-ink, #1a1714);
+    border: 1px solid rgba(26, 23, 20, 0.08);
+    border-radius: var(--hs-radius, 14px);
+    box-shadow: var(--shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.06));
+    padding: var(--spacing-lg, 24px);
+    margin-bottom: var(--spacing-lg, 24px);
+}
+
+.panel .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--spacing-md, 16px);
+    padding: 0 0 var(--spacing-md, 16px) 0;
+    margin-bottom: var(--spacing-md, 16px);
+    border-bottom: 1px solid rgba(26, 23, 20, 0.12);
+    font-family: var(--hs-font-display, "Bebas Neue", "Arial Narrow", sans-serif);
+    color: var(--hs-ink, #1a1714);
+}
+
+.panel .panel-header h3 {
+    margin: 0;
+    color: var(--hs-ink, #1a1714);
+}
+
+.panel h3,
+.panel h4 {
+    color: var(--hs-ink, #1a1714);
+}
+
+.panel p {
+    color: var(--hs-ink-muted, #4f4a43);
+}
+
+.panel .text-muted {
+    color: var(--hs-ink-muted, #4f4a43) !important;
+}
+
+.panel .control-bar label {
+    color: var(--hs-ink-muted, #4f4a43);
+}
+
 .leaderboard-item {
     display: flex;
     justify-content: space-between;
