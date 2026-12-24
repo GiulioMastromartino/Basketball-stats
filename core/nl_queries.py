@@ -8,6 +8,22 @@ list of supported examples. Case-insensitive, keyword-driven.
 import re
 
 from core.aggregate_cache import cached_four_factors
+from core.stat_formulas import parse_minutes
+
+GAME_TYPES = ("ALL", "Season", "Friendly", "Playoff")
+
+
+def is_played_minutes(minutes) -> bool:
+    """True when a PlayerStat minutes value denotes a game actually played.
+
+    Single source of truth shared by NL queries and development goals,
+    aligned with ``parse_minutes`` so legacy DNP spellings (``0.0``,
+    ``0:0``, ``00:00:00``, garbage) are consistently treated as missed games.
+    """
+    try:
+        return parse_minutes(minutes) > 0
+    except (TypeError, ValueError, AttributeError):
+        return False
 
 EXAMPLES = [
     "best lineup vs zone",
@@ -60,11 +76,12 @@ def _answer_lineup(team_id, context, game_type):
     result = rank_lineups_for_context(team_id, context, game_type)
     lineups = result.get("lineups") or []
     if not lineups:
+        reason = result.get("reason")
         return {
             "intent": "lineup",
-            "answer": ("No lineup has enough tracked minutes yet "
-                       f"{_CONTEXT_LABELS[context]}. Track a game with "
-                       "substitutions first."),
+            "answer": reason or ("No lineup has enough tracked minutes yet "
+                                 f"{_CONTEXT_LABELS[context]}. Track a game "
+                                 "with substitutions first."),
             "data": {"context": context, "lineups": []},
         }
     top = lineups[0]
@@ -79,35 +96,37 @@ def _answer_lineup(team_id, context, game_type):
 
 
 def _answer_top_scorer(team_id, game_type):
+    from collections import defaultdict
+
     from core.models import Game, PlayerStat
-    from sqlalchemy import func
 
     query = (PlayerStat.query.join(Game, PlayerStat.game_id == Game.id)
              .filter(Game.team_id == team_id)
-             # DNP rows (00:00 / 0 / blank minutes) are not games played.
-             .filter(PlayerStat.minutes.isnot(None))
-             .filter(func.trim(PlayerStat.minutes) != "")
-             .filter(func.trim(PlayerStat.minutes).notin_(
-                 ("00:00", "0", "0:00"))))
+             .with_entities(PlayerStat.player_name, PlayerStat.points,
+                            PlayerStat.minutes))
     if game_type and game_type != "ALL":
         query = query.filter(Game.game_type == game_type)
-    rows = (query
-            .with_entities(PlayerStat.player_name,
-                           func.avg(PlayerStat.points),
-                           func.count(PlayerStat.id))
-            .group_by(PlayerStat.player_name)
-            .having(func.count(PlayerStat.id) >= 1)
-            .order_by(func.avg(PlayerStat.points).desc()).all())
-    if not rows:
+    totals = defaultdict(lambda: [0.0, 0])
+    for name, points, minutes in query.all():
+        if not is_played_minutes(minutes):
+            continue
+        totals[name][0] += float(points or 0)
+        totals[name][1] += 1
+    if not totals:
         return {"intent": "top_scorer",
                 "answer": "No player stats recorded yet.",
                 "data": {}}
-    name, avg, games = rows[0]
+    ranked = sorted(
+        ((name, total / games, games)
+         for name, (total, games) in totals.items()),
+        key=lambda row: (-row[1], row[0]),
+    )
+    name, avg, games = ranked[0]
     return {
         "intent": "top_scorer",
-        "answer": (f"{name} leads the team at {float(avg):.1f} PPG "
+        "answer": (f"{name} leads the team at {avg:.1f} PPG "
                    f"over {games} games."),
-        "data": {"player": name, "ppg": round(float(avg), 1),
+        "data": {"player": name, "ppg": round(avg, 1),
                  "games": games},
     }
 

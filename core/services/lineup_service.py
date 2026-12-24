@@ -1480,13 +1480,25 @@ def rank_lineups_for_context(team_id: int, context: str = "balanced",
 
     if context not in OPTIMIZER_CONTEXTS:
         context = "balanced"
+    from core.nl_queries import GAME_TYPES
+
+    game_type = game_type or "ALL"
+    if game_type not in GAME_TYPES:
+        return {
+            "context": context,
+            "lineups": [],
+            "reason": (
+                f"Unknown game type '{game_type}'. Use one of: "
+                + ", ".join(GAME_TYPES)
+            ),
+        }
     try:
         candidates = (
             Lineup.query.filter_by(team_id=team_id)
             .filter(Lineup.total_possessions >= OPTIMIZER_MIN_POSSESSIONS)
             .all()
         )
-        if candidates and game_type and game_type != "ALL":
+        if game_type != "ALL":
             from core.models import Game
 
             allowed_ids = [
@@ -1494,15 +1506,27 @@ def rank_lineups_for_context(team_id: int, context: str = "balanced",
                     team_id=team_id, game_type=game_type).all()
             ]
             if not allowed_ids:
-                candidates = []
-            else:
-                present = {
-                    row[0]
-                    for row in db.session.query(LineupSegment.lineup_id)
-                    .filter(LineupSegment.game_id.in_(allowed_ids))
-                    .distinct()
+                return {
+                    "context": context,
+                    "lineups": [],
+                    "reason": f"No {game_type} games tracked for this team",
                 }
-                candidates = [c for c in candidates if c.id in present]
+            present = {
+                row[0]
+                for row in db.session.query(LineupSegment.lineup_id)
+                .filter(LineupSegment.game_id.in_(allowed_ids))
+                .distinct()
+            }
+            if not present:
+                return {
+                    "context": context,
+                    "lineups": [],
+                    "reason": (
+                        f"No lineups tracked for this team in {game_type} "
+                        "games"
+                    ),
+                }
+            candidates = [c for c in candidates if c.id in present]
     except Exception as exc:  # never error on DB issues
         return {"context": context, "lineups": [], "reason": f"Unable to load lineups: {exc}"}
     if not candidates:

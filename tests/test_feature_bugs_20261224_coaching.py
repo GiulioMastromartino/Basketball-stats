@@ -150,6 +150,85 @@ class TestNLQueryLineupGameType:
         assert [l["lineup_id"] for l in every["lineups"]] == [
             friendly_lineup.id, season_lineup.id]
 
+    def test_invalid_game_type_returns_400(self, admin_client):
+        resp = _nl_query(admin_client, "best lineup", "Bogus")
+        assert resp.status_code == 400
+        data = json.loads(resp.data)
+        assert "game_type" in data["error"]
+        assert "allowed" not in data["error"].lower()
+
+    def test_no_games_for_requested_game_type_reports_type(
+            self, admin_client, db_session, default_team):
+        season_game = _make_game(db_session, default_team,
+                                 game_type="Season", date="2024-03-01")
+        _make_lineup(db_session, default_team, ["A", "B", "C", "D", "E"],
+                     net=5.0, game=season_game)
+
+        direct = rank_lineups_for_context(
+            default_team.id, "balanced", "Friendly")
+        assert direct["lineups"] == []
+        assert "Friendly" in direct["reason"]
+        assert "Insufficient" not in direct["reason"]
+
+        data = json.loads(_nl_query(
+            admin_client, "best lineup", "Friendly").data)
+        assert data["intent"] == "lineup"
+        assert data["data"]["lineups"] == []
+        assert "Friendly" in data["answer"]
+        assert "Insufficient" not in data["answer"]
+
+    def test_games_without_lineup_segments_reports_game_type(
+            self, admin_client, db_session, default_team):
+        season_game = _make_game(db_session, default_team,
+                                 game_type="Season", date="2024-03-01")
+        _make_game(db_session, default_team,
+                   game_type="Friendly", date="2024-03-02")
+        _make_lineup(db_session, default_team, ["A", "B", "C", "D", "E"],
+                     net=5.0, game=season_game)
+
+        direct = rank_lineups_for_context(
+            default_team.id, "balanced", "Friendly")
+        assert direct["lineups"] == []
+        assert "Friendly" in direct["reason"]
+        assert "Insufficient" not in direct["reason"]
+
+        data = json.loads(_nl_query(
+            admin_client, "best lineup", "Friendly").data)
+        assert data["data"]["lineups"] == []
+        assert "Friendly" in data["answer"]
+        assert "Insufficient" not in data["answer"]
+
+    def test_rank_lineups_for_context_unknown_game_type_is_safe(
+            self, db_session, default_team):
+        season_game = _make_game(db_session, default_team,
+                                 game_type="Season", date="2024-03-01")
+        _make_lineup(db_session, default_team, ["A", "B", "C", "D", "E"],
+                     net=5.0, game=season_game)
+
+        result = rank_lineups_for_context(default_team.id, "balanced", "Bogus")
+        assert result["lineups"] == []
+        assert "Unknown game type" in result["reason"]
+        assert "Bogus" in result["reason"]
+
+    def test_lineup_answer_surfaces_no_games_reason(self, admin_client):
+        data = json.loads(_nl_query(
+            admin_client, "best lineup", "Season").data)
+        assert data["intent"] == "lineup"
+        assert data["data"]["lineups"] == []
+        assert "No Season games tracked" in data["answer"]
+
+    def test_lineup_answer_surfaces_insufficient_reason(
+            self, admin_client, db_session, default_team):
+        season_game = _make_game(db_session, default_team,
+                                 game_type="Season", date="2024-03-01")
+        _make_lineup(db_session, default_team, ["A", "B", "C", "D", "E"],
+                     net=5.0, game=season_game, possessions=5)
+
+        data = json.loads(_nl_query(
+            admin_client, "best lineup", "Season").data)
+        assert data["data"]["lineups"] == []
+        assert "Insufficient lineup data" in data["answer"]
+
 
 class TestNLQueryTopScorerDNP:
     """FB-11: top-scorer PPG must exclude DNP rows (00:00 / blank minutes)."""
@@ -194,6 +273,38 @@ class TestNLQueryTopScorerDNP:
         data = json.loads(_nl_query(
             admin_client, "who is our top scorer?", "Season").data)
         assert data["data"] == {"player": "A", "ppg": 20.0, "games": 1}
+
+    @pytest.mark.parametrize(
+        "legacy_dnp", ["0.0", "0:0", "00:00:00", "0:60", "DNP"])
+    def test_legacy_dnp_excluded_by_top_scorer_and_goal_progress(
+            self, admin_client, db_session, default_team, legacy_dnp):
+        played = _make_game(db_session, default_team,
+                            game_type="Season", date="2024-03-01")
+        missed = _make_game(db_session, default_team,
+                            game_type="Season", date="2024-03-02")
+        db_session.add_all([
+            PlayerStat(game_id=played.id, player_name="A",
+                       minutes="24:00", points=20),
+            PlayerStat(game_id=missed.id, player_name="A",
+                       minutes=legacy_dnp, points=0),
+        ])
+        goal = DevelopmentGoal(
+            team_id=default_team.id,
+            player_name="A",
+            metric="points",
+            target=10,
+            window=10,
+        )
+        db_session.add(goal)
+        db_session.commit()
+
+        data = json.loads(_nl_query(
+            admin_client, "who is our top scorer?", "Season").data)
+        assert data["data"] == {"player": "A", "ppg": 20.0, "games": 1}
+        progress = goal_progress(goal)
+        assert progress["current"] == 20.0
+        assert progress["games_used"] == 1
+        assert progress["achieved"] is True
 
 
 class TestDevGoalProgressDNP:
