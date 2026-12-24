@@ -145,13 +145,19 @@ def nl_query():
 
     Body: ``{"query": "best lineup vs zone", "game_type": "Season"}``.
     """
-    from core.nl_queries import answer_query
+    from core.nl_queries import GAME_TYPES, answer_query
 
     data = request.get_json(silent=True) or {}
     query = (data.get("query") or "").strip()
     if not query:
         return jsonify({"error": "query is required"}), 400
     game_type = data.get("game_type", "Season")
+    if not isinstance(game_type, str) or game_type not in GAME_TYPES:
+        return jsonify({
+            "error": (
+                "Invalid game_type. Use one of: " + ", ".join(GAME_TYPES)
+            )
+        }), 400
     return jsonify(answer_query(query, _team_id(), game_type)), 200
 
 
