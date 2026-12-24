@@ -1164,29 +1164,6 @@ class AnalyticsService:
             ShotEvent.quarter.between(1, 4),
         ).all()
 
-        for shot in player_shots:
-            qkey = f"Q{shot.quarter}"
-            if qkey not in quarterly_stats:
-                continue
-            qs = quarterly_stats[qkey]
-            qs["fga"] += 1
-            if shot.result == "made":
-                qs["fgm"] += 1
-                qs["pts"] += shot.points
-                if shot.shot_type == "2pt":
-                    qs["tpm"] += 0
-                elif shot.shot_type == "3pt":
-                    qs["tpm"] += 1
-                    qs["tpa"] += 1
-                else:
-                    qs["ftm"] += 1
-                    qs["fta"] += 1
-            else:
-                if shot.shot_type == "3pt":
-                    qs["tpa"] += 1
-                elif shot.shot_type == "ft":
-                    qs["fta"] += 1
-
         # GameEvent contributions (non-shot events)
         player_events = GameEvent.query.filter(
             GameEvent.player_name == player_name,
@@ -1194,6 +1171,57 @@ class AnalyticsService:
             GameEvent.quarter.isnot(None),
             GameEvent.quarter.between(1, 4),
         ).all()
+
+        # Free throws are persisted two ways: live-v2 writes both a GameEvent
+        # (FT/FT_MADE/FT_MISS) and a ShotEvent with shot_type "ft", while
+        # legacy /live-game saves only the GameEvent detail {ftm, fta}. Count
+        # FT from GameEvents for any quarter that has them, else from "ft"
+        # ShotEvents, so both sources coexist without double-counting.
+        event_ft_quarters = set()
+        for event in player_events:
+            if event.event_type not in ("FT", "FT_MADE", "FT_MISS"):
+                continue
+            qkey = f"Q{event.quarter}"
+            if qkey not in quarterly_stats:
+                continue
+            if event.event_type == "FT_MADE":
+                ftm, fta = 1, 1
+            elif event.event_type == "FT_MISS":
+                ftm, fta = 0, 1
+            else:
+                from core.services.lineup_service import parse_ft_event
+                ftm, fta = parse_ft_event(event.detail, event.shot_attempt)
+            qs = quarterly_stats[qkey]
+            qs["ftm"] += ftm
+            qs["fta"] += fta
+            qs["pts"] += ftm
+            event_ft_quarters.add(qkey)
+
+        for shot in player_shots:
+            qkey = f"Q{shot.quarter}"
+            if qkey not in quarterly_stats:
+                continue
+            qs = quarterly_stats[qkey]
+            shot_type = (shot.shot_type or "").strip().lower()
+            if shot_type == "ft":
+                if qkey in event_ft_quarters:
+                    continue
+                qs["fta"] += 1
+                if shot.result == "made":
+                    qs["ftm"] += 1
+                    qs["pts"] += shot.points or 1
+                continue
+            if shot_type not in ("2pt", "3pt"):
+                continue
+            qs["fga"] += 1
+            if shot.result == "made":
+                qs["fgm"] += 1
+                qs["pts"] += shot.points
+                if shot_type == "3pt":
+                    qs["tpm"] += 1
+                    qs["tpa"] += 1
+            elif shot_type == "3pt":
+                qs["tpa"] += 1
 
         for event in player_events:
             qkey = f"Q{event.quarter}"
