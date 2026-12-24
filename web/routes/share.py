@@ -14,6 +14,7 @@ from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
 
 from core.models import Game, Player, PlayerStat, ShareLink, TeamAssignment, db
+from core.utils import parse_minutes
 from web.decorators import team_access_required
 
 share_bp = Blueprint("share", __name__)
@@ -153,6 +154,9 @@ def _serialize_player(player: Player) -> dict:
                 PlayerStat.player_name == player.name)
         .all()
     )
+    # Imports create DNP rows with 00:00 minutes; season averages only count
+    # games the player actually appeared in.
+    rows = [r for r in rows if parse_minutes(r.minutes) > 0]
     games_played = len(rows)
 
     def _avg(field):
