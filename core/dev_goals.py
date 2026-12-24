@@ -58,6 +58,7 @@ def goal_progress(goal) -> dict:
     mean. Returns current value, games used, and whether the target is met.
     """
     from core.models import Game, PlayerStat
+    from core.stat_formulas import parse_minutes
 
     label, lower_is_better = METRICS[goal.metric]
     games = (Game.query.filter_by(team_id=goal.team_id)
@@ -70,6 +71,8 @@ def goal_progress(goal) -> dict:
                 .filter(PlayerStat.game_id.in_(game_ids),
                         PlayerStat.player_name == goal.player_name)
                 .all())
+    # DNP rows (00:00 / 0 / blank minutes) are missed games, not played ones.
+    rows = [r for r in rows if parse_minutes(r.minutes) > 0]
     if goal.metric in PERCENTAGE_COLUMNS:
         made_col, att_col = PERCENTAGE_COLUMNS[goal.metric]
         made = sum(float(getattr(r, made_col, 0) or 0) for r in rows)

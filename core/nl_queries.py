@@ -57,7 +57,7 @@ def _team_games(team_id, game_type="ALL", limit=10):
 def _answer_lineup(team_id, context, game_type):
     from core.services.lineup_service import rank_lineups_for_context
 
-    result = rank_lineups_for_context(team_id, context)
+    result = rank_lineups_for_context(team_id, context, game_type)
     lineups = result.get("lineups") or []
     if not lineups:
         return {
@@ -83,7 +83,12 @@ def _answer_top_scorer(team_id, game_type):
     from sqlalchemy import func
 
     query = (PlayerStat.query.join(Game, PlayerStat.game_id == Game.id)
-             .filter(Game.team_id == team_id))
+             .filter(Game.team_id == team_id)
+             # DNP rows (00:00 / 0 / blank minutes) are not games played.
+             .filter(PlayerStat.minutes.isnot(None))
+             .filter(func.trim(PlayerStat.minutes) != "")
+             .filter(func.trim(PlayerStat.minutes).notin_(
+                 ("00:00", "0", "0:00"))))
     if game_type and game_type != "ALL":
         query = query.filter(Game.game_type == game_type)
     rows = (query
