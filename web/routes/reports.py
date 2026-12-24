@@ -168,7 +168,11 @@ def advanced_game_summary_pdf(game_id):
     if not stats:
         return jsonify({"error": "No stats for this game"}), 404
 
-    team_name = SystemSetting.get_value("team_name", "LX")
+    team_name = (
+        (game.team.name if game.team else None)
+        or session.get("current_team_name")
+        or SystemSetting.get_value("team_name", "Team")
+    )
 
     team_box = TeamBox(
         pts=sum(s.points for s in stats),

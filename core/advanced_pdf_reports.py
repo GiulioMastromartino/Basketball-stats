@@ -8,7 +8,9 @@ Generates comprehensive PDF reports with visualizations including:
 - Clutch Time Report
 """
 
+import ast
 import io
+import json
 import base64
 from datetime import datetime
 from collections import defaultdict
@@ -41,6 +43,97 @@ from core.advanced_analytics import (
 from core.utils import safe_percentage, parse_minutes, calculate_possessions
 from core.charts import generate_shot_chart, generate_team_shot_chart
 from core.pdf_render import render_pdf
+
+
+def _parse_event_detail(detail) -> Dict:
+    """Parse GameEvent.detail into a dict.
+
+    Accepts already-parsed dicts, JSON strings (object or numeric), Python
+    literal dict/numeric strings (saved imports), and plain integers. Anything
+    else yields an empty dict so report builders never crash on odd details.
+    """
+    if isinstance(detail, dict):
+        return detail
+    if isinstance(detail, bool):
+        return {}
+    if isinstance(detail, (int, float)):
+        return {"points": int(detail)}
+    if not isinstance(detail, str):
+        return {}
+    text = detail.strip()
+    if not text:
+        return {}
+    try:
+        parsed = json.loads(text)
+    except (ValueError, TypeError):
+        try:
+            parsed = ast.literal_eval(text)
+        except (ValueError, SyntaxError, TypeError):
+            return {}
+    if isinstance(parsed, dict):
+        return parsed
+    if isinstance(parsed, bool):
+        return {}
+    if isinstance(parsed, (int, float)):
+        return {"points": int(parsed)}
+    if isinstance(parsed, str) and parsed.strip().isdigit():
+        return {"points": int(parsed.strip())}
+    return {}
+
+
+def _event_team_points(event) -> int:
+    """Points scored by our team on a single GameEvent."""
+    if event.event_type in ("SHOT_2PT", "SHOT_3PT") and event.shot_attempt == "made":
+        return 3 if event.event_type == "SHOT_3PT" else 2
+    if event.event_type == "FT_MADE":
+        return 1
+    if event.event_type == "FT":
+        detail = _parse_event_detail(event.detail)
+        if "ftm" in detail:
+            try:
+                return max(0, int(detail.get("ftm") or 0))
+            except (TypeError, ValueError):
+                return 0
+        return 1 if event.shot_attempt == "made" else 0
+    return 0
+
+
+def _opponent_event_points(event) -> int:
+    """Points scored by the opponent on a single OPP_SCORE event."""
+    if event.event_type != "OPP_SCORE":
+        return 0
+    detail = _parse_event_detail(event.detail)
+    if not detail:
+        return 0
+
+    result = detail.get("result")
+    if isinstance(result, str) and result.lower() == "missed":
+        return 0
+
+    def _as_int(value) -> int:
+        if isinstance(value, bool):
+            return 0
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0
+
+    shot_type = str(detail.get("shot_type") or "").lower()
+    if "points" in detail:
+        points = _as_int(detail.get("points"))
+        if points > 0:
+            return points
+    elif "ftm" in detail:
+        return max(0, _as_int(detail.get("ftm")))
+
+    # Missing/zero points on a non-missed shot: derive from the shot type.
+    if shot_type == "3pt":
+        return 3
+    if shot_type == "ft":
+        return max(0, _as_int(detail.get("ftm"))) if "ftm" in detail else 1
+    if shot_type == "2pt":
+        return 2
+    return _as_int(detail.get("points")) if "points" in detail else 0
 
 
 class AdvancedPDFReports:
@@ -142,21 +235,11 @@ class AdvancedPDFReports:
         score_progression = []
 
         for event in events:
-            if (
-                event.event_type in ["SHOT_2PT", "SHOT_3PT", "FT_MADE"]
-                and event.shot_attempt == "made"
-            ):
-                if event.event_type == "SHOT_2PT":
-                    team_score += 2
-                elif event.event_type == "SHOT_3PT":
-                    team_score += 3
-                elif event.event_type == "FT_MADE":
-                    team_score += 1
+            team_points = _event_team_points(event)
+            if team_points:
+                team_score += team_points
             elif event.event_type == "OPP_SCORE":
-                try:
-                    opp_score += int(event.detail or 0)
-                except (ValueError, TypeError):
-                    pass
+                opp_score += _opponent_event_points(event)
 
             score_progression.append(
                 {
@@ -193,29 +276,37 @@ class AdvancedPDFReports:
         }
 
         for event in events:
-            quarter = event.quarter or 1
+            try:
+                quarter = int(event.quarter or 1)
+            except (TypeError, ValueError):
+                quarter = 1
+            if quarter < 1:
+                quarter = 1
             if quarter not in quarters:
                 quarters[quarter] = {"team": 0, "opp": 0}
 
-            if (
-                event.event_type in ["SHOT_2PT", "SHOT_3PT"]
-                and event.shot_attempt == "made"
-            ):
-                points = 2 if event.event_type == "SHOT_2PT" else 3
-                quarters[quarter]["team"] += points
-            elif event.event_type == "FT_MADE":
-                quarters[quarter]["team"] += 1
+            team_points = _event_team_points(event)
+            if team_points:
+                quarters[quarter]["team"] += team_points
             elif event.event_type == "OPP_SCORE":
-                try:
-                    quarters[quarter]["opp"] += int(event.detail or 0)
-                except (ValueError, TypeError):
-                    pass
+                quarters[quarter]["opp"] += _opponent_event_points(event)
+
+        max_quarter = max(4, max(quarters.keys()))
+        for q in range(1, max_quarter + 1):
+            quarters.setdefault(q, {"team": 0, "opp": 0})
+
+        labels = [f"Q{i}" for i in range(1, 5)]
+        overtime_quarters = list(range(5, max_quarter + 1))
+        if len(overtime_quarters) == 1:
+            labels.append("OT")
+        else:
+            labels.extend(f"OT{i}" for i in range(1, len(overtime_quarters) + 1))
 
         return {
             "quarters": quarters,
-            "labels": ["Q1", "Q2", "Q3", "Q4"],
-            "team_scores": [quarters[i]["team"] for i in range(1, 5)],
-            "opp_scores": [quarters[i]["opp"] for i in range(1, 5)],
+            "labels": labels,
+            "team_scores": [quarters[i]["team"] for i in range(1, max_quarter + 1)],
+            "opp_scores": [quarters[i]["opp"] for i in range(1, max_quarter + 1)],
         }
 
     @staticmethod

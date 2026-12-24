@@ -1371,14 +1371,26 @@ def _get_opponent_box_score_from_events(game_id):
     opp_pts = 0
 
     for event in opp_score_events:
-        try:
-            detail = json.loads(event.detail) if event.detail else {}
-        except (json.JSONDecodeError, TypeError):
-            detail = {}
+        raw_detail = event.detail
+        if isinstance(raw_detail, dict):
+            detail = raw_detail
+        else:
+            try:
+                parsed = json.loads(raw_detail) if raw_detail else {}
+            except (json.JSONDecodeError, TypeError, ValueError):
+                parsed = None
+            if isinstance(parsed, dict):
+                detail = parsed
+            else:
+                # Legacy numeric ("2") or Python-literal details.
+                detail = _parse_detail(raw_detail)
 
         shot_type = detail.get("shot_type", "2pt")
         result = detail.get("result", "made")
-        points = detail.get("points", 0)
+        try:
+            points = int(detail.get("points", 0) or 0)
+        except (TypeError, ValueError):
+            points = 0
 
         if shot_type == "2pt":
             opp_fga += 1
