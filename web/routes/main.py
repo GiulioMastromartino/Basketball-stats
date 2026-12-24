@@ -355,7 +355,13 @@ def index():
     team_id = session.get("current_team_id")
     games = Game.query.filter_by(team_id=team_id).order_by(Game.sort_date.desc()).all()
     total_games = len(games)
-    total_players = db.session.query(PlayerStat.player_name).distinct().count()
+    total_players = (
+        db.session.query(func.count(func.distinct(PlayerStat.player_name)))
+        .join(Game, PlayerStat.game_id == Game.id)
+        .filter(Game.team_id == team_id)
+        .scalar()
+        or 0
+    )
     wins = sum(1 for g in games if g.result == "W")
     losses = sum(1 for g in games if g.result == "L")
 
