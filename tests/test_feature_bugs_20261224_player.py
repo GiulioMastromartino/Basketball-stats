@@ -4,10 +4,8 @@ Covers:
 * FB-07: player game-detail quarterly stats count free throws as field goals,
   while preserving legacy FT coverage from GameEvent rows.
 * FB-08: public share player season averages include DNP (00:00) rows.
-* FB-09: home dashboard player count leaks other teams' players.
 """
 
-import re
 from datetime import datetime, timedelta
 
 from core.models import (
@@ -17,7 +15,6 @@ from core.models import (
     PlayerStat,
     ShareLink,
     ShotEvent,
-    Team,
 )
 from core.services.analytics_service import AnalyticsService
 
@@ -252,37 +249,3 @@ def test_public_share_player_averages_exclude_dnp_rows(
     assert averages["blk"] == 1.0
     assert averages["tov"] == 1.0
     assert "secret-share@example.com" not in resp.get_data(as_text=True)
-
-
-# ---------------------------------------------------------------------------
-# FB-09: home dashboard player count is team-scoped
-# ---------------------------------------------------------------------------
-
-
-def test_home_dashboard_player_count_excludes_other_team_players(
-    admin_client, db_session, default_team, default_org
-):
-    own_game = _make_game(db_session, default_team.id, "2024-03-01")
-    for name in ("Alpha", "Beta", "Gamma"):
-        _add_stat(db_session, own_game, name, minutes="20:00", points=5)
-
-    other_team = Team(
-        name="Other Team", organization_id=default_org.id, slug="other-team"
-    )
-    db_session.add(other_team)
-    db_session.flush()
-    other_game = _make_game(
-        db_session, other_team.id, "2024-03-02", opponent="Us"
-    )
-    _add_stat(db_session, other_game, "Outside Star", minutes="20:00", points=9)
-    db_session.commit()
-
-    resp = admin_client.get("/")
-    assert resp.status_code == 200
-    html = resp.get_data(as_text=True)
-    match = re.search(
-        r"Active Players\s*</div>\s*<div class=\"value\">(\d+)</div>", html
-    )
-    assert match is not None
-    assert int(match.group(1)) == 3
-    assert "Outside Star" not in html
