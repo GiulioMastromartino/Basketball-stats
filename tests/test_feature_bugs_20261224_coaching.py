@@ -141,13 +141,13 @@ class TestNLQueryLineupGameType:
 
         season = rank_lineups_for_context(
             default_team.id, "balanced", "Season")
-        assert [l["lineup_id"] for l in season["lineups"]] == [season_lineup.id]
+        assert [item["lineup_id"] for item in season["lineups"]] == [season_lineup.id]
         friendly = rank_lineups_for_context(
             default_team.id, "balanced", "Friendly")
-        assert [l["lineup_id"] for l in friendly["lineups"]] == [
+        assert [item["lineup_id"] for item in friendly["lineups"]] == [
             friendly_lineup.id]
         every = rank_lineups_for_context(default_team.id, "balanced")
-        assert [l["lineup_id"] for l in every["lineups"]] == [
+        assert [item["lineup_id"] for item in every["lineups"]] == [
             friendly_lineup.id, season_lineup.id]
 
     def test_invalid_game_type_returns_400(self, admin_client):
