@@ -7,7 +7,6 @@ Covers:
 - FB-10 win-probability _seconds_remaining cumulative game_seconds
 """
 
-import json
 from types import SimpleNamespace
 
 import pytest
