@@ -408,21 +408,40 @@ class Schema4EvolutionReportService:
 
     @staticmethod
     def _parse_detail(detail: Any) -> Dict[str, Any]:
-        if detail is None:
+        """Parse detail payloads, normalizing bare numbers to points.
+
+        Legacy/schema exports may store OPP_SCORE.detail as a digit string
+        (``"2"``), an integer (``2``) or JSON numeric text; treat those as
+        ``{"points": n}``. Dict/JSON-dict payloads are returned unchanged.
+        """
+        if detail is None or isinstance(detail, bool):
             return {}
         if isinstance(detail, dict):
             return detail
+        if isinstance(detail, (int, float)):
+            return {"points": int(detail)}
         if isinstance(detail, str):
-            try:
-                parsed = json.loads(detail)
-                return parsed if isinstance(parsed, dict) else {}
-            except (json.JSONDecodeError, ValueError):
-                pass
-            try:
-                parsed = ast.literal_eval(detail)
-                return parsed if isinstance(parsed, dict) else {}
-            except (ValueError, SyntaxError):
+            text = detail.strip()
+            if not text:
                 return {}
+            try:
+                parsed = json.loads(text)
+            except (json.JSONDecodeError, ValueError, TypeError):
+                parsed = None
+            if isinstance(parsed, dict):
+                return parsed
+            if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
+                return {"points": int(parsed)}
+            if isinstance(parsed, str) and parsed.strip().isdigit():
+                return {"points": int(parsed.strip())}
+            try:
+                parsed = ast.literal_eval(text)
+            except (ValueError, SyntaxError, TypeError):
+                return {}
+            if isinstance(parsed, dict):
+                return parsed
+            if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
+                return {"points": int(parsed)}
         return {}
 
     @staticmethod

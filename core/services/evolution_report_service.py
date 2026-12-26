@@ -192,22 +192,31 @@ class EvolutionReportService:
                 }
 
         def _parse_detail(detail: Any) -> Dict:
-            if detail is None:
+            if detail is None or isinstance(detail, bool):
                 return {}
             if isinstance(detail, dict):
                 return detail
+            if isinstance(detail, (int, float)):
+                return {"points": int(detail)}
             if isinstance(detail, str):
+                text = detail.strip()
+                if not text:
+                    return {}
                 try:
-                    parsed = json.loads(detail)
-                    return parsed if isinstance(parsed, dict) else {}
-                except (json.JSONDecodeError, ValueError):
+                    parsed = json.loads(text)
+                except (json.JSONDecodeError, ValueError, TypeError):
                     try:
                         import ast
 
-                        parsed = ast.literal_eval(detail)
-                        return parsed if isinstance(parsed, dict) else {}
-                    except (ValueError, SyntaxError):
+                        parsed = ast.literal_eval(text)
+                    except (ValueError, SyntaxError, TypeError):
                         return {}
+                if isinstance(parsed, dict):
+                    return parsed
+                if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
+                    return {"points": int(parsed)}
+                if isinstance(parsed, str) and parsed.strip().isdigit():
+                    return {"points": int(parsed.strip())}
             return {}
 
         def _create_team_snapshot(
@@ -296,6 +305,21 @@ class EvolutionReportService:
             )
 
         prev_quarter = None
+
+        # Opening 0-0 baseline snapshot (mirrors schema 4) so quarter
+        # summaries and the timeline include events from the very first
+        # tick instead of treating the first recorded event as the start.
+        first_event = events[0]
+        try:
+            opening_quarter = int(first_event.quarter or 1)
+        except (TypeError, ValueError):
+            opening_quarter = 1
+        if opening_quarter < 1:
+            opening_quarter = 1
+        _save_snapshot((opening_quarter - 1) * 600, opening_quarter, "10:00")
+        # Keep the snapshot-interval cadence anchored to the first recorded
+        # event as before; the opening baseline is an extra leading point.
+        last_snapshot_time = -snapshot_interval
 
         for event in events:
             event_type = event.event_type or ""
