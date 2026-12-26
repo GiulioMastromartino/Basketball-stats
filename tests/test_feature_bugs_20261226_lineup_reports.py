@@ -217,3 +217,122 @@ def test_scout_top_beaters_excludes_dnp_rows(
     assert top[0]["avg_pts"] == pytest.approx(20.0)
 
 
+# ---------------------------------------------------------------------------
+# FB-15: clutch lineup window and lead changes across ties
+# ---------------------------------------------------------------------------
+
+
+def _make_timeline_game(db_session, team, date):
+    game = Game(
+        date=date,
+        opponent="Timeline Opp",
+        team_score=4,
+        opponent_score=2,
+        result="W",
+        game_type="Season",
+        sort_date=date,
+        source="MANUAL",
+        team_id=team.id,
+    )
+    db_session.add(game)
+    db_session.flush()
+    return game
+
+
+def test_time_progression_clutch_lineup_uses_final_five_minutes(
+    db_session, default_team
+):
+    players = ["S1", "S2", "S3", "S4", "S5"]
+    game = _make_timeline_game(db_session, default_team, "2026-01-04")
+    game.team_score = 2
+    game.opponent_score = 0
+    db_session.add(
+        LineupSegment(
+            game_id=game.id,
+            start_timestamp=1,
+            end_timestamp=9,
+            quarter=1,
+            players=players,
+            lineup_hash=generate_lineup_hash(players),
+            duration_seconds=480,
+            possessions=10,
+        )
+    )
+    db_session.add(
+        GameEvent(
+            game_id=game.id,
+            event_type="SHOT_2PT",
+            player_name="S1",
+            shot_attempt="made",
+            quarter=4,
+            time_remaining="03:00",
+            score_margin=2,
+            timestamp=1000,
+            game_seconds=2220,
+        )
+    )
+    db_session.commit()
+
+    events = (
+        GameEvent.query.filter_by(game_id=game.id)
+        .order_by(GameEvent.timestamp)
+        .all()
+    )
+    progression = _build_time_progression(events, game)
+
+    assert sorted(progression["lineup_snapshots"]["clutch"]) == sorted(players)
+
+
+def test_time_progression_lead_changes_ignore_ties(db_session, default_team):
+    game = _make_timeline_game(db_session, default_team, "2026-01-05")
+    db_session.add_all(
+        [
+            GameEvent(
+                game_id=game.id,
+                event_type="OPP_SCORE",
+                quarter=1,
+                timestamp=100,
+                time_remaining="09:00",
+                game_seconds=60,
+                score_margin=-2,
+                detail=json.dumps(
+                    {"points": 2, "shot_type": "2pt", "result": "made"}
+                ),
+            ),
+            GameEvent(
+                game_id=game.id,
+                event_type="SHOT_2PT",
+                player_name="S1",
+                shot_attempt="made",
+                quarter=1,
+                timestamp=200,
+                time_remaining="08:00",
+                game_seconds=120,
+                score_margin=0,
+            ),
+            GameEvent(
+                game_id=game.id,
+                event_type="SHOT_2PT",
+                player_name="S1",
+                shot_attempt="made",
+                quarter=1,
+                timestamp=300,
+                time_remaining="07:00",
+                game_seconds=180,
+                score_margin=2,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    events = (
+        GameEvent.query.filter_by(game_id=game.id)
+        .order_by(GameEvent.timestamp)
+        .all()
+    )
+    progression = _build_time_progression(events, game)
+
+    assert [p["margin"] for p in progression["score_progression"]] == [-2, 0, 2]
+    assert progression["lead_changes"] == 1
+
+

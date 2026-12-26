@@ -1239,9 +1239,18 @@ def _parse_detail_points(detail):
 
 
 def _build_quarter_map(events):
-    """Build a mapping of event.id to quarter number by processing NEXT_QUARTER events."""
+    """Build a mapping of event.id to quarter number.
+
+    NEXT_QUARTER events take precedence (legacy logs can carry mislabeled
+    quarter fields). When a log has no NEXT_QUARTER markers at all, fall back
+    to each event's own quarter field (defaulting to 1) instead of forcing
+    every event into Q1.
+    """
     quarter_map = {}
     sorted_events = sorted(events, key=lambda e: e.timestamp or 0)
+    has_quarter_markers = any(
+        e.event_type == "NEXT_QUARTER" for e in sorted_events
+    )
     current_quarter = 1
     for event in sorted_events:
         if event.event_type == "NEXT_QUARTER":
@@ -1250,7 +1259,10 @@ def _build_quarter_map(events):
                 current_quarter = int(parsed["quarter"])
             else:
                 current_quarter += 1
-        quarter_map[event.id] = current_quarter
+        if has_quarter_markers:
+            quarter_map[event.id] = current_quarter
+        else:
+            quarter_map[event.id] = event.quarter or 1
     return quarter_map
 
 
@@ -1923,18 +1935,19 @@ def _build_time_progression(events, game):
             max_lead["opp"] = -margin
             max_lead["lineup_opp"] = list(on_court)
 
-        if quarter == 4 and total_seconds <= 120 and abs(margin) <= 5:
-            lineup_snapshots["clutch"] = list(on_court)
-        elif quarter > 4 and abs(margin) <= 5:
+        if ClutchPerformance.is_clutch_situation(margin, total_seconds, quarter):
             lineup_snapshots["clutch"] = list(on_court)
 
         current_lead_holder = (
             "team" if margin > 0 else ("opp" if margin < 0 else None)
         )
-        if prev_lead_holder is not None and current_lead_holder is not None:
-            if prev_lead_holder != current_lead_holder:
+        # Ties do not reset the last non-tie leader: a change is only counted
+        # when a team that previously led concedes the lead to the other
+        # (e.g. opp -> tie -> team is one lead change).
+        if current_lead_holder is not None:
+            if prev_lead_holder is not None and prev_lead_holder != current_lead_holder:
                 lead_changes += 1
-        prev_lead_holder = current_lead_holder
+            prev_lead_holder = current_lead_holder
 
         prev_margin = margin
 
