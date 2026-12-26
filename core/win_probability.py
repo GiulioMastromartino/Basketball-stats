@@ -158,7 +158,13 @@ def _parse_clock_to_seconds(value) -> int | None:
 
 
 def _seconds_remaining(period, time_remaining, game_seconds) -> float:
-    """Best-effort seconds left in the game for a timeline event."""
+    """Best-effort seconds left in the game for a timeline event.
+
+    ``time_remaining`` is the current quarter/OT clock (explicit clock wins
+    when parseable). ``game_seconds`` is cumulative elapsed time from tip-off
+    (``(quarter - 1) * 600`` at regulation quarter starts, ``2400 + (OT-1)*300``
+    in overtime), so it maps directly to total seconds remaining.
+    """
     try:
         period_no = int(period) if period is not None else 1
     except (TypeError, ValueError):
@@ -167,32 +173,40 @@ def _seconds_remaining(period, time_remaining, game_seconds) -> float:
         period_no = 1
 
     clock_secs = _parse_clock_to_seconds(time_remaining)
-    if clock_secs is None and game_seconds is not None:
+    if clock_secs is not None:
+        if period_no <= REGULATION_PERIODS:
+            return float(
+                (REGULATION_PERIODS - period_no) * REGULATION_PERIOD_SECONDS
+                + clock_secs
+            )
+        # Overtime: only the current extra period's clock is knowable locally.
+        return float(max(0, clock_secs))
+
+    if game_seconds is not None:
         try:
             elapsed = int(game_seconds)
         except (TypeError, ValueError):
             elapsed = None
         if elapsed is not None and elapsed >= 0:
-            period_len = (
-                REGULATION_PERIOD_SECONDS
-                if period_no <= REGULATION_PERIODS
-                else OT_PERIOD_SECONDS
+            if period_no <= REGULATION_PERIODS:
+                return float(
+                    max(0, REGULATION_PERIODS * REGULATION_PERIOD_SECONDS - elapsed)
+                )
+            ot_start = (
+                REGULATION_PERIODS * REGULATION_PERIOD_SECONDS
+                + (period_no - 1 - REGULATION_PERIODS) * OT_PERIOD_SECONDS
             )
-            clock_secs = max(0, period_len - elapsed)
-    if clock_secs is None:
-        # No clock info: assume mid-game of the recorded period.
-        if period_no <= REGULATION_PERIODS:
-            return float(
-                (REGULATION_PERIODS - period_no) * REGULATION_PERIOD_SECONDS
-                + REGULATION_PERIOD_SECONDS // 2
-            )
-        return float(OT_PERIOD_SECONDS // 2)
+            elapsed_in_period = elapsed - ot_start
+            remaining_in_period = OT_PERIOD_SECONDS - elapsed_in_period
+            return float(max(0, min(OT_PERIOD_SECONDS, remaining_in_period)))
+
+    # No clock info: assume mid-game of the recorded period.
     if period_no <= REGULATION_PERIODS:
         return float(
-            (REGULATION_PERIODS - period_no) * REGULATION_PERIOD_SECONDS + clock_secs
+            (REGULATION_PERIODS - period_no) * REGULATION_PERIOD_SECONDS
+            + REGULATION_PERIOD_SECONDS // 2
         )
-    # Overtime: only the current extra period's clock is knowable locally.
-    return float(max(0, clock_secs))
+    return float(OT_PERIOD_SECONDS // 2)
 
 
 def _clock_label(period, time_remaining) -> str:
@@ -205,6 +219,44 @@ def _clock_label(period, time_remaining) -> str:
     return f"{prefix} {clock}"
 
 
+def _opponent_points_from_detail(detail) -> int:
+    """Extract opponent points from legacy dict/numeric OPP_SCORE detail."""
+    if detail is None or isinstance(detail, bool):
+        return 0
+    if isinstance(detail, dict):
+        try:
+            return int(detail.get("points", 0) or 0)
+        except (TypeError, ValueError):
+            return 0
+    if isinstance(detail, (int, float)):
+        return int(detail)
+    if not isinstance(detail, str):
+        return 0
+    text = detail.strip()
+    if not text:
+        return 0
+    parsed = None
+    try:
+        parsed = json.loads(text)
+    except (TypeError, ValueError):
+        try:
+            import ast
+
+            parsed = ast.literal_eval(text)
+        except (ValueError, SyntaxError, TypeError):
+            return 0
+    if isinstance(parsed, dict):
+        try:
+            return int(parsed.get("points", 0) or 0)
+        except (TypeError, ValueError):
+            return 0
+    if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
+        return int(parsed)
+    if isinstance(parsed, str) and parsed.strip().isdigit():
+        return int(parsed.strip())
+    return 0
+
+
 def _score_delta(event) -> int:
     """Margin delta introduced by one event (tracked-team perspective)."""
     event_type = getattr(event, "event_type", None)
@@ -215,15 +267,7 @@ def _score_delta(event) -> int:
     if event_type == "FT_MADE":
         return 1
     if event_type == "OPP_SCORE":
-        try:
-            detail = json.loads(getattr(event, "detail", None) or "{}")
-        except (TypeError, ValueError):
-            detail = {}
-        points = detail.get("points", 0) if isinstance(detail, dict) else 0
-        try:
-            return -int(points or 0)
-        except (TypeError, ValueError):
-            return 0
+        return -_opponent_points_from_detail(getattr(event, "detail", None))
     return 0
 
 
