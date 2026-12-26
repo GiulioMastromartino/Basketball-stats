@@ -66,8 +66,10 @@ def team_access_required(f):
                 session['current_team_id'] = team_id
                 session['current_team_name'] = teams[0].name
             else:
+                # Teamless member: abort (no self-redirect) so they reach a
+                # 403 denial page instead of looping / -> / forever.
                 flash("You are not assigned to any team.", "danger")
-                return redirect(url_for('main.index'))
+                abort(403)
         else:
             # Revalidate sticky session team: assignment may have been
             # revoked since the session was set. Fall back to a currently
