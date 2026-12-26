@@ -757,20 +757,36 @@
                     </span>
                 </div>
             </div>
-            <a
-                href="{{ url_for('main.games') }}"
-                style="
-                    background: rgba(255, 248, 235, 0.1);
-                    border: 1px solid rgba(255, 248, 235, 0.15);
-                    color: #fff8eb;
-                    border-radius: 10px;
-                    font-weight: 600;
-                "
-                class="btn btn-sm"
-            >
-                <i class="fas fa-arrow-left" aria-hidden="true"></i> All
-                opponents
-            </a>
+            <div class="d-flex flex-wrap gap-2">
+                <a
+                    href="{{ url_for('reports.game_prep_pdf', opponent=opponent_name) }}"
+                    style="
+                        background: rgba(46, 196, 182, 0.18);
+                        border: 1px solid rgba(46, 196, 182, 0.4);
+                        color: #7de8dc;
+                        border-radius: 10px;
+                        font-weight: 600;
+                    "
+                    class="btn btn-sm"
+                >
+                    <i class="fas fa-clipboard-check" aria-hidden="true"></i>
+                    Game Prep PDF
+                </a>
+                <a
+                    href="{{ url_for('main.games') }}"
+                    style="
+                        background: rgba(255, 248, 235, 0.1);
+                        border: 1px solid rgba(255, 248, 235, 0.15);
+                        color: #fff8eb;
+                        border-radius: 10px;
+                        font-weight: 600;
+                    "
+                    class="btn btn-sm"
+                >
+                    <i class="fas fa-arrow-left" aria-hidden="true"></i> All
+                    opponents
+                </a>
+            </div>
         </div>
     </div>
 

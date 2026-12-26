@@ -1,0 +1,741 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>Game Preparation - {{ opponent }}</title>
+        <style>
+            @page {
+                size: A4;
+                margin: 1cm;
+            }
+            * { box-sizing: border-box; }
+            body {
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+                color: #1a202c;
+                line-height: 1.42;
+                font-size: 10px;
+                margin: 0;
+            }
+            .header-container {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                border-bottom: 3px solid #0f4c5c;
+                padding-bottom: 8px;
+                margin-bottom: 10px;
+            }
+            .header-left h1 {
+                margin: 0;
+                font-size: 21px;
+                letter-spacing: 0.02em;
+                color: #0f4c5c;
+            }
+            .header-left .sub {
+                font-size: 12px;
+                margin-top: 2px;
+                color: #4a5568;
+                font-weight: 600;
+            }
+            .header-right {
+                text-align: right;
+                font-size: 9px;
+                color: #718096;
+            }
+            .badge {
+                display: inline-block;
+                padding: 2px 8px;
+                border-radius: 999px;
+                font-size: 8px;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                margin-left: 4px;
+                vertical-align: middle;
+            }
+            .badge-complete { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+            .badge-shooter { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+            .badge-role { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+            .badge-hot { background: #dcfce7; color: #166534; }
+            .badge-cold { background: #fee2e2; color: #991b1b; }
+            .badge-neutral { background: #f1f5f9; color: #475569; }
+            .sources {
+                display: flex;
+                gap: 8px;
+                margin-bottom: 10px;
+            }
+            .source-chip {
+                flex: 1;
+                border: 1px solid #e2e8f0;
+                background: #f8fafc;
+                border-radius: 5px;
+                padding: 6px 8px;
+            }
+            .source-chip .name {
+                font-weight: 700;
+                font-size: 9px;
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                color: #334155;
+            }
+            .source-chip .detail {
+                font-size: 8.5px;
+                color: #64748b;
+                margin-top: 1px;
+            }
+            .dot {
+                display: inline-block;
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                margin-right: 5px;
+            }
+            .dot-on { background: #16a34a; }
+            .dot-off { background: #cbd5e1; }
+            .section-title {
+                background: #0f4c5c;
+                color: #fff;
+                padding: 4px 9px;
+                font-size: 11px;
+                font-weight: 700;
+                margin: 12px 0 6px 0;
+                border-radius: 4px;
+                letter-spacing: 0.02em;
+            }
+            .section-title .aside {
+                float: right;
+                font-size: 8px;
+                font-weight: 400;
+                opacity: 0.85;
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                padding-top: 2px;
+            }
+            .notes {
+                background: #f0fdfa;
+                border: 1px solid #99f6e4;
+                border-radius: 6px;
+                padding: 7px 10px 7px 22px;
+                margin-bottom: 4px;
+            }
+            .notes li {
+                margin-bottom: 2px;
+                font-size: 9.5px;
+            }
+            .kpi-grid {
+                display: grid;
+                grid-template-columns: repeat(6, 1fr);
+                gap: 6px;
+                margin-bottom: 7px;
+            }
+            .kpi {
+                border: 1px solid #e2e8f0;
+                border-radius: 5px;
+                background: #f8fafc;
+                padding: 5px 6px;
+                text-align: center;
+            }
+            .kpi .label {
+                font-size: 7.5px;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: #64748b;
+            }
+            .kpi .value {
+                font-size: 15px;
+                font-weight: 800;
+                color: #0f4c5c;
+                line-height: 1.15;
+            }
+            .kpi .sub {
+                font-size: 7.5px;
+                color: #64748b;
+            }
+            table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 8.5px;
+                margin-bottom: 6px;
+            }
+            th {
+                background: #e2e8f0;
+                color: #334155;
+                text-align: center;
+                padding: 3px 4px;
+                border-bottom: 1.5px solid #94a3b8;
+                font-weight: 700;
+                font-size: 7.5px;
+                text-transform: uppercase;
+                letter-spacing: 0.03em;
+            }
+            td {
+                padding: 3px 4px;
+                border-bottom: 1px solid #e2e8f0;
+                text-align: center;
+            }
+            td.left, th.left { text-align: left; }
+            td.player { text-align: left; font-weight: 600; white-space: nowrap; }
+            tr:nth-child(even) td { background: #f8fafc; }
+            .result-W { color: #15803d; font-weight: 800; }
+            .result-L { color: #b91c1c; font-weight: 800; }
+            .result-T { color: #b45309; font-weight: 800; }
+            .insufficient {
+                background: #f8fafc;
+                border: 1px dashed #cbd5e1;
+                border-radius: 5px;
+                padding: 6px 8px;
+                color: #64748b;
+                font-style: italic;
+                margin-bottom: 5px;
+                font-size: 9px;
+            }
+            .two-col {
+                display: flex;
+                gap: 10px;
+            }
+            .col { flex: 1; }
+            .panel {
+                border: 1px solid #e2e8f0;
+                border-radius: 5px;
+                padding: 6px 8px;
+                background: #fff;
+            }
+            .panel-title {
+                font-size: 8px;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: #64748b;
+                font-weight: 700;
+                margin-bottom: 4px;
+            }
+            .form-chips { margin-bottom: 5px; }
+            .form-chip {
+                display: inline-block;
+                padding: 1px 6px;
+                border-radius: 4px;
+                font-size: 8px;
+                font-weight: 700;
+                margin-right: 3px;
+                margin-bottom: 3px;
+                border: 1px solid #e2e8f0;
+            }
+            .form-chip.W { background: #dcfce7; color: #166534; border-color: #86efac; }
+            .form-chip.L { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+            .form-chip.T { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+            .zone-hot { background: #dcfce7; color: #166534; font-weight: 700; }
+            .zone-cold { background: #fee2e2; color: #991b1b; font-weight: 700; }
+            .zone-neutral { color: #64748b; }
+            .muted { color: #64748b; }
+            .small { font-size: 8px; }
+            .zone-line { font-size: 8px; line-height: 1.35; }
+            .footer-note {
+                margin-top: 10px;
+                padding-top: 6px;
+                border-top: 1px solid #e2e8f0;
+                font-size: 7.5px;
+                color: #64748b;
+                line-height: 1.4;
+            }
+            .keep-together { page-break-inside: avoid; }
+            .fixture-box {
+                font-size: 9px;
+                line-height: 1.5;
+            }
+            .fixture-box strong { color: #0f4c5c; }
+            .source-note { font-size: 8px; color: #64748b; margin: -3px 0 5px 0; }
+        </style>
+    </head>
+    <body>
+        <div class="header-container">
+            <div class="header-left">
+                <h1>Game Preparation</h1>
+                <div class="sub">vs {{ opponent }} &mdash; scouting brief</div>
+            </div>
+            <div class="header-right">
+                <div>Generated: {{ generated_at }}</div>
+                <div>Last {{ limit }} team game{% if limit != 1 %}s{% endif %} · local DB + FIP / PlayBasket</div>
+            </div>
+        </div>
+
+        <div class="sources">
+            {% for key, source in sources.items() %}
+            <div class="source-chip">
+                <div class="name">
+                    <span class="dot {{ 'dot-on' if source.available else 'dot-off' }}"></span>{{ source.label }}
+                </div>
+                <div class="detail">{{ source.detail }}</div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="section-title">Quick Read</div>
+        {% if notes %}
+        <ul class="notes">
+            {% for note in notes %}
+            <li>{{ note }}</li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="insufficient">insufficient data &mdash; no notes available.</div>
+        {% endif %}
+
+        <div class="section-title">
+            Opponent Snapshot
+            <span class="aside">FIP / PlayBasket sidecar</span>
+        </div>
+        {% if external and external.primary %}
+        {% set ext = external.primary %}
+        <div class="source-note">
+            Source: {{ ext.source_label }} · {{ ext.competition }} · {{ ext.season }}
+            {% if ext.last_checked %} · synced {{ ext.last_checked }}{% endif %}
+        </div>
+        <div class="kpi-grid">
+            <div class="kpi">
+                <div class="label">Record</div>
+                <div class="value">{{ ext.wins }}-{{ ext.losses }}</div>
+                <div class="sub">{{ ext.played }} played</div>
+            </div>
+            <div class="kpi">
+                <div class="label">Standings</div>
+                <div class="value">{{ ext.position if ext.position else '—' }}</div>
+                <div class="sub">{% if ext.position_estimated %}estimated{% else %}position{% endif %}</div>
+            </div>
+            <div class="kpi">
+                <div class="label">PPG</div>
+                <div class="value">{{ ext.ppg if ext.ppg is not none else '—' }}</div>
+                <div class="sub">points for</div>
+            </div>
+            <div class="kpi">
+                <div class="label">OPPG</div>
+                <div class="value">{{ ext.oppg if ext.oppg is not none else '—' }}</div>
+                <div class="sub">points allowed</div>
+            </div>
+            <div class="kpi">
+                <div class="label">Diff</div>
+                <div class="value">{% if ext.diff is not none %}{% if ext.diff > 0 %}+{% endif %}{{ ext.diff }}{% else %}—{% endif %}</div>
+                <div class="sub">{{ ext.points_for }} / {{ ext.points_against }}</div>
+            </div>
+            <div class="kpi">
+                <div class="label">Pts</div>
+                <div class="value">{{ ext.points if ext.points is not none else '—' }}</div>
+                <div class="sub">standings pts</div>
+            </div>
+        </div>
+
+        <div class="two-col keep-together">
+            <div class="col">
+                <div class="panel">
+                    <div class="panel-title">Recent form (latest first)</div>
+                    {% if ext.form %}
+                    <div class="form-chips">
+                        {% for game in ext.form %}
+                        <span class="form-chip {{ game.result }}">{{ game.result }} {{ game.score }} {{ 'vs' if game.side == 'H' else '@' }} {{ game.opponent }}</span>
+                        {% endfor %}
+                    </div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th class="left">Date</th>
+                                <th>H/A</th>
+                                <th class="left">Opponent</th>
+                                <th>Score</th>
+                                <th>Res</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for game in ext.form %}
+                            <tr>
+                                <td class="left">{{ game.date }}</td>
+                                <td>{{ game.side }}</td>
+                                <td class="left">{{ game.opponent }}</td>
+                                <td>{{ game.score }}</td>
+                                <td class="result-{{ game.result }}">{{ game.result }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div class="insufficient">insufficient data &mdash; no completed games in sidecar for this opponent.</div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col">
+                <div class="panel fixture-box">
+                    <div class="panel-title">Next fixture</div>
+                    {% if ext.next_game %}
+                    <div>
+                        <strong>{{ 'vs' if ext.next_game.side == 'H' else '@' }} {{ ext.next_game.opponent }}</strong>
+                    </div>
+                    <div>{{ ext.next_game.date }}{% if ext.next_game.time %} · {{ ext.next_game.time }}{% endif %}</div>
+                    {% if ext.next_game.venue %}<div class="muted">{{ ext.next_game.venue }}{% if ext.next_game.city %} · {{ ext.next_game.city }}{% endif %}</div>{% endif %}
+                    {% if ext.next_game.round %}<div class="small muted">{{ ext.next_game.round }}</div>{% endif %}
+                    {% else %}
+                    <div class="muted">No scheduled fixture for this opponent in the synced snapshot.</div>
+                    {% endif %}
+                </div>
+                <div class="panel" style="margin-top: 6px;">
+                    <div class="panel-title">All synced sources for this opponent</div>
+                    {% if external.matches %}
+                    <table>
+                        <thead>
+                            <tr><th class="left">Source</th><th class="left">Competition</th><th>Season</th><th>Record</th><th>Finished</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for item in external.matches %}
+                            <tr>
+                                <td class="left">{{ item.source_label }}</td>
+                                <td class="left">{{ item.competition }}</td>
+                                <td>{{ item.season }}</td>
+                                <td>{{ item.wins }}-{{ item.losses }}</td>
+                                <td>{{ item.finished_matches }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div class="muted">No sidecar championship matched.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="insufficient">insufficient data &mdash; no FIP or PlayBasket sidecar rows matched this opponent. Track the championship from the GM dashboard and run the sync.</div>
+        {% endif %}
+
+        <div class="section-title">
+            Opponent Shot Profile &amp; Tracked Players
+            <span class="aside">Local DB game events</span>
+        </div>
+        {% if opponent_tracked and opponent_tracked.has_data %}
+        <div class="source-note">
+            {{ opponent_tracked.tracked_games }} tracked game(s) · {{ opponent_tracked.shots_located }} located attempt(s)
+            from <code>OPP_SCORE</code>/<code>OPP_MISS</code> and v2 AWAY events.
+        </div>
+        {% if opponent_tracked.zone_profile.has_data %}
+        <div class="two-col keep-together">
+            <div class="col">
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="left">Zone</th>
+                            <th>M/A</th>
+                            <th>FG%</th>
+                            <th>PPS</th>
+                            <th>Exp</th>
+                            <th>Verdict</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for zone in opponent_tracked.zone_profile.rows %}
+                        <tr>
+                            <td class="left">{{ zone.zone_label }}</td>
+                            <td>{{ zone.makes }}/{{ zone.attempts }}</td>
+                            <td>{{ zone.fg_pct }}%</td>
+                            <td>{{ zone.pps }}</td>
+                            <td>{{ zone.expected }}</td>
+                            <td>
+                                {% if zone.status == 'hot' %}
+                                <span class="badge badge-hot">Well</span>
+                                {% elif zone.status == 'cold' %}
+                                <span class="badge badge-cold">Not well</span>
+                                {% else %}
+                                <span class="muted small">Neutral</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="col panel">
+                <div class="panel-title">Zone read</div>
+                <div class="zone-line">
+                    <strong>Shoots well:</strong>
+                    {% if opponent_tracked.zone_profile.hot %}
+                        {% for row in opponent_tracked.zone_profile.hot %}
+                        {{ row.zone_label }} — {{ row.fg_pct }}% ({{ row.makes }}/{{ row.attempts }}), {{ row.pps }} PPS{% if not loop.last %}; {% endif %}
+                        {% endfor %}
+                    {% else %}
+                    <span class="muted">no zone clears the hot threshold ({{ methodology.min_zone_attempts }}+ attempts, +{{ methodology.hot_zone_delta }} PPS vs expected)</span>
+                    {% endif %}
+                </div>
+                <div class="zone-line" style="margin-top: 5px;">
+                    <strong>Shoots poorly:</strong>
+                    {% if opponent_tracked.zone_profile.cold %}
+                        {% for row in opponent_tracked.zone_profile.cold %}
+                        {{ row.zone_label }} — {{ row.fg_pct }}% ({{ row.makes }}/{{ row.attempts }}), {{ row.pps }} PPS{% if not loop.last %}; {% endif %}
+                        {% endfor %}
+                    {% else %}
+                    <span class="muted">no zone clears the cold threshold</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="insufficient">insufficient data &mdash; opponent events tracked without located shots.</div>
+        {% endif %}
+
+        {% if opponent_tracked.has_player_data %}
+        <table class="keep-together">
+            <thead>
+                <tr>
+                    <th class="left">Tracked opponent player</th>
+                    <th>G</th>
+                    <th>PTS/G</th>
+                    <th>REB/G</th>
+                    <th>AST/G</th>
+                    <th>3PM-3PA</th>
+                    <th>FG%</th>
+                    <th>3P%</th>
+                    <th class="left">Flags</th>
+                    <th class="left">Shoots well / not</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for player in opponent_tracked.players %}
+                <tr>
+                    <td class="player">{{ player.player_name }}</td>
+                    <td>{{ player.games }}</td>
+                    <td>{{ player.pts_pg }}</td>
+                    <td>{{ player.reb_pg }}</td>
+                    <td>{{ player.ast_pg }}</td>
+                    <td>{{ player.tpm_pg }} - {{ player.tpa_pg }}</td>
+                    <td>{{ player.fg_pct }}%</td>
+                    <td>{{ player.tp_pct }}%</td>
+                    <td class="left">
+                        {% for tag in player.tags %}
+                        <span class="badge {{ 'badge-complete' if tag == 'Complete' else 'badge-shooter' }}">{{ tag }}</span>
+                        {% endfor %}
+                        {% for role in player.role_tags %}
+                        <span class="badge badge-role">{{ role }}</span>
+                        {% endfor %}
+                    </td>
+                    <td class="left zone-line">
+                        {% if player.hot_line %}<span class="zone-hot">Well: {{ player.hot_line }}</span>{% endif %}
+                        {% if player.hot_line and player.cold_line %}<br>{% endif %}
+                        {% if player.cold_line %}<span class="zone-cold">Not: {{ player.cold_line }}</span>{% endif %}
+                        {% if not player.hot_line and not player.cold_line %}<span class="muted">—</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="insufficient">insufficient data &mdash; opponent attempts were not attributed to individual players. Track AWAY player events or a named <code>OPP_SCORE</code> to unlock opponent player flags.</div>
+        {% endif %}
+        {% else %}
+        <div class="insufficient">insufficient data &mdash; no local DB events vs this opponent (OPP_SCORE/OPP_MISS or v2 AWAY events).</div>
+        {% endif %}
+
+        <div class="section-title">
+            Our Roster &mdash; Complete Players &amp; Shooters
+            <span class="aside">Local DB · last {{ our.games_count }} game(s)</span>
+        </div>
+        {% if our.has_profiles %}
+        <div class="source-note">
+            {% if our.window.from_date %}Window: {{ our.window.from_date }} &rarr; {{ our.window.to_date }} · {% endif %}
+            Complete = meets {{ methodology.complete_min_dimensions }} of {{ methodology.dimensions|length }} thresholds
+            ({{ methodology.dimensions|map(attribute='label')|join(', ') }}).
+            Shooter = {{ methodology.shooter_min_3pa_pg }}+ 3PA/g at {{ (methodology.shooter_min_3pa_rate * 100)|int }}%+ or {{ methodology.shooter_min_3pm_pg }}+ 3PM/g.
+        </div>
+        <table class="keep-together">
+            <thead>
+                <tr>
+                    <th class="left">Player</th>
+                    <th>G</th>
+                    <th>MIN/G</th>
+                    <th>PTS/G</th>
+                    <th>REB/G</th>
+                    <th>AST/G</th>
+                    <th>STL/G</th>
+                    <th>BLK/G</th>
+                    <th>3PM-3PA</th>
+                    <th>3P%</th>
+                    <th>TS%</th>
+                    <th>GmSc/G</th>
+                    <th class="left">Flags</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for player in our.players %}
+                <tr>
+                    <td class="player">{{ player.player_name }}</td>
+                    <td>{{ player.games }}</td>
+                    <td>{{ player.minutes_pg }}</td>
+                    <td><strong>{{ player.pts_pg }}</strong></td>
+                    <td>{{ player.reb_pg }}</td>
+                    <td>{{ player.ast_pg }}</td>
+                    <td>{{ player.stl_pg }}</td>
+                    <td>{{ player.blk_pg }}</td>
+                    <td>{{ player.tpm_pg }} - {{ player.tpa_pg }}</td>
+                    <td>{{ player.tp_pct }}%</td>
+                    <td>{{ player.ts_pct }}%</td>
+                    <td>{{ player.gmsc_pg }}</td>
+                    <td class="left">
+                        {% for tag in player.tags %}
+                        <span class="badge {{ 'badge-complete' if tag == 'Complete' else 'badge-shooter' }}">{{ tag }}</span>
+                        {% endfor %}
+                        {% for role in player.role_tags %}
+                        <span class="badge badge-role">{{ role }}</span>
+                        {% endfor %}
+                        {% if not player.tags and not player.role_tags %}<span class="muted small">—</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="insufficient">insufficient data &mdash; no box-score rows for this team in local DB.</div>
+        {% endif %}
+
+        <div class="section-title">
+            Our Shooting &mdash; Where We Shoot Well / Not
+            <span class="aside">Local DB ShotEvent coordinates</span>
+        </div>
+        {% set zone_players = our.zone_players %}
+        {% if zone_players %}
+        <table class="keep-together">
+            <thead>
+                <tr>
+                    <th class="left">Player</th>
+                    <th class="left">Shoots well</th>
+                    <th class="left">Does not shoot well</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for player in zone_players %}
+                <tr>
+                    <td class="player">{{ player.player_name }}</td>
+                    <td class="left zone-line">
+                        {% if player.hot_line %}<span class="zone-hot">{{ player.hot_line }}</span>{% else %}<span class="muted">— (no zone clears hot threshold)</span>{% endif %}
+                    </td>
+                    <td class="left zone-line">
+                        {% if player.cold_line %}<span class="zone-cold">{{ player.cold_line }}</span>{% else %}<span class="muted">— (no zone clears cold threshold)</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <table class="keep-together">
+            <thead>
+                <tr>
+                    <th class="left">Player · zone matrix</th>
+                    {% for column in zone_players[0].zone_matrix %}
+                    <th>{{ column.zone_label }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for player in zone_players %}
+                <tr>
+                    <td class="player">{{ player.player_name }}</td>
+                    {% for cell in player.zone_matrix %}
+                    <td class="{% if cell.row and cell.row.status == 'hot' %}zone-hot{% elif cell.row and cell.row.status == 'cold' %}zone-cold{% else %}zone-neutral{% endif %}">
+                        {% if cell.row %}
+                        {{ cell.row.makes }}/{{ cell.row.attempts }} · {{ cell.row.fg_pct }}%
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="small muted">
+            Zone expected values (PPS): Rim {{ methodology.zone_values.Rim }}, Paint {{ methodology.zone_values.Paint }},
+            Midrange {{ methodology.zone_values.Midrange }}, Corner 3 {{ methodology.zone_values['Corner_3'] }},
+            Above-break 3 {{ methodology.zone_values['Above_Break_3'] }}.
+            A zone is marked well/not well when a player has at least {{ methodology.min_zone_attempts }} attempts
+            and is {{ methodology.hot_zone_delta }}+ PPS above/below expected.
+        </div>
+        {% else %}
+        <div class="insufficient">insufficient data &mdash; no located ShotEvent rows for our players in the selected games (shot charting needed for zone breakdown).</div>
+        {% endif %}
+
+        <div class="section-title">
+            Head-to-Head vs {{ opponent }}
+            <span class="aside">Local DB · last {{ scout.limit }} meeting(s)</span>
+        </div>
+        {% if scout.has_data %}
+        <div class="two-col keep-together">
+            <div class="col panel">
+                <div class="panel-title">Recent meetings · {{ scout.record.wins }}W-{{ scout.record.losses }}L</div>
+                <table>
+                    <thead>
+                        <tr><th class="left">Date</th><th>Team</th><th>Opp</th><th>Res</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for game in scout.record.games %}
+                        <tr>
+                            <td class="left">{{ game.date }}</td>
+                            <td>{{ game.team_score }}</td>
+                            <td>{{ game.opponent_score }}</td>
+                            <td class="result-{{ game.result }}">{{ game.result }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="col panel">
+                <div class="panel-title">Our averages vs opponent</div>
+                {% if scout.averages %}
+                <table>
+                    <thead>
+                        <tr><th>PTS</th><th>FG%</th><th>3P%</th><th>FT%</th><th>REB</th><th>AST</th><th>TOV</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>{{ scout.averages.pts }}</strong></td>
+                            <td>{{ scout.averages.fg_pct }}%</td>
+                            <td>{{ scout.averages.tp_pct }}%</td>
+                            <td>{{ scout.averages.ft_pct }}%</td>
+                            <td>{{ scout.averages.reb }}</td>
+                            <td>{{ scout.averages.ast }}</td>
+                            <td>{{ scout.averages.tov }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+                {% else %}
+                <div class="insufficient">insufficient data &mdash; no player stats recorded vs this opponent.</div>
+                {% endif %}
+                <div class="panel-title" style="margin-top: 6px;">Top performers vs opponent (Game Score)</div>
+                {% if scout.top_beaters %}
+                <table>
+                    <thead>
+                        <tr><th class="left">Player</th><th>Games</th><th>Avg GmSc</th><th>Avg PTS</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for p in scout.top_beaters %}
+                        <tr>
+                            <td class="left">{{ p.player_name }}</td>
+                            <td>{{ p.games }}</td>
+                            <td>{{ p.avg_gmsc }}</td>
+                            <td>{{ p.avg_pts }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div class="insufficient">insufficient data &mdash; no qualifying player performances vs this opponent.</div>
+                {% endif %}
+            </div>
+        </div>
+        {% else %}
+        <div class="insufficient">insufficient data &mdash; no recorded games vs this opponent in local DB.</div>
+        {% endif %}
+
+        <div class="footer-note">
+            <strong>Methodology.</strong>
+            Complete = meets at least {{ methodology.complete_min_dimensions }} of {{ methodology.dimensions|length }} per-game thresholds:
+            {% for dim in methodology.dimensions %}{{ dim.label }} &ge; {{ dim.threshold }}{% if not loop.last %}, {% endif %}{% endfor %}.
+            Shooter = {{ methodology.shooter_min_3pa_pg }}+ 3PA/g with &ge;{{ (methodology.shooter_min_3pa_rate * 100)|int }}% of FGA from three, or {{ methodology.shooter_min_3pm_pg }}+ 3PM/g.
+            Shot zones are classified from local shot coordinates and compared with expected points per shot
+            (Rim {{ methodology.zone_values.Rim }}, Paint {{ methodology.zone_values.Paint }}, Midrange {{ methodology.zone_values.Midrange }},
+            Corner 3 {{ methodology.zone_values['Corner_3'] }}, Above-break 3 {{ methodology.zone_values['Above_Break_3'] }});
+            hot/cold requires {{ methodology.min_zone_attempts }}+ attempts and a {{ methodology.hot_zone_delta }} PPS delta.
+            Opponent team snapshot comes from the FIP / PlayBasket sidecar cache; player and shot data come from the local database only.
+            Sections without source rows are shown as insufficient data &mdash; no values are invented.
+        </div>
+    </body>
+</html>

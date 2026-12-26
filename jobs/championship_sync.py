@@ -63,7 +63,19 @@ def sync_once() -> dict:
                         item.comitato_codice, item.codice_campionato,
                         item.codice_fase, item.codice_girone,
                         sesso=getattr(item, "sesso", None) or "M")
+                    fetch_standings = getattr(adapter, "fetch_standings", None)
                     standings = []
+                    if fetch_standings:
+                        try:
+                            standings = fetch_standings(
+                                item.comitato_codice,
+                                item.codice_campionato,
+                                item.codice_fase, item.codice_girone,
+                                sesso=getattr(item, "sesso", None) or "M")
+                        except Exception as exc:
+                            logger.warning(
+                                "Standings fetch failed for %s (games still "
+                                "synced): %s", item.display_name, exc)
                 else:
                     season_year = (item.season_label.split("/")[-1].strip()
                                    if "/" in (item.season_label or "")
