@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 import logging
 import os
+import re
 import secrets
 from flask import (
     Blueprint,
@@ -18,11 +19,13 @@ from flask_login import current_user, login_required, login_user, logout_user
 from flask_wtf import FlaskForm
 from wtforms import BooleanField, PasswordField, StringField, SubmitField
 from wtforms.validators import DataRequired, Email
+from sqlalchemy.exc import IntegrityError
 
 from core.models import (
     User, SystemSetting, Organization, Team,
     OrganizationMembership, TeamAssignment, AdminAudit,
-    db, bcrypt, Player, WhatsAppGroup, log_admin_action,
+    db, bcrypt, Player, TrainingAttendance, WhatsAppGroup,
+    log_admin_action,
 )
 from core.services.notification_service import notify_otp
 from core.services.email_service import send_invite_email
@@ -413,6 +416,29 @@ def callback():
         return redirect(url_for("auth.login"))
 
 
+def _slugify(value, fallback="org"):
+    """Turn a display name into a url-safe slug."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(value or "").strip().lower()).strip("-")
+    return slug or fallback
+
+
+def _unique_org_slug(base_slug):
+    """Return a slug no other organization is using.
+
+    ``organizations.slug`` is UNIQUE, so a duplicate organization name must
+    never reuse an existing slug: derive ``<base>-2``, ``<base>-3``, ...
+    (mirrors ``quick_start._unique_org_slug``).
+    """
+    base = _slugify(base_slug, "org")[:50]
+    candidate = base
+    suffix = 2
+    while Organization.query.filter_by(slug=candidate).first() is not None:
+        tail = f"-{suffix}"
+        candidate = base[: 50 - len(tail)] + tail
+        suffix += 1
+    return candidate
+
+
 @auth_bp.route("/onboarding", methods=["GET", "POST"])
 @login_required
 def onboarding():
@@ -430,28 +456,38 @@ def onboarding():
             flash("Organization name and team name are required.", "danger")
             return render_template("auth/onboarding.html")
 
-        org_slug = org_name.lower().replace(" ", "-")
-        org = Organization(name=org_name, slug=org_slug)
-        db.session.add(org)
-        db.session.flush()
+        org_slug = _unique_org_slug(org_name)
+        team_slug = _slugify(team_name, "team")[:50]
+        try:
+            org = Organization(name=org_name, slug=org_slug)
+            db.session.add(org)
+            db.session.flush()
 
-        team_slug = team_name.lower().replace(" ", "-")
-        team = Team(name=team_name, organization_id=org.id, slug=team_slug)
-        db.session.add(team)
-        db.session.flush()
+            team = Team(name=team_name, organization_id=org.id, slug=team_slug)
+            db.session.add(team)
+            db.session.flush()
 
-        current_user.organization_id = org.id
+            current_user.organization_id = org.id
 
-        membership = OrganizationMembership(
-            user_id=current_user.id, organization_id=org.id, is_gm=True
-        )
-        db.session.add(membership)
+            membership = OrganizationMembership(
+                user_id=current_user.id, organization_id=org.id, is_gm=True
+            )
+            db.session.add(membership)
 
-        ta = TeamAssignment(
-            user_id=current_user.id, team_id=team.id, is_coach=True
-        )
-        db.session.add(ta)
-        db.session.commit()
+            ta = TeamAssignment(
+                user_id=current_user.id, team_id=team.id, is_coach=True
+            )
+            db.session.add(ta)
+            db.session.commit()
+        except IntegrityError:
+            # A concurrent onboarding may have claimed the slug between the
+            # uniqueness check and the INSERT: leave no partial rows behind.
+            db.session.rollback()
+            flash(
+                "That organization could not be created. Please try again.",
+                "danger",
+            )
+            return render_template("auth/onboarding.html")
 
         session["current_team_id"] = team.id
         session["current_team_name"] = team.name
@@ -1157,6 +1193,10 @@ def delete_player(player_id):
     )
     if denied:
         return denied
+    # Remove dependent attendance rows first (no FK cascade on older DBs).
+    TrainingAttendance.query.filter_by(player_id=player.id).delete(
+        synchronize_session=False
+    )
     db.session.delete(player)
     db.session.commit()
     flash(f"Player {player.name} deleted.", "success")

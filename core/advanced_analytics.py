@@ -41,6 +41,7 @@ from core.utils import (
 )
 from core import utils as _utils
 from core import rust_analytics
+from core.nl_queries import is_played_minutes
 
 
 # =============================================================================
@@ -1385,64 +1386,48 @@ class AnalyticsEngine:
                 q = q.filter(Game.game_type == "Playoff")
             return q
 
-        query = db.session.query(
-            func.count(PlayerStat.id).label("games"),
-            func.sum(PlayerStat.points).label("points"),
-            func.sum(PlayerStat.fgm).label("fgm"),
-            func.sum(PlayerStat.fga).label("fga"),
-            func.sum(PlayerStat.tpm).label("tpm"),
-            func.sum(PlayerStat.tpa).label("tpa"),
-            func.sum(PlayerStat.ftm).label("ftm"),
-            func.sum(PlayerStat.fta).label("fta"),
-            func.sum(PlayerStat.reb).label("reb"),
-            func.sum(PlayerStat.oreb).label("oreb"),
-            func.sum(PlayerStat.dreb).label("dreb"),
-            func.sum(PlayerStat.ast).label("ast"),
-            func.sum(PlayerStat.stl).label("stl"),
-            func.sum(PlayerStat.blk).label("blk"),
-            func.sum(PlayerStat.tov).label("tov"),
-            func.sum(PlayerStat.pf).label("pf"),
-            func.sum(PlayerStat.plus_minus).label("plus_minus"),
-        ).filter(PlayerStat.player_name == player_name)
-
         needs_game_join = (
             game_type in ("Season", "Friendly", "Playoff") or team_id is not None
         )
+        stats_query = db.session.query(PlayerStat).filter(
+            PlayerStat.player_name == player_name
+        )
         if needs_game_join:
-            query = query.join(Game, PlayerStat.game_id == Game.id)
+            stats_query = stats_query.join(Game, PlayerStat.game_id == Game.id)
             if game_type == "Season":
-                query = query.filter(Game.game_type == "Season")
+                stats_query = stats_query.filter(Game.game_type == "Season")
             elif game_type == "Friendly":
-                query = query.filter(Game.game_type == "Friendly")
+                stats_query = stats_query.filter(Game.game_type == "Friendly")
             elif game_type == "Playoff":
-                query = query.filter(Game.game_type == "Playoff")
+                stats_query = stats_query.filter(Game.game_type == "Playoff")
             if team_id is not None:
-                query = query.filter(Game.team_id == team_id)
+                stats_query = stats_query.filter(Game.team_id == team_id)
 
-        result = query.first()
-
-        if not result or result.games == 0:
+        played_stats = [
+            s for s in stats_query.all() if is_played_minutes(s.minutes)
+        ]
+        if not played_stats:
             return {}
 
-        games = result.games
+        games = len(played_stats)
         totals = {
             "games": games,
-            "points": result.points or 0,
-            "fgm": result.fgm or 0,
-            "fga": result.fga or 0,
-            "tpm": result.tpm or 0,
-            "tpa": result.tpa or 0,
-            "ftm": result.ftm or 0,
-            "fta": result.fta or 0,
-            "reb": result.reb or 0,
-            "oreb": result.oreb or 0,
-            "dreb": result.dreb or 0,
-            "ast": result.ast or 0,
-            "stl": result.stl or 0,
-            "blk": result.blk or 0,
-            "tov": result.tov or 0,
-            "pf": result.pf or 0,
-            "plus_minus": result.plus_minus or 0,
+            "points": sum(s.points or 0 for s in played_stats),
+            "fgm": sum(s.fgm or 0 for s in played_stats),
+            "fga": sum(s.fga or 0 for s in played_stats),
+            "tpm": sum(s.tpm or 0 for s in played_stats),
+            "tpa": sum(s.tpa or 0 for s in played_stats),
+            "ftm": sum(s.ftm or 0 for s in played_stats),
+            "fta": sum(s.fta or 0 for s in played_stats),
+            "reb": sum(s.reb or 0 for s in played_stats),
+            "oreb": sum(s.oreb or 0 for s in played_stats),
+            "dreb": sum(s.dreb or 0 for s in played_stats),
+            "ast": sum(s.ast or 0 for s in played_stats),
+            "stl": sum(s.stl or 0 for s in played_stats),
+            "blk": sum(s.blk or 0 for s in played_stats),
+            "tov": sum(s.tov or 0 for s in played_stats),
+            "pf": sum(s.pf or 0 for s in played_stats),
+            "plus_minus": sum(s.plus_minus or 0 for s in played_stats),
         }
 
         # Calculate advanced metrics
@@ -1466,18 +1451,9 @@ class AnalyticsEngine:
         )
         totals["possessions"] = round(player_poss, 1)
 
-        minute_rows = [
-            row[0]
-            for row in _apply_scope(
-                db.session.query(PlayerStat.minutes)
-                .join(Game, PlayerStat.game_id == Game.id)
-                .filter(PlayerStat.player_name == player_name)
-            ).all()
-        ]
-        if any(m not in (None, "") for m in minute_rows):
-            minutes = sum(parse_minutes(m) for m in minute_rows if m)
-        else:
-            minutes = games * 25
+        minutes = sum(
+            parse_minutes(s.minutes) for s in played_stats if s.minutes
+        )
 
         team_scoped = _apply_scope(
             db.session.query(

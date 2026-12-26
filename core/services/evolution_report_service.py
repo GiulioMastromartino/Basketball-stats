@@ -7,6 +7,7 @@ including database queries, event processing, and metrics calculation.
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -191,23 +192,51 @@ class EvolutionReportService:
                     "plus_minus": 0,
                 }
 
+        def _finite_points(value: Any) -> Optional[int]:
+            if isinstance(value, bool):
+                return None
+            if isinstance(value, int):
+                return value
+            if isinstance(value, float):
+                if not math.isfinite(value):
+                    return None
+                try:
+                    return int(value)
+                except (ValueError, OverflowError):
+                    return None
+            if isinstance(value, str) and value.strip().isdigit():
+                try:
+                    return int(value.strip())
+                except (ValueError, OverflowError):
+                    return None
+            return None
+
         def _parse_detail(detail: Any) -> Dict:
-            if detail is None:
+            if detail is None or isinstance(detail, bool):
                 return {}
             if isinstance(detail, dict):
                 return detail
+            if isinstance(detail, (int, float)):
+                points = _finite_points(detail)
+                return {"points": points} if points is not None else {}
             if isinstance(detail, str):
+                text = detail.strip()
+                if not text:
+                    return {}
                 try:
-                    parsed = json.loads(detail)
-                    return parsed if isinstance(parsed, dict) else {}
-                except (json.JSONDecodeError, ValueError):
+                    parsed = json.loads(text)
+                except (json.JSONDecodeError, ValueError, TypeError):
                     try:
                         import ast
 
-                        parsed = ast.literal_eval(detail)
-                        return parsed if isinstance(parsed, dict) else {}
-                    except (ValueError, SyntaxError):
+                        parsed = ast.literal_eval(text)
+                    except (ValueError, SyntaxError, TypeError):
                         return {}
+                if isinstance(parsed, dict):
+                    return parsed
+                points = _finite_points(parsed)
+                if points is not None:
+                    return {"points": points}
             return {}
 
         def _create_team_snapshot(
@@ -297,11 +326,63 @@ class EvolutionReportService:
 
         prev_quarter = None
 
-        for event in events:
+        def _quarter_start_seconds(quarter_no: int) -> int:
+            q = max(1, int(quarter_no))
+            if q <= 4:
+                return (q - 1) * 600
+            # Overtime periods are 5 minutes: Q5 starts at 2400, Q6 at 2700...
+            return 2400 + (q - 5) * 300
+
+        def _event_game_seconds(event, quarter: int) -> int:
+            """Normalize an event's elapsed time, deriving a quarter start when absent."""
+            raw_seconds = getattr(event, "game_seconds", None)
+            if raw_seconds is not None:
+                try:
+                    seconds = int(raw_seconds)
+                except (TypeError, ValueError):
+                    seconds = None
+                if seconds is not None:
+                    return max(0, seconds)
+            try:
+                quarter_no = int(quarter or 1)
+            except (TypeError, ValueError):
+                quarter_no = 1
+            return max(0, _quarter_start_seconds(quarter_no))
+
+        # Resolve every event's time/quarter first, then process in
+        # chronological order (stable by original index on equal timestamps).
+        resolved_events = []
+        for order_index, event in enumerate(events):
+            try:
+                event_quarter = int(event.quarter or 1)
+            except (TypeError, ValueError):
+                event_quarter = 1
+            if event_quarter < 1:
+                event_quarter = 1
+            resolved_events.append(
+                (
+                    _event_game_seconds(event, event_quarter),
+                    order_index,
+                    event,
+                    event_quarter,
+                )
+            )
+        resolved_events.sort(key=lambda item: (item[0], item[1]))
+
+        # Opening 0-0 baseline snapshot (mirrors schema 4) so quarter
+        # summaries and the timeline include events from the very first
+        # tick instead of treating the first recorded event as the start.
+        first_seconds, _, _first_event, opening_quarter = resolved_events[0]
+        opening_time = min(_quarter_start_seconds(opening_quarter), first_seconds)
+        opening_clock = "10:00" if opening_quarter <= 4 else "05:00"
+        _save_snapshot(opening_time, opening_quarter, opening_clock)
+        # Keep the snapshot-interval cadence anchored to the first recorded
+        # event as before; the opening baseline is an extra leading point.
+        last_snapshot_time = -snapshot_interval
+
+        for game_seconds, _order_index, event, quarter in resolved_events:
             event_type = event.event_type or ""
             player_name = event.player_name
-            quarter = event.quarter or 1
-            game_seconds = event.game_seconds if event.game_seconds is not None else 0
             time_remaining = event.time_remaining or "10:00"
             detail = _parse_detail(event.detail)
             shot_attempt = event.shot_attempt or ""
@@ -410,18 +491,8 @@ class EvolutionReportService:
                     player_totals[player_name]["pf"] += 1
 
             elif event_type == "OPP_SCORE":
-                points = 0
-                if isinstance(detail, dict):
-                    points = detail.get("points", 0)
-                elif isinstance(detail, str):
-                    try:
-                        points = int(detail)
-                    except (ValueError, TypeError):
-                        points = 2
-                elif isinstance(detail, (int, float)):
-                    points = int(detail)
-                else:
-                    points = detail.get("points", 2) if detail else 2
+                raw_points = detail.get("points", 0) if isinstance(detail, dict) else detail
+                points = _finite_points(raw_points) or 0
                 opp_score += points
 
             elif event_type == "SUB_IN":
@@ -441,10 +512,8 @@ class EvolutionReportService:
             prev_quarter = quarter
 
         if not team_snapshots or not _snapshot_matches_current(team_snapshots[-1]):
-            final_seconds = events[-1].game_seconds if events else 2400
-            if final_seconds is None:
-                final_seconds = 2400
-            _save_snapshot(final_seconds + 1, current_quarter, "0:00")
+            last_seconds, _, _, last_quarter = resolved_events[-1]
+            _save_snapshot(last_seconds + 1, last_quarter, "0:00")
 
         return team_snapshots, player_snapshots
 

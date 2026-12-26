@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 from typing import Any, Dict, List, Optional, Tuple
 
 from core.evolution_report import EvolutionReport, PlayerSnapshot, TeamSnapshot
@@ -407,22 +408,64 @@ class Schema4EvolutionReportService:
         return Schema4EvolutionReportService._safe_int(detail.get("points")) or 0
 
     @staticmethod
+    def _finite_points(value: Any) -> Optional[int]:
+        """Return integer points for finite numeric values/digit strings."""
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value
+        if isinstance(value, float):
+            if not math.isfinite(value):
+                return None
+            try:
+                return int(value)
+            except (ValueError, OverflowError):
+                return None
+        if isinstance(value, str) and value.strip().isdigit():
+            try:
+                return int(value.strip())
+            except (ValueError, OverflowError):
+                return None
+        return None
+
+    @staticmethod
     def _parse_detail(detail: Any) -> Dict[str, Any]:
-        if detail is None:
+        """Parse detail payloads, normalizing bare finite numbers to points.
+
+        Legacy/schema exports may store OPP_SCORE.detail as a digit string
+        (``"2"``), an integer (``2``) or JSON numeric text; treat those as
+        ``{"points": n}``. Dict/JSON-dict payloads are returned unchanged;
+        non-finite numbers (NaN/Infinity) are rejected.
+        """
+        if detail is None or isinstance(detail, bool):
             return {}
         if isinstance(detail, dict):
             return detail
+        if isinstance(detail, (int, float)):
+            points = Schema4EvolutionReportService._finite_points(detail)
+            return {"points": points} if points is not None else {}
         if isinstance(detail, str):
-            try:
-                parsed = json.loads(detail)
-                return parsed if isinstance(parsed, dict) else {}
-            except (json.JSONDecodeError, ValueError):
-                pass
-            try:
-                parsed = ast.literal_eval(detail)
-                return parsed if isinstance(parsed, dict) else {}
-            except (ValueError, SyntaxError):
+            text = detail.strip()
+            if not text:
                 return {}
+            try:
+                parsed = json.loads(text)
+            except (json.JSONDecodeError, ValueError, TypeError):
+                parsed = None
+            if isinstance(parsed, dict):
+                return parsed
+            points = Schema4EvolutionReportService._finite_points(parsed)
+            if points is not None:
+                return {"points": points}
+            try:
+                parsed = ast.literal_eval(text)
+            except (ValueError, SyntaxError, TypeError):
+                return {}
+            if isinstance(parsed, dict):
+                return parsed
+            points = Schema4EvolutionReportService._finite_points(parsed)
+            if points is not None:
+                return {"points": points}
         return {}
 
     @staticmethod
@@ -431,10 +474,10 @@ class Schema4EvolutionReportService:
             return None
         try:
             return int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             try:
                 return int(float(value))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return None
 
     @staticmethod
