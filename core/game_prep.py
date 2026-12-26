@@ -965,10 +965,12 @@ def _build_sources(external, our, opponent_tracked):
         matches = provider_matches.get(provider) or []
         if matches:
             best = matches[0]
-            detail = (
-                f"{best.get('competition') or label} "
-                f"({best.get('season') or 'season n/a'})"
-            )
+            competition = best.get("competition") or label
+            season = best.get("season") or ""
+            if season and season not in competition:
+                detail = f"{competition} ({season})"
+            else:
+                detail = competition
             available = True
         elif provider in external.get("providers_seen", []):
             detail = "synced, no fixture for this opponent"

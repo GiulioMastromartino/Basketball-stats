@@ -6,51 +6,54 @@
         <style>
             @page {
                 size: A4;
-                margin: 1cm;
+                margin: 0.75cm 0.9cm 0.65cm 0.9cm;
             }
             * { box-sizing: border-box; }
             body {
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
                 color: #1a202c;
-                line-height: 1.42;
-                font-size: 10px;
+                line-height: 1.35;
+                font-size: 9.5px;
                 margin: 0;
             }
             .header-container {
                 display: flex;
                 justify-content: space-between;
                 align-items: flex-start;
-                border-bottom: 3px solid #0f4c5c;
-                padding-bottom: 8px;
-                margin-bottom: 10px;
+                border-bottom: 2.5px solid #0f4c5c;
+                padding-bottom: 6px;
+                margin-bottom: 7px;
             }
             .header-left h1 {
                 margin: 0;
-                font-size: 21px;
+                font-size: 20px;
                 letter-spacing: 0.02em;
                 color: #0f4c5c;
+                line-height: 1.1;
             }
             .header-left .sub {
-                font-size: 12px;
+                font-size: 11.5px;
                 margin-top: 2px;
                 color: #4a5568;
                 font-weight: 600;
             }
             .header-right {
                 text-align: right;
-                font-size: 9px;
+                font-size: 8.5px;
                 color: #718096;
+                line-height: 1.4;
             }
             .badge {
                 display: inline-block;
-                padding: 2px 8px;
+                padding: 0.5px 4px;
                 border-radius: 999px;
-                font-size: 8px;
+                font-size: 6.4px;
                 font-weight: 700;
                 text-transform: uppercase;
-                letter-spacing: 0.05em;
-                margin-left: 4px;
+                letter-spacing: 0.02em;
+                margin: 0 1.5px 1px 0;
                 vertical-align: middle;
+                white-space: nowrap;
             }
             .badge-complete { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
             .badge-shooter { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
@@ -60,82 +63,92 @@
             .badge-neutral { background: #f1f5f9; color: #475569; }
             .sources {
                 display: flex;
-                gap: 8px;
-                margin-bottom: 10px;
+                gap: 7px;
+                margin-bottom: 7px;
             }
             .source-chip {
-                flex: 1;
+                flex: 1 1 0;
+                min-width: 0;
                 border: 1px solid #e2e8f0;
                 background: #f8fafc;
                 border-radius: 5px;
-                padding: 6px 8px;
+                padding: 4px 7px;
             }
             .source-chip .name {
                 font-weight: 700;
-                font-size: 9px;
+                font-size: 8px;
                 text-transform: uppercase;
                 letter-spacing: 0.05em;
                 color: #334155;
             }
             .source-chip .detail {
-                font-size: 8.5px;
+                font-size: 8px;
                 color: #64748b;
                 margin-top: 1px;
+                line-height: 1.25;
             }
             .dot {
                 display: inline-block;
-                width: 7px;
-                height: 7px;
+                width: 6px;
+                height: 6px;
                 border-radius: 50%;
-                margin-right: 5px;
+                margin-right: 4px;
+                vertical-align: middle;
             }
             .dot-on { background: #16a34a; }
             .dot-off { background: #cbd5e1; }
             .section-title {
                 background: #0f4c5c;
                 color: #fff;
-                padding: 4px 9px;
-                font-size: 11px;
+                padding: 2px 8px;
+                font-size: 9.6px;
                 font-weight: 700;
-                margin: 12px 0 6px 0;
+                margin: 5px 0 2px 0;
                 border-radius: 4px;
                 letter-spacing: 0.02em;
+                page-break-after: avoid;
+                break-after: avoid;
             }
             .section-title .aside {
                 float: right;
-                font-size: 8px;
+                font-size: 7.5px;
                 font-weight: 400;
                 opacity: 0.85;
                 text-transform: uppercase;
                 letter-spacing: 0.05em;
-                padding-top: 2px;
+                padding-top: 1px;
             }
             .notes {
                 background: #f0fdfa;
                 border: 1px solid #99f6e4;
-                border-radius: 6px;
-                padding: 7px 10px 7px 22px;
-                margin-bottom: 4px;
+                border-radius: 5px;
+                padding: 2px 8px 2px 18px;
+                margin: 0 0 1px 0;
+                column-count: 2;
+                column-gap: 14px;
             }
             .notes li {
-                margin-bottom: 2px;
-                font-size: 9.5px;
+                margin-bottom: 1px;
+                font-size: 8px;
+                line-height: 1.2;
+                break-inside: avoid;
             }
             .kpi-grid {
-                display: grid;
-                grid-template-columns: repeat(6, 1fr);
-                gap: 6px;
-                margin-bottom: 7px;
+                display: flex;
+                gap: 5px;
+                margin-bottom: 5px;
             }
             .kpi {
+                flex: 1 1 0;
+                min-width: 0;
                 border: 1px solid #e2e8f0;
                 border-radius: 5px;
                 background: #f8fafc;
-                padding: 5px 6px;
+                padding: 4px 5px;
                 text-align: center;
             }
             .kpi .label {
-                font-size: 7.5px;
+                font-size: 7px;
                 text-transform: uppercase;
                 letter-spacing: 0.06em;
                 color: #64748b;
@@ -144,36 +157,45 @@
                 font-size: 15px;
                 font-weight: 800;
                 color: #0f4c5c;
-                line-height: 1.15;
+                line-height: 1.1;
             }
             .kpi .sub {
-                font-size: 7.5px;
+                font-size: 7px;
                 color: #64748b;
             }
             table {
                 width: 100%;
+                table-layout: fixed;
                 border-collapse: collapse;
-                font-size: 8.5px;
-                margin-bottom: 6px;
+                font-size: 8px;
+                margin-bottom: 3px;
             }
             th {
                 background: #e2e8f0;
                 color: #334155;
                 text-align: center;
-                padding: 3px 4px;
+                padding: 2px 3px;
                 border-bottom: 1.5px solid #94a3b8;
                 font-weight: 700;
-                font-size: 7.5px;
+                font-size: 6.8px;
                 text-transform: uppercase;
-                letter-spacing: 0.03em;
+                letter-spacing: 0.02em;
+                line-height: 1.12;
+                vertical-align: bottom;
             }
             td {
-                padding: 3px 4px;
+                padding: 1.7px 3px;
                 border-bottom: 1px solid #e2e8f0;
                 text-align: center;
+                vertical-align: middle;
+                line-height: 1.2;
+                word-wrap: break-word;
+                overflow-wrap: break-word;
             }
+            tr { page-break-inside: avoid; break-inside: avoid; }
+            thead { display: table-header-group; }
             td.left, th.left { text-align: left; }
-            td.player { text-align: left; font-weight: 600; white-space: nowrap; }
+            td.player { text-align: left; font-weight: 600; }
             tr:nth-child(even) td { background: #f8fafc; }
             .result-W { color: #15803d; font-weight: 800; }
             .result-L { color: #b91c1c; font-weight: 800; }
@@ -182,40 +204,44 @@
                 background: #f8fafc;
                 border: 1px dashed #cbd5e1;
                 border-radius: 5px;
-                padding: 6px 8px;
+                padding: 5px 7px;
                 color: #64748b;
                 font-style: italic;
-                margin-bottom: 5px;
-                font-size: 9px;
+                margin-bottom: 4px;
+                font-size: 8.5px;
             }
             .two-col {
                 display: flex;
-                gap: 10px;
+                gap: 8px;
+                align-items: stretch;
             }
-            .col { flex: 1; }
+            .col { flex: 1 1 0; min-width: 0; }
+            .two-col--snapshot > .col:first-child { flex: 1.15 1 0; }
+            .two-col--zones > .col:first-child { flex: 1.2 1 0; }
+            .two-col--h2h > .col:first-child { flex: 0 0 37%; }
             .panel {
                 border: 1px solid #e2e8f0;
                 border-radius: 5px;
-                padding: 6px 8px;
+                padding: 3px 6px;
                 background: #fff;
             }
+            .panel + .panel { margin-top: 5px; }
             .panel-title {
-                font-size: 8px;
+                font-size: 7.5px;
                 text-transform: uppercase;
                 letter-spacing: 0.06em;
                 color: #64748b;
                 font-weight: 700;
-                margin-bottom: 4px;
+                margin-bottom: 2px;
             }
-            .form-chips { margin-bottom: 5px; }
+            .form-chips { margin-bottom: 4px; }
             .form-chip {
                 display: inline-block;
-                padding: 1px 6px;
+                padding: 1px 5px;
                 border-radius: 4px;
-                font-size: 8px;
+                font-size: 7.5px;
                 font-weight: 700;
-                margin-right: 3px;
-                margin-bottom: 3px;
+                margin: 0 3px 2px 0;
                 border: 1px solid #e2e8f0;
             }
             .form-chip.W { background: #dcfce7; color: #166534; border-color: #86efac; }
@@ -225,23 +251,31 @@
             .zone-cold { background: #fee2e2; color: #991b1b; font-weight: 700; }
             .zone-neutral { color: #64748b; }
             .muted { color: #64748b; }
-            .small { font-size: 8px; }
-            .zone-line { font-size: 8px; line-height: 1.35; }
+            .small { font-size: 7.5px; }
+            .zone-line { font-size: 7.6px; line-height: 1.3; }
+            .zone-cell { padding: 1.5px 2px; font-size: 7.2px; line-height: 1.15; }
+            .zone-cell .verdict { font-size: 6.2px; font-weight: 800; letter-spacing: 0.03em; }
+            .zone-cell .pct { font-weight: 700; }
+            .zone-cell .ma { font-size: 6.5px; }
+            .avg-strip { font-size: 7.8px; color: #334155; margin-bottom: 4px; line-height: 1.3; }
+            .avg-strip strong { color: #0f4c5c; }
             .footer-note {
-                margin-top: 10px;
-                padding-top: 6px;
+                margin-top: 4px;
+                padding-top: 3px;
                 border-top: 1px solid #e2e8f0;
-                font-size: 7.5px;
+                font-size: 6.4px;
                 color: #64748b;
-                line-height: 1.4;
+                line-height: 1.25;
             }
-            .keep-together { page-break-inside: avoid; }
+            .keep-together { page-break-inside: avoid; break-inside: avoid; }
             .fixture-box {
-                font-size: 9px;
-                line-height: 1.5;
+                font-size: 8.5px;
+                line-height: 1.45;
             }
             .fixture-box strong { color: #0f4c5c; }
-            .source-note { font-size: 8px; color: #64748b; margin: -3px 0 5px 0; }
+            .source-note { font-size: 7.5px; color: #64748b; margin: -2px 0 4px 0; line-height: 1.3; }
+            .tag-cell { line-height: 1.2; }
+            code { font-size: 7px; }
         </style>
     </head>
     <body>
@@ -321,17 +355,19 @@
             </div>
         </div>
 
-        <div class="two-col keep-together">
+        <div class="two-col two-col--snapshot keep-together">
             <div class="col">
                 <div class="panel">
                     <div class="panel-title">Recent form (latest first)</div>
                     {% if ext.form %}
-                    <div class="form-chips">
-                        {% for game in ext.form %}
-                        <span class="form-chip {{ game.result }}">{{ game.result }} {{ game.score }} {{ 'vs' if game.side == 'H' else '@' }} {{ game.opponent }}</span>
-                        {% endfor %}
-                    </div>
                     <table>
+                        <colgroup>
+                            <col style="width: 24%">
+                            <col style="width: 10%">
+                            <col style="width: 44%">
+                            <col style="width: 11%">
+                            <col style="width: 11%">
+                        </colgroup>
                         <thead>
                             <tr>
                                 <th class="left">Date</th>
@@ -372,10 +408,17 @@
                     <div class="muted">No scheduled fixture for this opponent in the synced snapshot.</div>
                     {% endif %}
                 </div>
-                <div class="panel" style="margin-top: 6px;">
+                <div class="panel">
                     <div class="panel-title">All synced sources for this opponent</div>
                     {% if external.matches %}
                     <table>
+                        <colgroup>
+                            <col style="width: 16%">
+                            <col style="width: 43%">
+                            <col style="width: 15%">
+                            <col style="width: 13%">
+                            <col style="width: 13%">
+                        </colgroup>
                         <thead>
                             <tr><th class="left">Source</th><th class="left">Competition</th><th>Season</th><th>Record</th><th>Finished</th></tr>
                         </thead>
@@ -411,9 +454,17 @@
             from <code>OPP_SCORE</code>/<code>OPP_MISS</code> and v2 AWAY events.
         </div>
         {% if opponent_tracked.zone_profile.has_data %}
-        <div class="two-col keep-together">
+        <div class="two-col two-col--zones keep-together">
             <div class="col">
                 <table>
+                    <colgroup>
+                        <col style="width: 30%">
+                        <col style="width: 14%">
+                        <col style="width: 12%">
+                        <col style="width: 11%">
+                        <col style="width: 11%">
+                        <col style="width: 22%">
+                    </colgroup>
                     <thead>
                         <tr>
                             <th class="left">Zone</th>
@@ -475,10 +526,22 @@
         {% endif %}
 
         {% if opponent_tracked.has_player_data %}
-        <table class="keep-together">
+        <table>
+            <colgroup>
+                <col style="width: 15%">
+                <col style="width: 4%">
+                <col style="width: 5%">
+                <col style="width: 5%">
+                <col style="width: 5%">
+                <col style="width: 9%">
+                <col style="width: 5%">
+                <col style="width: 5%">
+                <col style="width: 18%">
+                <col style="width: 29%">
+            </colgroup>
             <thead>
                 <tr>
-                    <th class="left">Tracked opponent player</th>
+                    <th class="left">Player</th>
                     <th>G</th>
                     <th>PTS/G</th>
                     <th>REB/G</th>
@@ -501,7 +564,7 @@
                     <td>{{ player.tpm_pg }} - {{ player.tpa_pg }}</td>
                     <td>{{ player.fg_pct }}%</td>
                     <td>{{ player.tp_pct }}%</td>
-                    <td class="left">
+                    <td class="left tag-cell">
                         {% for tag in player.tags %}
                         <span class="badge {{ 'badge-complete' if tag == 'Complete' else 'badge-shooter' }}">{{ tag }}</span>
                         {% endfor %}
@@ -537,7 +600,22 @@
             ({{ methodology.dimensions|map(attribute='label')|join(', ') }}).
             Shooter = {{ methodology.shooter_min_3pa_pg }}+ 3PA/g at {{ (methodology.shooter_min_3pa_rate * 100)|int }}%+ or {{ methodology.shooter_min_3pm_pg }}+ 3PM/g.
         </div>
-        <table class="keep-together">
+        <table>
+            <colgroup>
+                <col style="width: 16%">
+                <col style="width: 4%">
+                <col style="width: 5%">
+                <col style="width: 5.5%">
+                <col style="width: 5%">
+                <col style="width: 5%">
+                <col style="width: 5%">
+                <col style="width: 5%">
+                <col style="width: 8%">
+                <col style="width: 5%">
+                <col style="width: 5%">
+                <col style="width: 6.5%">
+                <col style="width: 25%">
+            </colgroup>
             <thead>
                 <tr>
                     <th class="left">Player</th>
@@ -570,7 +648,7 @@
                     <td>{{ player.tp_pct }}%</td>
                     <td>{{ player.ts_pct }}%</td>
                     <td>{{ player.gmsc_pg }}</td>
-                    <td class="left">
+                    <td class="left tag-cell">
                         {% for tag in player.tags %}
                         <span class="badge {{ 'badge-complete' if tag == 'Complete' else 'badge-shooter' }}">{{ tag }}</span>
                         {% endfor %}
@@ -594,32 +672,17 @@
         {% set zone_players = our.zone_players %}
         {% if zone_players %}
         <table class="keep-together">
+            <colgroup>
+                <col style="width: 18%">
+                <col style="width: 16.4%">
+                <col style="width: 16.4%">
+                <col style="width: 16.4%">
+                <col style="width: 16.4%">
+                <col style="width: 16.4%">
+            </colgroup>
             <thead>
                 <tr>
-                    <th class="left">Player</th>
-                    <th class="left">Shoots well</th>
-                    <th class="left">Does not shoot well</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for player in zone_players %}
-                <tr>
-                    <td class="player">{{ player.player_name }}</td>
-                    <td class="left zone-line">
-                        {% if player.hot_line %}<span class="zone-hot">{{ player.hot_line }}</span>{% else %}<span class="muted">— (no zone clears hot threshold)</span>{% endif %}
-                    </td>
-                    <td class="left zone-line">
-                        {% if player.cold_line %}<span class="zone-cold">{{ player.cold_line }}</span>{% else %}<span class="muted">— (no zone clears cold threshold)</span>{% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-
-        <table class="keep-together">
-            <thead>
-                <tr>
-                    <th class="left">Player · zone matrix</th>
+                    <th class="left">Player · zone</th>
                     {% for column in zone_players[0].zone_matrix %}
                     <th>{{ column.zone_label }}</th>
                     {% endfor %}
@@ -630,11 +693,11 @@
                 <tr>
                     <td class="player">{{ player.player_name }}</td>
                     {% for cell in player.zone_matrix %}
-                    <td class="{% if cell.row and cell.row.status == 'hot' %}zone-hot{% elif cell.row and cell.row.status == 'cold' %}zone-cold{% else %}zone-neutral{% endif %}">
+                    <td class="zone-cell {% if cell.row and cell.row.status == 'hot' %}zone-hot{% elif cell.row and cell.row.status == 'cold' %}zone-cold{% else %}zone-neutral{% endif %}">
                         {% if cell.row %}
-                        {{ cell.row.makes }}/{{ cell.row.attempts }} · {{ cell.row.fg_pct }}%
+                        {% if cell.row.status == 'hot' %}<span class="verdict">WELL</span> {% elif cell.row.status == 'cold' %}<span class="verdict">NOT</span> {% endif %}<span class="pct">{{ cell.row.fg_pct }}%</span> <span class="ma">({{ cell.row.makes }}/{{ cell.row.attempts }})</span>
                         {% else %}
-                        —
+                        <span class="muted">—</span>
                         {% endif %}
                     </td>
                     {% endfor %}
@@ -643,11 +706,10 @@
             </tbody>
         </table>
         <div class="small muted">
-            Zone expected values (PPS): Rim {{ methodology.zone_values.Rim }}, Paint {{ methodology.zone_values.Paint }},
+            Green = shoots well and red = does not shoot well (zone PPS {{ methodology.hot_zone_delta }}+ above/below
+            expected: Rim {{ methodology.zone_values.Rim }}, Paint {{ methodology.zone_values.Paint }},
             Midrange {{ methodology.zone_values.Midrange }}, Corner 3 {{ methodology.zone_values['Corner_3'] }},
-            Above-break 3 {{ methodology.zone_values['Above_Break_3'] }}.
-            A zone is marked well/not well when a player has at least {{ methodology.min_zone_attempts }} attempts
-            and is {{ methodology.hot_zone_delta }}+ PPS above/below expected.
+            Above-break 3 {{ methodology.zone_values['Above_Break_3'] }}); requires {{ methodology.min_zone_attempts }}+ attempts.
         </div>
         {% else %}
         <div class="insufficient">insufficient data &mdash; no located ShotEvent rows for our players in the selected games (shot charting needed for zone breakdown).</div>
@@ -658,10 +720,16 @@
             <span class="aside">Local DB · last {{ scout.limit }} meeting(s)</span>
         </div>
         {% if scout.has_data %}
-        <div class="two-col keep-together">
+        <div class="two-col two-col--h2h keep-together">
             <div class="col panel">
                 <div class="panel-title">Recent meetings · {{ scout.record.wins }}W-{{ scout.record.losses }}L</div>
                 <table>
+                    <colgroup>
+                        <col style="width: 36%">
+                        <col style="width: 20%">
+                        <col style="width: 20%">
+                        <col style="width: 24%">
+                    </colgroup>
                     <thead>
                         <tr><th class="left">Date</th><th>Team</th><th>Opp</th><th>Res</th></tr>
                     </thead>
@@ -680,28 +748,27 @@
             <div class="col panel">
                 <div class="panel-title">Our averages vs opponent</div>
                 {% if scout.averages %}
-                <table>
-                    <thead>
-                        <tr><th>PTS</th><th>FG%</th><th>3P%</th><th>FT%</th><th>REB</th><th>AST</th><th>TOV</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><strong>{{ scout.averages.pts }}</strong></td>
-                            <td>{{ scout.averages.fg_pct }}%</td>
-                            <td>{{ scout.averages.tp_pct }}%</td>
-                            <td>{{ scout.averages.ft_pct }}%</td>
-                            <td>{{ scout.averages.reb }}</td>
-                            <td>{{ scout.averages.ast }}</td>
-                            <td>{{ scout.averages.tov }}</td>
-                        </tr>
-                    </tbody>
-                </table>
+                <div class="avg-strip">
+                    <strong>{{ scout.averages.pts }}</strong> PTS ·
+                    {{ scout.averages.fg_pct }}% FG ·
+                    {{ scout.averages.tp_pct }}% 3P ·
+                    {{ scout.averages.ft_pct }}% FT ·
+                    {{ scout.averages.reb }} REB ·
+                    {{ scout.averages.ast }} AST ·
+                    {{ scout.averages.tov }} TOV
+                </div>
                 {% else %}
                 <div class="insufficient">insufficient data &mdash; no player stats recorded vs this opponent.</div>
                 {% endif %}
-                <div class="panel-title" style="margin-top: 6px;">Top performers vs opponent (Game Score)</div>
+                <div class="panel-title">Top performers vs opponent (Game Score)</div>
                 {% if scout.top_beaters %}
                 <table>
+                    <colgroup>
+                        <col style="width: 44%">
+                        <col style="width: 14%">
+                        <col style="width: 21%">
+                        <col style="width: 21%">
+                    </colgroup>
                     <thead>
                         <tr><th class="left">Player</th><th>Games</th><th>Avg GmSc</th><th>Avg PTS</th></tr>
                     </thead>
