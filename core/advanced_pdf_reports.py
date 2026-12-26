@@ -277,9 +277,34 @@ class AdvancedPDFReports:
         # Top performers
         top_performers = sorted(stats, key=lambda s: s.points, reverse=True)[:3]
 
-        # Shot chart
+        # Shot charts + opponent shot profile
+        from types import SimpleNamespace
+
+        from core.shot_stats import (
+            build_opponent_shot_profile,
+            build_team_shot_profile,
+        )
+        opponent_shooting = build_opponent_shot_profile(events)
+        team_shot_events = ShotEvent.query.filter_by(game_id=game_id).all()
+        team_shooting = build_team_shot_profile(team_shot_events, totals=team_totals)
         shot_chart = generate_team_shot_chart([game_id], db.session)
-        
+        opponent_shot_chart = ""
+        if opponent_shooting["has_located"]:
+            opponent_shot_chart = generate_shot_chart(
+                "Opponent",
+                None,
+                shots=[
+                    SimpleNamespace(
+                        x_loc=shot["x"],
+                        y_loc=shot["y"],
+                        result=shot["result"],
+                        shot_type=shot["shot_type"],
+                    )
+                    for shot in opponent_shooting["located_shots"]
+                ],
+                theme="light",
+            )
+
         html = render_template(
             "reports/visual_game_report.html",
             game=game,
@@ -290,6 +315,9 @@ class AdvancedPDFReports:
             four_factors=four_factors,
             top_performers=top_performers,
             shot_chart=shot_chart,
+            opponent_shooting=opponent_shooting,
+            opponent_shot_chart=opponent_shot_chart,
+            team_shooting=team_shooting,
             generated_date=datetime.now().strftime("%B %d, %Y"),
         )
 

@@ -2255,34 +2255,19 @@ class AnalyticsService:
             ),
         }
 
-        opponent_shots = GameEvent.query.filter(
-            GameEvent.game_id == game.id,
-            GameEvent.event_type.in_(["OPP_SCORE", "OPP_MISS"]),
-            GameEvent.x_loc.isnot(None),
-            GameEvent.y_loc.isnot(None),
-        ).all()
+        from core.shot_stats import (
+            build_opponent_shot_profile,
+            build_team_shot_profile,
+        )
 
-        opponent_shot_data = []
-        for s in opponent_shots:
-            if s.x_loc is None or s.y_loc is None:
-                continue
-            try:
-                shot_detail = json.loads(s.detail) if s.detail else {}
-            except (json.JSONDecodeError, TypeError):
-                shot_detail = {}
-            if not isinstance(shot_detail, dict):
-                shot_detail = {}
-            opponent_shot_data.append(
-                {
-                    "x": s.x_loc,
-                    "y": s.y_loc,
-                    "result": shot_detail.get("result", "made"),
-                    "shot_type": shot_detail.get("shot_type"),
-                    "quarter": s.quarter,
-                    "zone": s.zone if hasattr(s, "zone") else None,
-                    "points": shot_detail.get("points", 0) or 0,
-                }
-            )
+        game_events = (
+            GameEvent.query.filter_by(game_id=game.id)
+            .order_by(GameEvent.quarter, GameEvent.id)
+            .all()
+        )
+        opponent_shooting = build_opponent_shot_profile(game_events)
+        opponent_shot_data = opponent_shooting["located_shots"]
+        team_shooting = build_team_shot_profile(shot_events, totals=team_stats)
 
         try:
             top_game_lineups_off = LineupAnalytics.get_game_lineup_rankings(
@@ -2369,6 +2354,8 @@ class AnalyticsService:
             "stats": stats,
             "shot_events": shot_events,
             "opponent_shots": opponent_shot_data,
+            "opponent_shooting": opponent_shooting,
+            "team_shooting": team_shooting,
             "plays_data": plays_data,
             "plays_players_data": plays_players_data,
             "players_plays_data": players_plays_data,

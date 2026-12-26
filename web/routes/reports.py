@@ -264,6 +264,44 @@ def advanced_game_summary_pdf(game_id):
         GameEvent.query.filter_by(game_id=game_id).order_by(GameEvent.timestamp).all()
     )
 
+    from core.shot_stats import build_opponent_shot_profile
+    opponent_shooting = build_opponent_shot_profile(events)
+    opp_shots = [
+        {"x": s["x"], "y": s["y"], "made": s["made"]}
+        for s in opponent_shooting["located_shots"]
+    ]
+    if opponent_shooting["has_data"]:
+        opp_orb = sum(
+            1 for event in events
+            if str(getattr(event, "event_type", "") or "").upper() == "OPP_OREB"
+        )
+        opp_drb = opp_box.drb if opp_box is not None else sum(
+            s.oreb or 0 for s in stats
+        )
+        opp_box = TeamBox(
+            pts=opponent_shooting["points"],
+            fgm=opponent_shooting["fgm"],
+            fga=opponent_shooting["fga"],
+            tpm=opponent_shooting["tpm"],
+            tpa=opponent_shooting["tpa"],
+            ftm=opponent_shooting["ftm"],
+            fta=opponent_shooting["fta"],
+            orb=opp_orb,
+            drb=opp_drb,
+            trb=opp_orb + opp_drb,
+            ast=0,
+            stl=0,
+            blk=0,
+            tov=0,
+        )
+        team_poss = calculate_possessions(
+            team_box.fga, team_box.fta, team_box.orb, team_box.tov
+        )
+        opp_poss = calculate_possessions(
+            opp_box.fga, opp_box.fta, opp_box.orb, opp_box.tov
+        )
+        pace = (team_poss + opp_poss) / 2 if (team_poss + opp_poss) > 0 else team_poss
+
     quarterly_stats = _build_quarterly_stats(events, game)
 
     clutch_stats = ClutchPerformance.get_clutch_stats(game_id)
@@ -288,7 +326,7 @@ def advanced_game_summary_pdf(game_id):
         players=players,
         team_minutes_total=team_minutes_total,
         team_shots=team_shots,
-        opp_shots=[],
+        opp_shots=opp_shots,
     )
 
     html = render_template(
@@ -296,6 +334,7 @@ def advanced_game_summary_pdf(game_id):
         game=game_meta,
         report=report,
         zone_stats=dict(zone_stats),
+        opponent_shooting=opponent_shooting,
         quarterly_stats=quarterly_stats,
         clutch_stats=clutch_stats,
     )

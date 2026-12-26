@@ -1541,6 +1541,34 @@ def generate_game_pdf_bytes(game_id, team_id=None):
         team_stats["fgm"], team_stats["tpm"], team_stats["fga"]
     )
 
+    from types import SimpleNamespace
+
+    from core.shot_stats import (
+        build_opponent_shot_profile,
+        build_team_shot_profile,
+    )
+
+    opponent_shooting = build_opponent_shot_profile(events)
+    team_shot_events = ShotEvent.query.filter_by(game_id=game_id).all()
+    team_shooting = build_team_shot_profile(team_shot_events, totals=team_stats)
+    opponent_shot_chart = ""
+    if opponent_shooting["has_located"]:
+        opponent_sql_objects = [
+            SimpleNamespace(
+                x_loc=shot["x"],
+                y_loc=shot["y"],
+                result=shot["result"],
+                shot_type=shot["shot_type"],
+            )
+            for shot in opponent_shooting["located_shots"]
+        ]
+        opponent_shot_chart = generate_shot_chart(
+            "Opponent",
+            None,
+            shots=opponent_sql_objects,
+            theme="light",
+        )
+
     try:
         top_lineups_off = LineupAnalytics.get_game_lineup_rankings(
             game_id,
@@ -1651,6 +1679,9 @@ def generate_game_pdf_bytes(game_id, team_id=None):
         team_stats=team_stats,
         team_aggregates=team_aggregates,
         shot_chart=shot_chart,
+        opponent_shooting=opponent_shooting,
+        opponent_shot_chart=opponent_shot_chart,
+        team_shooting=team_shooting,
         plays_data=plays_data,
         plays_players_data=plays_players_data,
         players_plays_data=players_plays_data,

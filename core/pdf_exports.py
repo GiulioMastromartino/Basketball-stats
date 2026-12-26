@@ -173,6 +173,10 @@ class PlaysBasedPDFGenerator:
         story.extend(self._generate_shot_events_analysis(game))
         story.append(Spacer(1, 0.2 * self.inch))
 
+        # Opponent Shot Profile (maps, zones, eFG%/TS%)
+        story.extend(self._generate_opponent_shot_analysis(game))
+        story.append(Spacer(1, 0.2 * self.inch))
+
         # Player Analysis Section - NEW
         story.extend(self._generate_player_analysis_section(game))
         story.append(Spacer(1, 0.2 * self.inch))
@@ -395,6 +399,116 @@ class PlaysBasedPDFGenerator:
             ('GRID', (0, 0), (-1, -1), 1, self.colors.black)
         ]))
         story.append(shot_table)
+        return story
+
+    def _generate_opponent_shot_analysis(self, game):
+        """Opponent shot profile: map, zone splits and shooting efficiency."""
+        import base64
+        from types import SimpleNamespace
+
+        from reportlab.platypus import Image, Paragraph, Spacer, Table, TableStyle
+
+        from core.charts import generate_shot_chart
+        from core.shot_stats import build_opponent_shot_profile
+
+        story = [
+            Paragraph("Opponent Shot Profile", self.styles['SectionHeading'])
+        ]
+        events = (
+            GameEvent.query.filter_by(game_id=game.id)
+            .order_by(GameEvent.timestamp)
+            .all()
+        )
+        profile = build_opponent_shot_profile(events)
+        if not profile["has_data"]:
+            story.append(Paragraph(
+                "No tracked opponent shot events for this game.",
+                self.styles['CustomBodyText'],
+            ))
+            return story
+
+        summary_rows = [
+            ["Metric", "Value"],
+            ["Tracked points", f"{profile['points']} (final {game.opponent_score})"],
+            ["FG", f"{profile['fgm']}/{profile['fga']} ({profile['fg_pct']:.1f}%)"],
+            ["2PT", f"{profile['two_made']}/{profile['two_att']} ({profile['two_pct']:.1f}%)"],
+            ["3PT", f"{profile['tpm']}/{profile['tpa']} ({profile['tp_pct']:.1f}%)"],
+            ["FT", f"{profile['ftm']}/{profile['fta']} ({profile['ft_pct']:.1f}%)"],
+            ["eFG%", f"{profile['efg_pct']:.1f}%"],
+            ["TS%", f"{profile['ts_pct']:.1f}%"],
+            ["PPS", f"{profile['pps']:.2f}"],
+            ["3PA rate / FTA rate", f"{profile['three_pt_rate_pct']:.1f}% / {profile['ft_rate_pct']:.1f}%"],
+        ]
+        summary_table = Table(summary_rows, colWidths=[2.4 * self.inch, 3.6 * self.inch])
+        summary_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), self.colors.HexColor('#208dd1')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), self.colors.whitesmoke),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('GRID', (0, 0), (-1, -1), 0.5, self.colors.grey),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('TOPPADDING', (0, 0), (-1, -1), 3),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+        ]))
+        story.append(summary_table)
+        story.append(Spacer(1, 0.12 * self.inch))
+
+        zone_rows = [["Zone", "M/A", "FG%", "PPS", "Share"]]
+        for zone in profile["zone_rows"]:
+            zone_rows.append([
+                zone["label"],
+                f"{zone['made']}/{zone['att']}",
+                f"{zone['fg_pct']:.1f}%",
+                f"{zone['pps']:.2f}",
+                f"{zone['share']:.1f}%",
+            ])
+        zone_table = Table(
+            zone_rows,
+            colWidths=[1.5 * self.inch, 1.2 * self.inch, 1.1 * self.inch,
+                       1.1 * self.inch, 1.1 * self.inch],
+        )
+        zone_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), self.colors.HexColor('#2c3e50')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), self.colors.whitesmoke),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('GRID', (0, 0), (-1, -1), 0.5, self.colors.grey),
+            ('ALIGN', (0, 0), (0, -1), 'LEFT'),
+            ('ALIGN', (1, 0), (-1, -1), 'CENTER'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('TOPPADDING', (0, 0), (-1, -1), 3),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+        ]))
+        story.append(zone_table)
+
+        if profile["has_located"]:
+            try:
+                chart_b64 = generate_shot_chart(
+                    "Opponent",
+                    None,
+                    shots=[
+                        SimpleNamespace(
+                            x_loc=shot["x"],
+                            y_loc=shot["y"],
+                            result=shot["result"],
+                            shot_type=shot["shot_type"],
+                        )
+                        for shot in profile["located_shots"]
+                    ],
+                    theme="light",
+                )
+                if chart_b64:
+                    chart_io = BytesIO(base64.b64decode(chart_b64))
+                    story.append(Spacer(1, 0.1 * self.inch))
+                    story.append(Image(chart_io, width=4.2 * self.inch,
+                                       height=4.32 * self.inch))
+            except Exception:
+                pass
+        story.append(Paragraph(
+            "Zone rows count located attempts only. "
+            "Unlocated attempts count in eFG%/TS%. "
+            "eFG% = (FGM + 0.5 x 3PM) / FGA; TS% = PTS / (2 x (FGA + 0.44 x FTA)).",
+            self.styles['CustomBodyText'],
+        ))
         return story
 
     def _generate_player_analysis_section(self, game):
