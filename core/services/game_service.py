@@ -585,24 +585,42 @@ def _derive_timeline_from_quarter_clock(
 
 
 def _parse_detail_dict(detail: Any) -> Dict[str, Any]:
-    """Parse detail payloads stored as dict/JSON/stringified dict."""
-    if detail is None:
+    """Parse detail payloads stored as dict/JSON/string/number.
+
+    Legacy exports may store a bare numeric detail on OPP_SCORE events
+    (e.g. ``"2"`` or ``2`` meaning two points); normalize those to
+    ``{"points": n}`` so downstream score reconstruction counts them.
+    """
+    if detail is None or isinstance(detail, bool):
         return {}
     if isinstance(detail, dict):
         return detail
+    if isinstance(detail, (int, float)):
+        return {"points": int(detail)}
     if isinstance(detail, str):
+        text = detail.strip()
+        if not text:
+            return {}
         try:
-            parsed = json.loads(detail)
-            return parsed if isinstance(parsed, dict) else {}
-        except (json.JSONDecodeError, ValueError):
-            pass
+            parsed = json.loads(text)
+        except (json.JSONDecodeError, ValueError, TypeError):
+            parsed = None
+        if isinstance(parsed, dict):
+            return parsed
+        if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
+            return {"points": int(parsed)}
+        if isinstance(parsed, str) and parsed.strip().isdigit():
+            return {"points": int(parsed.strip())}
         try:
             import ast
 
-            parsed = ast.literal_eval(detail)
-            return parsed if isinstance(parsed, dict) else {}
-        except (ValueError, SyntaxError):
+            parsed = ast.literal_eval(text)
+        except (ValueError, SyntaxError, TypeError):
             return {}
+        if isinstance(parsed, dict):
+            return parsed
+        if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
+            return {"points": int(parsed)}
     return {}
 
 
@@ -934,38 +952,58 @@ def assign_possession_numbers(game_id: int) -> None:
 
     possession_number = 1
     last_ft_player = None
-    ft_possession_active = False
+    ft_trip_open = False
+    max_assigned = 0
 
     # Define ending events
     POSSESSION_ENDING = {"SHOT_2PT", "SHOT_3PT", "TURNOVER", "OPP_SCORE", "OPP_OREB"}
     FT_EVENTS = {"FT", "FT_MADE", "FT_MISS"}
+    NON_POSSESSION_EVENTS = {"SUB_IN", "SUB_OUT"}
 
     for event in events:
-        # 1. Start new possession for new FT trip BEFORE assignment
-        if event.event_type in FT_EVENTS:
-            if not ft_possession_active or event.player_name != last_ft_player:
-                if ft_possession_active or (not ft_possession_active and event.timestamp > events[0].timestamp):
-                   possession_number += 1
-                ft_possession_active = True
+        event_type = event.event_type
+
+        if event_type in FT_EVENTS:
+            if ft_trip_open and event.player_name == last_ft_player:
+                # Consecutive FT for the same shooter stays in this trip.
+                pass
+            elif ft_trip_open:
+                # A different FT shooter starts a new FT possession.
+                possession_number += 1
                 last_ft_player = event.player_name
-        else:
-            # Any non-FT event after a FT sequence ends that FT possession trip
-            if ft_possession_active and event.event_type not in ["SUB_IN", "SUB_OUT"]:
-                ft_possession_active = False
-                last_ft_player = None
+            else:
+                # Start an FT trip on the current (fresh) possession number:
+                # it is already 1 at tip-off or advanced after the previous
+                # possession-ending event, so do not increment here.
+                ft_trip_open = True
+                last_ft_player = event.player_name
+            event.possession_number = possession_number
+            max_assigned = max(max_assigned, possession_number)
+            continue
 
-        # 2. Assign current possession to the event
-        event.possession_number = possession_number
+        if event_type in NON_POSSESSION_EVENTS:
+            # Substitutions neither end a possession nor close an FT trip.
+            event.possession_number = possession_number
+            max_assigned = max(max_assigned, possession_number)
+            continue
 
-        # 3. Increment AFTER possession-ending event (except FT which handles it at start)
-        if event.event_type in POSSESSION_ENDING:
+        if ft_trip_open:
+            # First non-FT event after an FT trip belongs to the next
+            # possession; advance once now so the trip number is retired.
             possession_number += 1
-            ft_possession_active = False
+            ft_trip_open = False
             last_ft_player = None
+
+        event.possession_number = possession_number
+        max_assigned = max(max_assigned, possession_number)
+
+        # Increment after a possession-ending event (FT trips advance above).
+        if event_type in POSSESSION_ENDING:
+            possession_number += 1
 
     db.session.commit()
     current_app.logger.info(
-        f"Assigned {possession_number} possessions for game {game_id}"
+        f"Assigned {max_assigned} possessions for game {game_id}"
     )
 
 
