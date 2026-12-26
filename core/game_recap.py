@@ -59,12 +59,49 @@ def _parse_remaining_to_seconds(value):
         return None
 
 
+def _parse_legacy_detail_number(detail):
+    """Return a bare numeric legacy detail value, or None for dict/other shapes.
+
+    Older exports store OPP_SCORE/FT detail as a digit string (``"2"``), a
+    number (``2``) or JSON numeric text; those mean points/FT makes.
+    """
+    if detail is None or isinstance(detail, bool):
+        return None
+    if isinstance(detail, (int, float)):
+        return int(detail)
+    if not isinstance(detail, str):
+        return None
+    text = detail.strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text)
+    import ast
+    import json
+
+    for parser in (json.loads, ast.literal_eval):
+        try:
+            parsed = parser(text)
+        except (ValueError, SyntaxError, TypeError):
+            continue
+        if isinstance(parsed, bool):
+            continue
+        if isinstance(parsed, (int, float)):
+            return int(parsed)
+        if isinstance(parsed, str) and parsed.strip().isdigit():
+            return int(parsed.strip())
+    return None
+
+
 def _parse_detail_points(detail):
     """Extract opponent points from an OPP_SCORE detail payload."""
     if not detail:
         return 0
     if isinstance(detail, dict):
         return _safe_int(detail.get("points"), 0)
+    numeric = _parse_legacy_detail_number(detail)
+    if numeric is not None:
+        return numeric
     if isinstance(detail, str):
         import ast
         import json
@@ -74,7 +111,7 @@ def _parse_detail_points(detail):
                 parsed = parser(detail)
                 if isinstance(parsed, dict):
                     return _safe_int(parsed.get("points"), 0)
-            except (ValueError, SyntaxError):
+            except (ValueError, SyntaxError, TypeError):
                 continue
     return 0
 
@@ -84,6 +121,9 @@ def _parse_detail_ftm(detail):
         return 0
     if isinstance(detail, dict):
         return _safe_int(detail.get("ftm"), 0)
+    numeric = _parse_legacy_detail_number(detail)
+    if numeric is not None:
+        return numeric
     if isinstance(detail, str):
         import ast
         import json
@@ -93,7 +133,7 @@ def _parse_detail_ftm(detail):
                 parsed = parser(detail)
                 if isinstance(parsed, dict):
                     return _safe_int(parsed.get("ftm"), 0)
-            except (ValueError, SyntaxError):
+            except (ValueError, SyntaxError, TypeError):
                 continue
     return 0
 
