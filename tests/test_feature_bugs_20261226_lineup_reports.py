@@ -8,6 +8,7 @@ Covers:
 - FB-15: game-summary timeline clutch lineup covers the final 5 minutes and
   lead changes ignore ties.
 - FB-16: ``/api/advanced/zones`` must return bounds when ``x_min == 0``.
+- FB-13: ``/api/advanced/player/<name>/usage`` must exclude DNP rows.
 """
 
 import json
@@ -394,3 +395,107 @@ def test_advanced_zones_returns_bounds_with_zero_x_min(
         "y_max": 350.0,
     }
     assert zones["TestFT"]["bounds"] is None
+
+
+# ---------------------------------------------------------------------------
+# FB-13: /api/advanced/player/<name>/usage counts DNP rows as games
+# ---------------------------------------------------------------------------
+
+
+def _make_usage_game(db_session, team, date, opponent):
+    game = Game(
+        date=date,
+        opponent=opponent,
+        team_score=80,
+        opponent_score=70,
+        result="W",
+        game_type="Season",
+        sort_date=date,
+        source="MANUAL",
+        team_id=team.id,
+    )
+    db_session.add(game)
+    db_session.flush()
+    return game
+
+
+def _usage_stat(game_id, player_name, *, minutes, fga=0, fta=0, tov=0, points=0):
+    return PlayerStat(
+        game_id=game_id,
+        player_name=player_name,
+        minutes=minutes,
+        points=points,
+        fga=fga,
+        fta=fta,
+        tov=tov,
+    )
+
+
+def test_usage_endpoint_excludes_dnp_rows_and_matches_played_only(
+    auth_client, db_session, default_team
+):
+    g1 = _make_usage_game(db_session, default_team, "2026-01-01", "Usage Opp")
+    g2 = _make_usage_game(db_session, default_team, "2026-01-02", "Usage Opp")
+
+    db_session.add_all(
+        [
+            # G1: identical played lines for the DNP-case player and the
+            # played-only control.
+            _usage_stat(g1.id, "Usage DNP", minutes="30:00", fga=10, fta=2, tov=3, points=12),
+            _usage_stat(g1.id, "Usage Control", minutes="30:00", fga=10, fta=2, tov=3, points=12),
+            _usage_stat(g1.id, "Usage Teammate", minutes="30:00", fga=54, fta=11, tov=9, points=20),
+            # Missing-minutes variant: fallback must use played games only.
+            _usage_stat(g1.id, "No Minutes DNP", minutes=None, fga=10, fta=2, tov=3, points=12),
+            _usage_stat(g1.id, "No Minutes Control", minutes=None, fga=10, fta=2, tov=3, points=12),
+            # G2: DNP rows for both DNP-case players; teammate played.
+            _usage_stat(g2.id, "Usage DNP", minutes="00:00"),
+            _usage_stat(g2.id, "No Minutes DNP", minutes="00:00"),
+            _usage_stat(g2.id, "Usage Teammate", minutes="30:00", fga=54, fta=11, tov=9, points=20),
+            # All-DNP player: must behave like a player with no games.
+            _usage_stat(g2.id, "Bench Only", minutes="00:00"),
+        ]
+    )
+    db_session.commit()
+
+    dnp = auth_client.get("/api/advanced/player/Usage%20DNP/usage")
+    control = auth_client.get("/api/advanced/player/Usage%20Control/usage")
+    assert dnp.status_code == 200
+    assert control.status_code == 200
+    dnp_data = dnp.get_json()
+    control_data = control.get_json()
+    assert dnp_data["games"] == 1
+    assert control_data["games"] == 1
+    assert dnp_data["player_possessions"] == pytest.approx(13.88)
+    assert dnp_data["usage_rate"] == pytest.approx(control_data["usage_rate"])
+
+    no_min_dnp = auth_client.get("/api/advanced/player/No%20Minutes%20DNP/usage")
+    no_min_control = auth_client.get("/api/advanced/player/No%20Minutes%20Control/usage")
+    assert no_min_dnp.status_code == 200
+    assert no_min_control.status_code == 200
+    no_min_dnp_data = no_min_dnp.get_json()
+    no_min_control_data = no_min_control.get_json()
+    assert no_min_dnp_data["games"] == 1
+    assert no_min_dnp_data["usage_rate"] == pytest.approx(
+        no_min_control_data["usage_rate"]
+    )
+    assert no_min_dnp_data["usage_rate"] > 0
+
+
+def test_usage_endpoint_all_dnp_player_returns_404(
+    auth_client, db_session, default_team
+):
+    game = _make_usage_game(db_session, default_team, "2026-01-03", "DNP Opp")
+    db_session.add_all(
+        [
+            _usage_stat(game.id, "Bench Only", minutes="00:00"),
+            _usage_stat(
+                game.id, "Played Teammate", minutes="30:00",
+                fga=10, fta=2, tov=3, points=12,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = auth_client.get("/api/advanced/player/Bench%20Only/usage")
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "No data found"}
