@@ -1354,7 +1354,8 @@ class TestCalculateKeyMoments:
             team_snapshot_factory(game_seconds=120, team_score=10, opp_score=18),
         ]
         _, max_deficit, _ = EvolutionReportService._calculate_key_moments(snapshots)
-        assert max_deficit == 8
+        # Worst deficit is 10 (5-15), even though the final margin is -8.
+        assert max_deficit == 10
 
     def test_calculate_key_moments_lead_changes_counted(self, team_snapshot_factory):
         snapshots = [
@@ -1365,7 +1366,8 @@ class TestCalculateKeyMoments:
             team_snapshot_factory(game_seconds=240, team_score=25, opp_score=20),
         ]
         _, _, lead_changes = EvolutionReportService._calculate_key_moments(snapshots)
-        assert lead_changes == 2
+        # opp -> team, team -> opp, opp -> team: 3 lead changes.
+        assert lead_changes == 3
 
     def test_calculate_key_moments_no_lead_changes(self, team_snapshot_factory):
         snapshots = [
@@ -1417,13 +1419,13 @@ class TestCalculateClutchTime:
     ):
         snapshots = [
             team_snapshot_factory(
-                game_seconds=1800, quarter=4, team_score=70, opp_score=50
+                game_seconds=2100, quarter=4, team_score=70, opp_score=50
             ),
             team_snapshot_factory(
-                game_seconds=1920, quarter=4, team_score=75, opp_score=52
+                game_seconds=2160, quarter=4, team_score=75, opp_score=52
             ),
             team_snapshot_factory(
-                game_seconds=2040, quarter=4, team_score=80, opp_score=55
+                game_seconds=2220, quarter=4, team_score=80, opp_score=55
             ),
         ]
         result = EvolutionReportService._calculate_clutch_time(snapshots)
@@ -1434,7 +1436,7 @@ class TestCalculateClutchTime:
     ):
         snapshots = [
             team_snapshot_factory(
-                game_seconds=1800,
+                game_seconds=2100,
                 quarter=4,
                 team_score=60,
                 opp_score=58,
@@ -1443,7 +1445,7 @@ class TestCalculateClutchTime:
                 tov=8,
             ),
             team_snapshot_factory(
-                game_seconds=1920,
+                game_seconds=2160,
                 quarter=4,
                 team_score=62,
                 opp_score=60,
@@ -1452,7 +1454,7 @@ class TestCalculateClutchTime:
                 tov=8,
             ),
             team_snapshot_factory(
-                game_seconds=2040,
+                game_seconds=2220,
                 quarter=4,
                 team_score=65,
                 opp_score=62,
@@ -1461,7 +1463,7 @@ class TestCalculateClutchTime:
                 tov=9,
             ),
             team_snapshot_factory(
-                game_seconds=2160,
+                game_seconds=2280,
                 quarter=4,
                 team_score=68,
                 opp_score=66,
@@ -1473,6 +1475,7 @@ class TestCalculateClutchTime:
         result = EvolutionReportService._calculate_clutch_time(snapshots)
 
         assert result is not None
+        assert result["start_seconds"] == 2100
         assert "start_seconds" in result
         assert "start_margin" in result
         assert "end_margin" in result
@@ -1483,18 +1486,19 @@ class TestCalculateClutchTime:
     def test_calculate_clutch_time_margin_within_five(self, team_snapshot_factory):
         snapshots = [
             team_snapshot_factory(
-                game_seconds=1800, quarter=4, team_score=60, opp_score=58
+                game_seconds=2100, quarter=4, team_score=60, opp_score=58
             ),
             team_snapshot_factory(
-                game_seconds=1860, quarter=4, team_score=61, opp_score=62
+                game_seconds=2160, quarter=4, team_score=61, opp_score=62
             ),
             team_snapshot_factory(
-                game_seconds=1920, quarter=4, team_score=63, opp_score=63
+                game_seconds=2220, quarter=4, team_score=63, opp_score=63
             ),
         ]
         result = EvolutionReportService._calculate_clutch_time(snapshots)
 
         assert result is not None
+        assert result["start_seconds"] == 2100
         assert abs(result["start_margin"]) <= 5
 
     def test_calculate_clutch_time_overtime_included(self, team_snapshot_factory):

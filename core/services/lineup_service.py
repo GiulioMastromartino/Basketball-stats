@@ -1457,13 +1457,17 @@ def _optimizer_score(lineup, context: str, efg_pct: float) -> float:
     return float(net)
 
 
-def rank_lineups_for_context(team_id: int, context: str = "balanced") -> dict:
+def rank_lineups_for_context(team_id: int, context: str = "balanced",
+                             game_type: str = "ALL") -> dict:
     """Rank candidate 5-man units for a game context.
 
     Args:
         team_id: Team scope (only Lineup rows for this team are considered).
         context: One of balanced, vs_zone, vs_fast, protect_lead,
             need_stops, need_score. Unknown values fall back to balanced.
+        game_type: Optional game-type scope (e.g. ``Season``, ``Friendly``);
+            ``ALL`` (default) considers every team game. Non-ALL values keep
+            only lineups with a segment in a team game of that type.
 
     Returns:
         Dict with keys ``context``, ``lineups`` (top 5, each with
@@ -1476,12 +1480,53 @@ def rank_lineups_for_context(team_id: int, context: str = "balanced") -> dict:
 
     if context not in OPTIMIZER_CONTEXTS:
         context = "balanced"
+    from core.nl_queries import GAME_TYPES
+
+    game_type = game_type or "ALL"
+    if game_type not in GAME_TYPES:
+        return {
+            "context": context,
+            "lineups": [],
+            "reason": (
+                f"Unknown game type '{game_type}'. Use one of: "
+                + ", ".join(GAME_TYPES)
+            ),
+        }
     try:
         candidates = (
             Lineup.query.filter_by(team_id=team_id)
             .filter(Lineup.total_possessions >= OPTIMIZER_MIN_POSSESSIONS)
             .all()
         )
+        if game_type != "ALL":
+            from core.models import Game
+
+            allowed_ids = [
+                g.id for g in Game.query.filter_by(
+                    team_id=team_id, game_type=game_type).all()
+            ]
+            if not allowed_ids:
+                return {
+                    "context": context,
+                    "lineups": [],
+                    "reason": f"No {game_type} games tracked for this team",
+                }
+            present = {
+                row[0]
+                for row in db.session.query(LineupSegment.lineup_id)
+                .filter(LineupSegment.game_id.in_(allowed_ids))
+                .distinct()
+            }
+            if not present:
+                return {
+                    "context": context,
+                    "lineups": [],
+                    "reason": (
+                        f"No lineups tracked for this team in {game_type} "
+                        "games"
+                    ),
+                }
+            candidates = [c for c in candidates if c.id in present]
     except Exception as exc:  # never error on DB issues
         return {"context": context, "lineups": [], "reason": f"Unable to load lineups: {exc}"}
     if not candidates:

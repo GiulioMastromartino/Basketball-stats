@@ -76,7 +76,11 @@ def suggest_plays(team_id: int, situation: str = "", quarter=None,
             "score": round(ppp + boost, 3),
             "reason": reason,
         })
-    ranked.sort(key=lambda r: (r["score"], r["possessions"]), reverse=True)
+    ranked.sort(
+        key=lambda r: (r["verdict"] != "untried", r["score"],
+                       r["possessions"]),
+        reverse=True,
+    )
     return {
         "situation": situation,
         "quarter": quarter,
