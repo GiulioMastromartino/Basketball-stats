@@ -7,6 +7,8 @@ place so a typo is visible instead of silently dropped.
 
 import re
 
+from core.nl_queries import is_played_minutes
+
 TAG_RE = re.compile(r"\{\{(\w+)\}\}")
 
 TEMPLATES = {
@@ -76,6 +78,8 @@ def parent_digest_context(team_name: str, games, stat_rows) -> dict:
     for row in stat_rows or []:
         name = getattr(row, "player_name", None)
         if not name:
+            continue
+        if not is_played_minutes(getattr(row, "minutes", None)):
             continue
         totals[name] = totals.get(name, 0) + int(getattr(row, "points", 0) or 0)
         counts[name] = counts.get(name, 0) + 1
