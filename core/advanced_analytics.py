@@ -856,6 +856,9 @@ class LineupAnalytics:
         """
         if game_ids is not None and len(game_ids) == 0:
             return []
+        # Negative/zero thresholds must never allow division by zero below:
+        # a non-positive minimum means "include every lineup with possessions".
+        min_possessions = max(0, min_possessions or 0)
         query = LineupSegment.query
         if game_ids is not None:
             query = query.filter(LineupSegment.game_id.in_(game_ids))
@@ -913,9 +916,13 @@ class LineupAnalytics:
             minutes = stats["total_seconds"] / 60.0
             if rank_by == "defensive" and minutes < MIN_DEFENSIVE_MINUTES:
                 continue
-            if stats["possessions"] >= min_possessions:
-                ortg = stats["points_scored"] / stats["possessions"] * 100
-                drtg = stats["points_allowed"] / stats["possessions"] * 100
+            possessions = stats["possessions"]
+            # Zero/negative-possession segments have no meaningful offensive or
+            # defensive rating and would divide by zero when min_possessions
+            # is 0, so they are always excluded.
+            if possessions > 0 and possessions >= min_possessions:
+                ortg = stats["points_scored"] / possessions * 100
+                drtg = stats["points_allowed"] / possessions * 100
                 results.append(
                     {
                         "id": stats["lineup_id"],
@@ -923,7 +930,7 @@ class LineupAnalytics:
                         "players": stats["players"],
                         "segments": stats["segments"],
                         "games_played": len(stats["games"]),
-                        "possessions": stats["possessions"],
+                        "possessions": possessions,
                         "total_minutes": round(minutes, 1),
                         "total_seconds": stats["total_seconds"],
                         "points_scored": stats["points_scored"],

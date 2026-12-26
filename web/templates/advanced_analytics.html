@@ -14,17 +14,14 @@
 .shot-chart-container { background: #f8f9fa; border-radius: 8px; min-height: 400px; position: relative; }
 .zone-stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
 .zone-stat-item { background: #f8f9fa; border-radius: 8px; padding: 1rem; text-align: center; }
-.debug-log { background: #1e1e1e; color: #0f0; font-family: monospace; font-size: 11px; padding: 10px; border-radius: 8px; max-height: 200px; overflow-y: auto; margin-top: 1rem; }
-.debug-log .log-entry { margin: 2px 0; }
-.debug-log .log-info { color: #58a6ff; }
-.debug-log .log-error { color: #f85149; }
-.debug-log .log-success { color: #3fb950; }
 .progress-container { margin: 1rem 0; }
 .progress { height: 8px; background: #e9ecef; border-radius: 4px; overflow: hidden; }
 .progress-bar { height: 100%; background: #1e3c72; transition: width 0.3s; }
-.nav-tabs-analytics { border-bottom: 2px solid #dee2e6; margin-bottom: 1.5rem; }
-.nav-tabs-analytics .nav-link { border: none; color: #6c757d; font-weight: 500; padding: 0.75rem 1.25rem; border-bottom: 3px solid transparent; }
-.nav-tabs-analytics .nav-link.active { color: #1e3c72; border-bottom-color: #1e3c72; background: transparent; }
+.nav-tabs-analytics { border-bottom: 2px solid rgba(255, 248, 235, 0.14); margin-bottom: 1.5rem; }
+.nav-tabs-analytics .nav-link { border: none; color: #cbd5e1; font-weight: 500; padding: 0.75rem 1.25rem; border-bottom: 3px solid transparent; }
+.nav-tabs-analytics .nav-link:hover,
+.nav-tabs-analytics .nav-link:focus { color: #f8fafc; border-bottom-color: rgba(255, 248, 235, 0.35); }
+.nav-tabs-analytics .nav-link.active { color: var(--hs-cool, #2ec4b6); border-bottom-color: var(--hs-cool, #2ec4b6); background: transparent; }
 .factor-item { text-align: center; padding: 1rem; }
 .factor-item .factor-value { font-size: 2rem; font-weight: 700; color: #1e3c72; }
 .factor-item .factor-label { font-size: 0.75rem; color: #6c757d; text-transform: uppercase; }
@@ -232,33 +229,15 @@
             </div>
         </div>
     </div>
-
-    <!-- Debug Log -->
-    <div class="row mt-4">
-        <div class="col-12">
-            <div class="stat-card">
-                <h5>Debug Log</h5>
-                <div class="debug-log" id="debug-log"></div>
-            </div>
-        </div>
-    </div>
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
-// Simple debug logger
-var debugEl = document.getElementById('debug-log');
+// Console-only debug logger (never renders internal logs into the page).
 function log(msg, type) {
     type = type || 'info';
-    var d = new Date();
-    var time = d.toLocaleTimeString() + '.' + d.getMilliseconds();
-    var entry = document.createElement('div');
-    entry.className = 'log-entry log-' + type;
-    entry.textContent = '[' + time + '] ' + msg;
-    debugEl.appendChild(entry);
-    debugEl.scrollTop = debugEl.scrollHeight;
-    console.log('[' + type.toUpperCase() + ']', msg);
+    console.log('[' + String(type).toUpperCase() + ']', msg);
 }
 
 // JavaScript loaded and running.
@@ -362,7 +341,7 @@ function updateZoneStats(heatmap) {
         var zone = zones[i];
         var stats = heatmap[zone] || {};
         html += '<div class="zone-stat-item">';
-        html += '<div style="font-size:0.75rem;color:#6c757d;text-transform:uppercase">' + zone.replace('_', ' ') + '</div>';
+        html += '<div style="font-size:0.75rem;color:#6c757d;text-transform:uppercase">' + zone.replace(/_/g, ' ') + '</div>';
         html += '<div style="font-size:1.5rem;font-weight:700">' + (stats.fg_pct || 0) + '%</div>';
         html += '<div style="font-size:0.75rem;color:#6c757d">' + (stats.attempts || 0) + ' shots</div>';
         html += '</div>';

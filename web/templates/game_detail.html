@@ -22,16 +22,26 @@
         opacity: 0.9;
     }
     .nav-pills .nav-link {
-        color: #4a5568;
+        color: #cbd5e1;
         font-weight: 600;
         padding: 10px 20px;
         border-radius: 8px;
         transition: all 0.2s;
     }
+    .nav-pills .nav-link:hover {
+        color: #fff8eb;
+    }
     .nav-pills .nav-link.active {
         background: linear-gradient(135deg, #ff4d00 0%, #cc3d00 100%);
         color: #fff8eb;
         box-shadow: 0 4px 16px rgba(255, 77, 0, 0.3);
+    }
+    /* Sub-tabs sit on a light pill container, so keep them dark on cream. */
+    #comboSubTabs .nav-link:not(.active) {
+        color: #1a1714;
+    }
+    #comboSubTabs .nav-link:not(.active):hover {
+        color: #b23c00;
     }
     .stat-card {
         background: white;
@@ -127,7 +137,7 @@
     .pm-pos { color: #15803d; background: #dcfce7; }
     .pm-neg { color: #b91c1c; background: #fee2e2; }
     .pm-neu { color: #6b7280; background: #f3f4f6; }
-    .pm-na { color: #9ca3af; font-weight: 700; cursor: help; }
+    .pm-na { color: #6b7280; font-weight: 700; cursor: help; }
 
     /* Redesigned Combinations Tab */
     .combo-highlight-card {

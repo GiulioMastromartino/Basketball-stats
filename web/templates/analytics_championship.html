@@ -3,9 +3,9 @@
 {% block content %}
 <div class="container mt-4">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <h2><i class="fas fa-trophy"></i> Championship</h2>
+        <h2 class="text-on-dark"><i class="fas fa-trophy"></i> Championship</h2>
         <form method="GET" action="{{ url_for('analytics.championship') }}" class="d-flex gap-2 align-items-center">
-            <label class="text-muted small mb-0" for="source">Source:</label>
+            <label class="text-muted-on-dark small mb-0" for="source">Source:</label>
             <select id="source" name="source" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
                 {% for s in sources %}
                 <option value="{{ s }}" {% if s == source %}selected{% endif %}>{{ source_labels[s] if source_labels is defined and s in source_labels else s|capitalize }}</option>
@@ -27,7 +27,7 @@
     </div>
 
     {% if source == 'internal' %}
-    <p class="text-muted small">Computed from this team's games in the database
+    <p class="text-muted-on-dark small">Computed from this team's games in the database
         ({% if season_id == 'ALL' %}all seasons{% else %}current season scope{% endif %}).</p>
     <div class="card shadow-sm mb-3"><div class="card-body">
         <h5 class="card-title">Record: <span class="text-success">{{ internal.wins }}W</span> –
@@ -68,7 +68,7 @@
     </div>
     {% else %}
     {% if snapshot.meta %}
-    <p class="text-muted small">{{ snapshot.meta.competition }} · Girone {{ snapshot.meta.girone }} ·
+    <p class="text-muted-on-dark small">{{ snapshot.meta.competition }} · Girone {{ snapshot.meta.girone }} ·
         Season {{ snapshot.meta.season }} · via {{ snapshot.meta.source }}
         (scraped {{ snapshot.meta.scraped_at }}). {{ snapshot.meta.note }}</p>
     {% else %}

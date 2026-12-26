@@ -370,6 +370,53 @@ def landing():
     return render_template("landing_oss.html")
 
 
+def _stat_player_name_keys(team_id, season_id=None):
+    """Case-insensitive names of players with recorded minutes in a team.
+
+    Stat-derived part of the Players listing scope: only stats belonging to
+    games owned by ``team_id`` (and the selected season) count, and DNP rows
+    with zero minutes are ignored. Active roster players are added by
+    ``_count_team_active_players`` so roster-only teams are included too.
+    """
+    query = (
+        db.session.query(PlayerStat.player_name)
+        .join(Game, PlayerStat.game_id == Game.id)
+        .filter(Game.team_id == team_id)
+        .filter(PlayerStat.player_name.isnot(None))
+        .filter(PlayerStat.minutes.isnot(None))
+        .filter(PlayerStat.minutes != "")
+        .filter(PlayerStat.minutes != "00:00")
+        .filter(PlayerStat.minutes != "0")
+    )
+    if season_id not in (None, "ALL"):
+        query = query.filter(Game.season_id == int(season_id))
+    return {
+        str(row[0]).strip().casefold()
+        for row in query.distinct().all()
+        if row[0] and str(row[0]).strip()
+    }
+
+
+def _count_team_active_players(team_id, season_id=None):
+    """Union of active roster players and players with recorded game stats.
+
+    ``season_id`` scopes only the stat-derived names; active roster players
+    apply regardless of season, matching the Players listing fallback.
+    """
+    roster_rows = (
+        db.session.query(Player.name)
+        .filter(Player.team_id == team_id, Player.active.is_(True))
+        .all()
+    )
+    names = {
+        str(row[0]).strip().casefold()
+        for row in roster_rows
+        if row[0] and str(row[0]).strip()
+    }
+    names |= _stat_player_name_keys(team_id, season_id=season_id)
+    return len(names)
+
+
 @main_bp.route("/")
 @team_access_required
 def index():
@@ -377,9 +424,13 @@ def index():
     if not current_user.is_authenticated:
         return redirect(url_for("main.landing"))
     team_id = session.get("current_team_id")
-    games = Game.query.filter_by(team_id=team_id).order_by(Game.sort_date.desc()).all()
+    season_id = resolve_request_season_id(team_id)
+    games_query = Game.query.filter_by(team_id=team_id)
+    if season_id != "ALL":
+        games_query = games_query.filter(Game.season_id == int(season_id))
+    games = games_query.order_by(Game.sort_date.desc()).all()
     total_games = len(games)
-    total_players = db.session.query(PlayerStat.player_name).distinct().count()
+    total_players = _count_team_active_players(team_id, season_id=season_id)
     wins = sum(1 for g in games if g.result == "W")
     losses = sum(1 for g in games if g.result == "L")
 
@@ -2539,7 +2590,7 @@ def gm_dashboard():
         losses = games_q.filter_by(result="L").count()
         pts = db.session.query(func.sum(Game.team_score)).filter_by(team_id=team.id).scalar() or 0
         opp_pts = db.session.query(func.sum(Game.opponent_score)).filter_by(team_id=team.id).scalar() or 0
-        players = Player.query.filter_by(team_id=team.id, active=True).count()
+        players = _count_team_active_players(team.id)
         team_data.append({
             "id": team.id,
             "name": team.name,

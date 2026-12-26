@@ -573,6 +573,8 @@ def multi_compare():
             stat_query = stat_query.filter(Game.game_type == "Friendly")
         elif game_type == "Playoff":
             stat_query = stat_query.filter(Game.game_type == "Playoff")
+        if season_id != "ALL":
+            stat_query = stat_query.filter(Game.season_id == int(season_id))
 
         stats = stat_query.all()
         stat_map = {s[1].date: s[0] for s in stats}

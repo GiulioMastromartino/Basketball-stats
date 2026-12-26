@@ -291,11 +291,11 @@
         <div class="section">
             <div class="section-title">Quarterly Scoring Breakdown</div>
             <div class="quarterly-flow">
-                {% for quarter in [1, 2, 3, 4] %}
+                {% for label in quarterly_flow.labels %}
                 <div class="quarter-box">
-                    <div class="label">Q{{ quarter }}</div>
-                    <div class="team-score">{{ quarterly_flow.quarters.get(quarter, {}).get('team', 0) }}</div>
-                    <div class="opp-score">{{ quarterly_flow.quarters.get(quarter, {}).get('opp', 0) }}</div>
+                    <div class="label">{{ label }}</div>
+                    <div class="team-score">{{ quarterly_flow.team_scores[loop.index0] }}</div>
+                    <div class="opp-score">{{ quarterly_flow.opp_scores[loop.index0] }}</div>
                 </div>
                 {% endfor %}
             </div>

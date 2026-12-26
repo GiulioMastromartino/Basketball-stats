@@ -4,8 +4,8 @@
 <div class="container-fluid py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
-            <h2 class="mb-1">Game Lineup Combinations</h2>
-            <p class="text-muted mb-0">{{ game.date }} vs {{ game.opponent }} · {{ game.team_score }}-{{ game.opponent_score }}</p>
+            <h2 class="mb-1 text-on-dark">Game Lineup Combinations</h2>
+            <p class="text-muted-on-dark mb-0">{{ game.date }} vs {{ game.opponent }} · {{ game.team_score }}-{{ game.opponent_score }}</p>
         </div>
         <a href="{{ url_for('main.game_detail', game_id=game.id) }}" class="btn btn-outline-secondary">
             <i class="fas fa-arrow-left me-2"></i>Back to Game

@@ -640,15 +640,20 @@ class EvolutionReportService:
 
         margins = [snap.margin for snap in team_snapshots]
         max_lead = max([0] + margins)
-        final_margin = margins[-1]
-        max_deficit = abs(final_margin) if final_margin < 0 else abs(min([0] + margins))
+        max_deficit = abs(min([0] + margins))
         lead_changes = 0
-        prev_margin = margins[0]
+        last_leader = 0
 
-        for margin in margins[1:]:
-            if prev_margin >= 0 and margin < 0:
+        for margin in margins:
+            if margin > 0:
+                leader = 1
+            elif margin < 0:
+                leader = -1
+            else:
+                continue
+            if last_leader != 0 and leader != last_leader:
                 lead_changes += 1
-            prev_margin = margin
+            last_leader = leader
 
         return max_lead, max_deficit, lead_changes
 
@@ -674,43 +679,15 @@ class EvolutionReportService:
         clutch_snapshots = [
             snap
             for snap in team_snapshots
-            if snap.quarter >= 4 and abs(snap.margin) <= 5
+            if abs(snap.margin) <= 5
+            and (snap.quarter >= 5 or (snap.quarter == 4 and snap.game_seconds >= 2100))
         ]
 
         if not clutch_snapshots:
             return None
 
-        clutch_start = None
-        clutch_end = None
-        in_clutch = False
-
-        for snap in team_snapshots:
-            if snap.quarter >= 4:
-                is_clutch_moment = abs(snap.margin) <= 5
-                if is_clutch_moment and not in_clutch:
-                    clutch_start = snap
-                    in_clutch = True
-                elif is_clutch_moment:
-                    clutch_end = snap
-                elif in_clutch and not is_clutch_moment:
-                    pass
-
-        if clutch_start is None:
-            return None
-
-        clutch_snaps = [
-            snap
-            for snap in team_snapshots
-            if snap.quarter >= 4
-            and snap.game_seconds
-            >= (clutch_start.game_seconds if clutch_start else 2700)
-        ]
-
-        if not clutch_snaps:
-            return None
-
-        first_clutch = clutch_snaps[0]
-        last_clutch = clutch_snaps[-1]
+        first_clutch = clutch_snapshots[0]
+        last_clutch = clutch_snapshots[-1]
 
         return {
             "start_seconds": first_clutch.game_seconds,
