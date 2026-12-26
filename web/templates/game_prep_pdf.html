@@ -372,6 +372,12 @@
                 color: #64748b;
                 margin: -1px 0 3px 0;
             }
+            table.zone-mini { margin-bottom: 0; font-size: 7.2px; }
+            table.zone-mini th { padding: 1.5px 2px; font-size: 6.2px; }
+            table.zone-mini td { padding: 2.2px 2px; border-bottom: 1px solid #e2e8f0; }
+            table.zone-mini tr.zone-mini-hot td { background: #dcfce7; }
+            table.zone-mini tr.zone-mini-cold td { background: #fee2e2; }
+            .map-zone-panel { height: auto; }
         </style>
     </head>
     <body>
@@ -902,6 +908,24 @@
         </div>
 
         {% if shot_maps and shot_maps.has_data %}
+        {% macro team_map_card(card, title, alt) %}
+        <div class="shot-map-card">
+            <div class="map-card-head">
+                <div class="map-card-title">{{ title }}</div>
+                <div class="map-card-meta">
+                    {{ card.totals.makes }}/{{ card.totals.attempts }} FG ({{ card.totals.fg_pct }}%) ·
+                    {{ card.totals.three_makes }}/{{ card.totals.three_attempts }} 3PT ({{ card.totals.three_pct }}%) ·
+                    {{ card.totals.points }} pts · {{ card.totals.pps }} PPS
+                </div>
+            </div>
+            <img src="data:image/jpeg;base64,{{ card.image }}" alt="{{ alt }}">
+            <div class="map-card-zones">
+                {% if card.hot_line %}<span class="zone-hot">Well: {{ card.hot_line }}</span>{% endif %}
+                {% if card.cold_line %}<span class="zone-cold">Not: {{ card.cold_line }}</span>{% endif %}
+                {% if not card.hot_line and not card.cold_line %}<span class="muted">No zone clears the hot/cold threshold.</span>{% endif %}
+            </div>
+        </div>
+        {% endmacro %}
         <div class="shot-maps-page">
             <div class="header-container">
                 <div class="header-left">
@@ -924,52 +948,80 @@
                 Team Shot Maps
                 <span class="aside">Team totals from located shots</span>
             </div>
+            {% if shot_maps.opponent_team and shot_maps.our_team %}
             <table class="map-grid map-grid--2">
                 <tr>
-                    {% if shot_maps.opponent_team %}
-                    {% set card = shot_maps.opponent_team %}
                     <td style="width: 50%">
-                        <div class="shot-map-card">
-                            <div class="map-card-head">
-                                <div class="map-card-title">Opponent &mdash; {{ opponent }}</div>
-                                <div class="map-card-meta">
-                                    {{ card.totals.makes }}/{{ card.totals.attempts }} FG ({{ card.totals.fg_pct }}%) ·
-                                    {{ card.totals.three_makes }}/{{ card.totals.three_attempts }} 3PT ({{ card.totals.three_pct }}%) ·
-                                    {{ card.totals.points }} pts · {{ card.totals.pps }} PPS
-                                </div>
-                            </div>
-                            <img src="data:image/jpeg;base64,{{ card.image }}" alt="Opponent shot map">
-                            <div class="map-card-zones">
-                                {% if card.hot_line %}<span class="zone-hot">Well: {{ card.hot_line }}</span>{% endif %}
-                                {% if card.cold_line %}<span class="zone-cold">Not: {{ card.cold_line }}</span>{% endif %}
-                                {% if not card.hot_line and not card.cold_line %}<span class="muted">No zone clears the hot/cold threshold.</span>{% endif %}
-                            </div>
-                        </div>
+                        {{ team_map_card(shot_maps.opponent_team, 'Opponent — ' ~ opponent, 'Opponent shot map') }}
                     </td>
-                    {% endif %}
-                    {% if shot_maps.our_team %}
-                    {% set card = shot_maps.our_team %}
                     <td style="width: 50%">
-                        <div class="shot-map-card">
-                            <div class="map-card-head">
-                                <div class="map-card-title">Our team &mdash; recent shots</div>
-                                <div class="map-card-meta">
-                                    {{ card.totals.makes }}/{{ card.totals.attempts }} FG ({{ card.totals.fg_pct }}%) ·
-                                    {{ card.totals.three_makes }}/{{ card.totals.three_attempts }} 3PT ({{ card.totals.three_pct }}%) ·
-                                    {{ card.totals.points }} pts · {{ card.totals.pps }} PPS
-                                </div>
-                            </div>
-                            <img src="data:image/jpeg;base64,{{ card.image }}" alt="Our team shot map">
-                            <div class="map-card-zones">
-                                {% if card.hot_line %}<span class="zone-hot">Well: {{ card.hot_line }}</span>{% endif %}
-                                {% if card.cold_line %}<span class="zone-cold">Not: {{ card.cold_line }}</span>{% endif %}
-                                {% if not card.hot_line and not card.cold_line %}<span class="muted">No zone clears the hot/cold threshold.</span>{% endif %}
-                            </div>
-                        </div>
+                        {{ team_map_card(shot_maps.our_team, 'Our team — recent shots', 'Our team shot map') }}
                     </td>
-                    {% endif %}
                 </tr>
             </table>
+            {% else %}
+            {% set card = shot_maps.opponent_team or shot_maps.our_team %}
+            {% set card_title = ('Opponent — ' ~ opponent) if shot_maps.opponent_team else 'Our team — recent shots' %}
+            {% set card_alt = 'Opponent shot map' if shot_maps.opponent_team else 'Our team shot map' %}
+            <table class="map-grid map-grid--single">
+                <tr>
+                    <td style="width: 56%">
+                        {{ team_map_card(card, card_title, card_alt) }}
+                    </td>
+                    <td style="width: 44%">
+                        <div class="shot-map-card map-zone-panel">
+                            <div class="map-card-head">
+                                <div class="map-card-title">Zone breakdown</div>
+                                <div class="map-card-meta">
+                                    {{ card.zone_makes }}/{{ card.zone_attempts }} located FG ({{ card.zone_fg_pct }}%) ·
+                                    same zone model as page 1
+                                </div>
+                            </div>
+                            {% if card.zone_rows %}
+                            <table class="zone-mini">
+                                <colgroup>
+                                    <col style="width: 27%">
+                                    <col style="width: 15%">
+                                    <col style="width: 14%">
+                                    <col style="width: 12%">
+                                    <col style="width: 12%">
+                                    <col style="width: 20%">
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th class="left">Zone</th>
+                                        <th>M/A</th>
+                                        <th>FG%</th>
+                                        <th>PPS</th>
+                                        <th>Exp</th>
+                                        <th>Verdict</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for zone in card.zone_rows %}
+                                    <tr class="{% if zone.status == 'hot' %}zone-mini-hot{% elif zone.status == 'cold' %}zone-mini-cold{% endif %}">
+                                        <td class="left">{{ zone.zone_label }}</td>
+                                        <td>{{ zone.makes }}/{{ zone.attempts }}</td>
+                                        <td>{{ zone.fg_pct }}%</td>
+                                        <td>{{ zone.pps }}</td>
+                                        <td>{{ zone.expected }}</td>
+                                        <td>
+                                            {% if zone.status == 'hot' %}Well
+                                            {% elif zone.status == 'cold' %}Not well
+                                            {% else %}Neutral{% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                            {% else %}
+                            <div class="insufficient">insufficient data &mdash; no zone rows for this team.</div>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+            </table>
+            {% endif %}
             {% endif %}
 
             {% if shot_maps.opponent_players %}

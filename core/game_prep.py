@@ -1176,6 +1176,10 @@ def _team_map_card(shots, zone_profile, generate_map):
     return {
         "image": image,
         "totals": _shot_totals(shots),
+        "zone_rows": (zone_profile or {}).get("rows") or [],
+        "zone_attempts": (zone_profile or {}).get("attempts", 0),
+        "zone_makes": (zone_profile or {}).get("makes", 0),
+        "zone_fg_pct": (zone_profile or {}).get("fg_pct", 0.0),
         "hot_line": _format_zone_line((zone_profile or {}).get("hot") or []),
         "cold_line": _format_zone_line((zone_profile or {}).get("cold") or []),
     }

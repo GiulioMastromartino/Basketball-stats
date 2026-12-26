@@ -371,6 +371,51 @@ def test_opponent_tracked_events_and_zone_profile(db_session, default_team,
     assert "Our Player Not Opponent" not in opp_map_names
 
 
+def test_shot_maps_opponent_only_layout(app, db_session, default_team,
+                                        tmp_path, monkeypatch):
+    monkeypatch.setenv("EXT_CACHE_PATH", str(tmp_path / "missing.db"))
+    game = _make_game(db_session, default_team.id, opponent="Opp Only")
+    # Opponent team-level shots + one named opponent player; no local team
+    # box scores or ShotEvent rows at all.
+    db_session.add_all([
+        GameEvent(
+            game_id=game.id, event_type="OPP_SCORE",
+            detail=json.dumps({
+                "points": 2, "shot_type": "2pt", "result": "made",
+                "x_loc": 250, "y_loc": 50,
+            }),
+            quarter=1, x_loc=250, y_loc=50,
+        ),
+        GameEvent(
+            game_id=game.id, event_type="SHOT_3PT",
+            player_name="Opp Only Shooter",
+            detail=json.dumps({"team": "AWAY", "shot_type": "3pt"}),
+            shot_attempt="made", quarter=2, x_loc=250, y_loc=430,
+        ),
+    ])
+    db_session.commit()
+
+    ctx = build_game_prep("Opp Only", default_team.id, limit=10)
+    assert ctx["our"]["has_profiles"] is False
+    maps = ctx["shot_maps"]
+    assert maps["has_data"] is True
+    assert maps["our_team"] is None
+    assert maps["our_players"] == []
+    assert maps["opponent_team"]["image"]
+    assert maps["opponent_team"]["zone_rows"]
+    assert [c["player_name"] for c in maps["opponent_players"]] == [
+        "Opp Only Shooter"
+    ]
+
+    with app.test_request_context():
+        html = render_template("game_prep_pdf.html", **ctx)
+    assert "Team Shot Maps" in html
+    assert "Zone breakdown" in html
+    assert "Opponent Player Shot Maps" in html
+    assert "Our Player Shot Maps" not in html
+    assert 'class="shot-maps-page"' in html
+
+
 def test_external_fip_and_playbasket_context(db_session, default_team, tmp_path,
                                               monkeypatch):
     _seed_sidecar(tmp_path, monkeypatch)
