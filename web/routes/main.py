@@ -24,7 +24,7 @@ from io import BytesIO
 from urllib.parse import unquote
 from markupsafe import escape
 from flask_login import login_required, current_user
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from weasyprint import HTML
 
 from core.models import (
@@ -147,15 +147,30 @@ def coerce_json_game_dates(game_data: dict) -> tuple[str, str]:
 
 def _calculate_player_season_averages(player_name: str, current_game_id: int) -> dict:
     """Calculate season averages for a player up to but not including the current game."""
-    # Get all games before the current game
-    prior_games = (
-        db.session.query(Game.id)
-        .filter(Game.id < current_game_id)
-        .order_by(Game.sort_date)
-        .all()
-    )
-
-    prior_game_ids = [g.id for g in prior_games]
+    current_game = Game.query.get(current_game_id)
+    if current_game is None:
+        prior_game_ids = []
+    else:
+        # Prior games of the same team (and season, when set), strictly
+        # before the current game by (sort_date, id), never global id order.
+        query = db.session.query(Game.id).filter(
+            Game.team_id == current_game.team_id,
+            Game.id != current_game.id,
+        )
+        if current_game.season_id is not None:
+            query = query.filter(Game.season_id == current_game.season_id)
+        current_sort = current_game.sort_date or ""
+        query = query.filter(
+            or_(
+                Game.sort_date < current_sort,
+                and_(
+                    Game.sort_date == current_sort,
+                    Game.id < current_game.id,
+                ),
+            )
+        )
+        prior_games = query.order_by(Game.sort_date, Game.id).all()
+        prior_game_ids = [g.id for g in prior_games]
 
     if not prior_game_ids:
         # Return zeros if no prior games
@@ -272,9 +287,16 @@ def _notify_users_game_saved(game: Game):
         # ── Game-addition notifications to users ──────────────────────────
         enabled = SystemSetting.get_value("notify_game_added", default="false")
         if enabled == "true":
-            non_gm_users = User.query.filter(User.id.notin_(
+            game_org_id = getattr(getattr(game, "team", None),
+                                  "organization_id", None)
+            non_gm_query = User.query.filter(User.id.notin_(
                 db.session.query(OrganizationMembership.user_id).filter_by(is_gm=True)
-            )).all()
+            ))
+            if game_org_id is not None:
+                non_gm_query = non_gm_query.filter(
+                    User.organization_id == game_org_id
+                )
+            non_gm_users = non_gm_query.all()
 
             if non_gm_users:
                 pdf_attachment = None
@@ -302,7 +324,9 @@ def _notify_users_game_saved(game: Game):
             "send_player_reports", default="true"
         )
         if send_player_reports == "true":
-            players = Player.query.filter_by(active=True).all()
+            players = Player.query.filter_by(
+                active=True, team_id=game.team_id
+            ).all()
             for player in players:
                 game_stat = PlayerStat.query.filter_by(
                     game_id=game.id, player_name=player.name
@@ -2627,6 +2651,8 @@ def switch_team():
     if not team or team not in current_user.assigned_teams:
         flash("You do not have access to that team.", "danger")
         return redirect(request.referrer or url_for("main.index"))
+    if session.get("current_team_id") != team.id:
+        session.pop("current_season_id", None)
     session["current_team_id"] = team.id
     session["current_team_name"] = team.name
     flash(f"Switched to {team.name}.", "success")
@@ -2660,11 +2686,14 @@ def switch_org():
         teams = [t for t in current_user.assigned_teams
                  if t.organization_id == org.id]
     if teams:
+        if session.get("current_team_id") != teams[0].id:
+            session.pop("current_season_id", None)
         session["current_team_id"] = teams[0].id
         session["current_team_name"] = teams[0].name
     else:
         session.pop("current_team_id", None)
         session.pop("current_team_name", None)
+        session.pop("current_season_id", None)
     flash(f"Switched to {org.name}.", "success")
     return redirect(request.referrer or url_for("main.index"))
 
@@ -2684,8 +2713,8 @@ def _slugify(name: str) -> str:
     return slug or "unnamed"
 
 
-def _gm_org_ids():
-    """Org ids the current GM may administer, or None in dev (all)."""
+def _view_org_ids():
+    """Org ids the current user may view read-only (memberships + home)."""
     if current_app.config.get("LOGIN_DISABLED"):
         return None
     org_ids = {getattr(current_user, "organization_id", None)}
@@ -2693,6 +2722,25 @@ def _gm_org_ids():
         org_ids |= {m.organization_id for m in current_user.memberships}
     except Exception:
         pass
+    org_ids.discard(None)
+    return org_ids
+
+
+def _gm_org_ids():
+    """Org ids the current GM may administer, or None in dev (all)."""
+    if current_app.config.get("LOGIN_DISABLED"):
+        return None
+    org_ids = set()
+    try:
+        org_ids = {
+            m.organization_id for m in current_user.memberships if m.is_gm
+        }
+    except Exception:
+        pass
+    if getattr(current_user, "is_gm", False):
+        home = getattr(current_user, "organization_id", None)
+        if home:
+            org_ids.add(home)
     org_ids.discard(None)
     return org_ids
 
@@ -2733,7 +2781,9 @@ def admin_panel(section="users"):
     team_id = session.get("current_team_id")
     players = Player.query.filter_by(team_id=team_id).order_by(Player.name).all()
     seasons = list_seasons(team_id) if team_id else []
-    allowed = _gm_org_ids()
+    allowed = (_view_org_ids()
+               if getattr(current_user, "is_auditor", False)
+               else _gm_org_ids())
     if allowed is None:
         # Dev/no-auth mode: show everything.
         orgs = Organization.query.order_by(Organization.name).all()
@@ -2784,8 +2834,11 @@ def admin_panel(section="users"):
             team_gms.setdefault(ta.user_id, set()).add(ta.team_id)
 
     # Audit trail viewer (GM plan C-Phase 4): latest 100 entries, scoped to
-    # orgs the viewer administers (no cross-org activity leak).
-    allowed = _gm_org_ids()
+    # orgs the viewer administers (no cross-org activity leak). Auditors are
+    # read-only so their membership orgs are viewable.
+    allowed = (_view_org_ids()
+               if getattr(current_user, "is_auditor", False)
+               else _gm_org_ids())
     audit_q = AdminAudit.query
     if allowed is not None:
         audit_q = (audit_q.filter(AdminAudit.organization_id.in_(allowed))
@@ -2829,16 +2882,20 @@ def export_orgs():
     Read-only, so auditors may use it. With no ``org_id`` parameters the
     export covers every organization the viewer may administer.
     """
-    allowed = _gm_org_ids()
-    if allowed is not None and not getattr(current_user, "is_auditor", False):
+    if getattr(current_user, "is_auditor", False):
+        # Read-only auditors may export organizations they belong to.
+        allowed = _view_org_ids()
+    else:
         # Exporting a whole organization is an administrative read. A plain
         # (non-GM) membership must not grant it, even though the admin panel
         # lists those organizations for visibility.
-        allowed = allowed & {
-            membership.organization_id
-            for membership in current_user.memberships
-            if membership.is_gm
-        }
+        allowed = _gm_org_ids()
+        if allowed is not None:
+            allowed = allowed & {
+                membership.organization_id
+                for membership in current_user.memberships
+                if membership.is_gm
+            }
     requested = []
     for raw_id in request.args.getlist("org_id"):
         try:

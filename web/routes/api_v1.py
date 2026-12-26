@@ -159,6 +159,17 @@ def sync_all():
 
 def _save_game_from_data(game_data):
     team_id = session.get("current_team_id")
+    # Defense-in-depth duplicate guard (mirrors the CSV/JSON/PDF route checks)
+    # so a race between check and insert can never create a second row.
+    if Game.query.filter_by(
+        team_id=team_id,
+        sort_date=game_data.get("sort_date"),
+        opponent=game_data.get("opponent"),
+    ).first():
+        raise ValueError(
+            f"game already exists ({game_data.get('opponent')} "
+            f"on {game_data.get('sort_date')})"
+        )
     game = Game(
         date=game_data["date"],
         opponent=game_data["opponent"],
@@ -291,31 +302,47 @@ def import_games():
                     return jsonify({"success_count": 0, "errors": ["No player rows detected in PDF"]}), 400
 
                 opponent = (request.form.get("opponent") or parsed.get("opponent") or "Unknown").strip()
-                date_display = request.form.get("date") or parsed.get("date") or ""
+                date_display = str(request.form.get("date") or parsed.get("date") or "").strip()
                 team_score = int(request.form.get("team_score") or parsed.get("team_score") or 0)
                 opp_score = int(request.form.get("opponent_score") or parsed.get("opponent_score") or 0)
                 result = "W" if team_score > opp_score else ("L" if team_score < opp_score else "D")
                 game_type = request.form.get("game_type") or parsed.get("game_type") or "Season"
-                try:
-                    sort_date = datetime.strptime(date_display, "%d/%m/%Y").date().isoformat()
-                except ValueError:
-                    try:
-                        sort_date = datetime.strptime(date_display, "%Y-%m-%d").date().isoformat()
-                    except ValueError:
-                        sort_date = ""
-                _save_game_from_data(
-                    {
-                        "date": date_display,
-                        "opponent": opponent,
-                        "team_score": team_score,
-                        "opponent_score": opp_score,
-                        "result": result,
-                        "game_type": game_type,
-                        "sort_date": sort_date,
-                        "players": players,
-                    }
-                )
-                success_count += 1
+                sort_date = ""
+                if date_display:
+                    for date_format in ("%d/%m/%Y", "%Y-%m-%d"):
+                        try:
+                            sort_date = datetime.strptime(
+                                date_display, date_format
+                            ).date().isoformat()
+                            break
+                        except ValueError:
+                            continue
+                if not sort_date:
+                    errors.append(
+                        f"PDF: invalid or missing game date ({date_display!r})"
+                    )
+                elif Game.query.filter_by(
+                    sort_date=sort_date,
+                    opponent=opponent,
+                    team_id=session.get("current_team_id"),
+                ).first():
+                    errors.append(
+                        f"PDF: game already exists ({opponent} on {sort_date})"
+                    )
+                else:
+                    _save_game_from_data(
+                        {
+                            "date": date_display,
+                            "opponent": opponent,
+                            "team_score": team_score,
+                            "opponent_score": opp_score,
+                            "result": result,
+                            "game_type": game_type,
+                            "sort_date": sort_date,
+                            "players": players,
+                        }
+                    )
+                    success_count += 1
             except Exception as exc:
                 db.session.rollback()
                 errors.append(f"PDF import failed: {exc}")
@@ -387,7 +414,7 @@ def save_canvas():
     if not payload:
         return jsonify({"success": False, "error": "No data provided"}), 400
 
-    metadata = payload.get("metadata", {})
+    metadata = payload.get("metadata") or {}
     name = metadata.get("name")
 
     if not name:
@@ -411,18 +438,38 @@ def save_canvas():
         if Play.query.filter_by(name=name, team_id=team_id).first():
             return jsonify({"success": False, "error": "Name already exists"}), 400
 
-        play = Play(team_id=team_id)
+        play = Play(
+            team_id=team_id,
+            description=None,
+            play_type="Offense",
+            court_type="half",
+            difficulty="Medium",
+            personnel_required=None,
+            tags=None,
+        )
         db.session.add(play)
 
-    # Update fields
+    # Update fields. On updates only overwrite metadata keys the client
+    # actually submitted, so partial payloads (e.g. playbuilder's metadata
+    # subset) never wipe difficulty/personnel/tags.
     play.name = name
-    play.description = metadata.get("description")
-    play.play_type = metadata.get("play_type", "Offense")
-    court_type = (metadata.get("court_type") or "half").strip().lower()
-    play.court_type = court_type if court_type in ("half", "full") else "half"
-    play.difficulty = metadata.get("difficulty", "Medium")
-    play.personnel_required = metadata.get("personnel")
-    play.tags = metadata.get("tags")
+    if "description" in metadata:
+        play.description = metadata.get("description")
+    if "play_type" in metadata:
+        play.play_type = metadata.get("play_type")
+    if "court_type" in metadata:
+        court_type = (metadata.get("court_type") or "half")
+        court_type = (
+            court_type.strip().lower() if isinstance(court_type, str)
+            else "half"
+        )
+        play.court_type = court_type if court_type in ("half", "full") else "half"
+    if "difficulty" in metadata:
+        play.difficulty = metadata.get("difficulty")
+    if "personnel" in metadata:
+        play.personnel_required = metadata.get("personnel")
+    if "tags" in metadata:
+        play.tags = metadata.get("tags")
     play.canvas_data = payload.get("canvas_json")
 
     # Save SVG preview if provided
@@ -436,18 +483,20 @@ def save_canvas():
         db.session.rollback()
         return jsonify({"success": False, "error": str(e)}), 500
 
-    # Handle animation frames (sequences)
-    frames = payload.get("frames", [])
-
-    if frames:
+    # Handle animation frames (sequences). An explicit "frames" key replaces
+    # the stored sequences (even when empty); omitting it leaves them intact.
+    if "frames" in payload:
+        frames = payload.get("frames")
+        if not isinstance(frames, list):
+            frames = []
         try:
             # Delete existing sequences
-            from core.models import PlaySequence
-
             PlaySequence.query.filter_by(play_id=play.id).delete()
 
             # Create new sequences
             for idx, frame in enumerate(frames):
+                if not isinstance(frame, dict):
+                    continue
                 svg = frame.get("svg")
                 sequence = PlaySequence(
                     play_id=play.id,

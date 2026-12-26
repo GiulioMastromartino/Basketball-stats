@@ -964,6 +964,14 @@ def enqueue_or_upload(user_id: int, doc_type: str, team, filename: str,
     """
     if not is_enabled():
         return None
+    # Auditors are read-only: never write to a Drive grant they can no longer
+    # disable/disconnect from inside the app, even if the link predates the
+    # role change. The explicit "Save to Drive" route is already 403.
+    from core.models import User
+
+    user = db.session.get(User, int(user_id)) if user_id is not None else None
+    if user is not None and getattr(user, "is_auditor", False):
+        return None
     if not force and not auto_upload_enabled(user_id, doc_type):
         return None
     if not drive_sync_types.is_available(doc_type):

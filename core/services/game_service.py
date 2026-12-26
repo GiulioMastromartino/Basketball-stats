@@ -382,19 +382,95 @@ def _validate_game_dates(raw_date):
     raise ValueError(f"Invalid game date: {raw_str}")
 
 
-def _validate_minutes(value):
-    """Validate MM:SS minutes; garbage becomes '00:00', never crashes."""
-    if value is None:
-        return "00:00"
-    text = value.strip()[:10] if isinstance(value, str) else str(value).strip()[:10]
-    if re.match(r"^\d{1,3}:\d{2}$", text):
-        try:
+_MAX_MINUTES_SECONDS = 999 * 60 + 59
+
+
+def _format_minutes_seconds(total_seconds):
+    """Format non-negative seconds as MM:SS (clamped to DB-friendly range)."""
+    try:
+        seconds = int(round(float(total_seconds)))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if seconds < 0 or not math.isfinite(float(total_seconds)):
+        return None
+    seconds = min(seconds, _MAX_MINUTES_SECONDS)
+    return f"{seconds // 60:02d}:{seconds % 60:02d}"
+
+
+def _normalize_minutes(value):
+    """Normalize MM:SS or decimal minutes to MM:SS; None when invalid."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        if re.match(r"^\d{1,3}:\d{2}$", text):
             _mm, _ss = text.split(":", 1)
-            if 0 <= int(_ss) < 60:
-                return text
-        except (TypeError, ValueError):
-            pass
+            if int(_ss) < 60:
+                return text[:10]
+            return None
+        try:
+            number = float(text)
+        except (ValueError, OverflowError):
+            return None
+    elif isinstance(value, int):
+        # Clamp large integers before float(): float(10**309) raises
+        # OverflowError, which would abort the whole live-save request.
+        if value < 0:
+            return None
+        if value >= _MAX_MINUTES_SECONDS // 60:
+            return _format_minutes_seconds(_MAX_MINUTES_SECONDS)
+        return _format_minutes_seconds(value * 60)
+    else:
+        if not isinstance(value, float):
+            return None
+        number = value
+    if not math.isfinite(number) or number < 0:
+        return None
+    total_seconds = number * 60.0
+    if total_seconds >= _MAX_MINUTES_SECONDS:
+        total_seconds = _MAX_MINUTES_SECONDS
+    return _format_minutes_seconds(total_seconds)
+
+
+def _validate_minutes(value):
+    """Validate MM:SS or numeric minutes; garbage becomes '00:00', never crashes."""
+    return _normalize_minutes(value) or "00:00"
+
+
+def _minutes_from_seconds_fields(stats):
+    """Extract legacy tracker seconds fields -> MM:SS (None when absent/invalid)."""
+    if not isinstance(stats, dict):
+        return None
+    for key in ("minutes_seconds", "total_seconds", "seconds",
+                "minutesSeconds", "totalSeconds"):
+        raw = stats.get(key)
+        if raw is None or isinstance(raw, bool):
+            continue
+        if isinstance(raw, str) and not raw.strip():
+            continue
+        formatted = _format_minutes_seconds(raw)
+        if formatted is not None:
+            return formatted
+    return None
+
+
+def _extract_minutes(stats):
+    """Extract normalized minutes from a legacy/LIVE stats dict."""
+    if not isinstance(stats, dict):
         return "00:00"
+    normalized = _normalize_minutes(
+        get_nested_value(stats, "minutes", "MIN", "min")
+    )
+    if normalized is not None:
+        return normalized
+    from_seconds = _minutes_from_seconds_fields(stats)
+    if from_seconds is not None:
+        return from_seconds
+    quarter = _normalize_minutes(stats.get("quarter_minutes"))
+    if quarter is not None:
+        return quarter
     return "00:00"
 
 
@@ -1223,7 +1299,7 @@ def create_game_from_live_data(data, team_id: int = None, season_id: int = None)
             blk = _coerce_count("blk", "BLK", "blocks")
             pf = _coerce_count("pf", "PF", "fouls")
             points = _coerce_count("points", "PTS", "pts")
-            minutes = _validate_minutes(get_nested_value(stats, "minutes", "MIN", "min", default="00:00"))
+            minutes = _extract_minutes(stats)
             plus_minus_raw = _safe_int(get_nested_value(stats, "plus_minus", "+/-", "pm", "PlusMinus", default=0))
             plus_minus = plus_minus_raw if plus_minus_raw is not None else 0
             reb_conceded = _coerce_count(
@@ -1276,7 +1352,24 @@ def create_game_from_live_data(data, team_id: int = None, season_id: int = None)
                     coerced_f = _safe_float(stat_kwargs[key])
                     stat_kwargs[key] = coerced_f if coerced_f is not None else 0.0
                 elif key == "minutes":
-                    stat_kwargs[key] = _validate_minutes(stat_kwargs[key])
+                    normalized = _normalize_minutes(stat_kwargs[key])
+                    if normalized is not None:
+                        stat_kwargs[key] = normalized
+                    else:
+                        fallback = _minutes_from_seconds_fields(p_data)
+                        if fallback is None:
+                            fallback = _normalize_minutes(
+                                p_data.get("quarter_minutes")
+                            )
+                        stat_kwargs[key] = fallback or "00:00"
+            if "minutes" not in stat_kwargs:
+                fallback = _minutes_from_seconds_fields(p_data)
+                if fallback is None:
+                    fallback = _normalize_minutes(
+                        p_data.get("quarter_minutes")
+                    )
+                if fallback is not None:
+                    stat_kwargs["minutes"] = fallback
             if "player_name" not in stat_kwargs:
                 stat_kwargs["player_name"] = player_name
             else:

@@ -1152,6 +1152,11 @@ def create_player():
 def delete_player(player_id):
     """Delete a player"""
     player = Player.query.get_or_404(player_id)
+    denied = require_own_org(
+        player.team.organization_id if player.team else None
+    )
+    if denied:
+        return denied
     db.session.delete(player)
     db.session.commit()
     flash(f"Player {player.name} deleted.", "success")
@@ -1164,6 +1169,11 @@ def delete_player(player_id):
 def update_player(player_id):
     """Update player email and/or active status"""
     player = Player.query.get_or_404(player_id)
+    denied = require_own_org(
+        player.team.organization_id if player.team else None
+    )
+    if denied:
+        return denied
 
     if request.form.get("update_email") == "true":
         new_email = request.form.get("email", "").strip()
@@ -1222,10 +1232,15 @@ def manage_whatsapp_groups(team_id):
                 group_wa_id=request.form["group_wa_id"].strip(),
             ))
         elif action == "toggle":
-            g = WhatsAppGroup.query.get_or_404(request.form["group_id"])
+            g = WhatsAppGroup.query.filter_by(
+                id=request.form.get("group_id", type=int), team_id=team_id
+            ).first_or_404()
             g.active = not g.active
         elif action == "delete":
-            db.session.delete(WhatsAppGroup.query.get_or_404(request.form["group_id"]))
+            g = WhatsAppGroup.query.filter_by(
+                id=request.form.get("group_id", type=int), team_id=team_id
+            ).first_or_404()
+            db.session.delete(g)
         db.session.commit()
         return redirect(url_for("auth.manage_whatsapp_groups", team_id=team_id))
 

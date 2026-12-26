@@ -28,6 +28,9 @@ class PlayBuilder {
 
         // Configuration
         this.config = window.PlayBuilderConfig || {};
+        // Edit pages load the play + timeline asynchronously; save must not
+        // overwrite metadata/canvas or send frames: [] before that completes.
+        this.isPlayLoaded = !this.config.playId;
         // Court size: 'half' (800x500) or 'full' (800x1000). Persisted per
         // play as metadata.court_type; the toggle lives in create.html.
         this.court = this.config.court === 'full' ? 'full' : 'half';
@@ -918,6 +921,11 @@ class PlayBuilder {
 
     async savePlay() {
         const statusSpan = document.getElementById("status-bar");
+        if (!this.isPlayLoaded) {
+            if(statusSpan) statusSpan.innerText = "Loading...";
+            alert("Play is still loading. Please wait and try again.");
+            return;
+        }
         if(statusSpan) statusSpan.innerText = "Saving...";
 
         const nameInput = document.getElementById("meta-name");
@@ -1088,6 +1096,7 @@ class PlayBuilder {
                         } else if (this.sequence) {
                              this.sequence.captureCurrentAsFrame("Start");
                         }
+                        this.isPlayLoaded = true;
                     });
                 } else {
                     if(statusSpan) statusSpan.innerText = "Ready (Empty)";
@@ -1096,6 +1105,7 @@ class PlayBuilder {
                     this.saveStateToHistory();
                     if(this.layers) this.layers.refresh();
                     if (this.sequence) this.sequence.captureCurrentAsFrame("Start");
+                    this.isPlayLoaded = true;
                 }
             } else {
                 if(statusSpan) statusSpan.innerText = "Error loading play";

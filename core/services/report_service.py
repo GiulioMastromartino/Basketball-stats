@@ -91,7 +91,9 @@ def _clutch_flags(events):
             continue
         flags.append(
             ClutchPerformance.is_clutch_situation(
-                e.score_margin, parse_time_to_seconds(e.time_remaining or "5:00")
+                e.score_margin,
+                parse_time_to_seconds(e.time_remaining or "5:00"),
+                e.quarter,
             )
         )
     return flags
@@ -1148,7 +1150,12 @@ def _build_team_lineup_summary(game_ids, session, excluded_player=None):
 
 
 def _game_type_label(game_type):
-    labels = {"ALL": "Full Season (incl. Playoffs)", "Season": "Regular Season", "Friendly": "Friendly"}
+    labels = {
+        "ALL": "Full Season (incl. Playoffs)",
+        "Season": "Regular Season",
+        "Friendly": "Friendly",
+        "Playoff": "Playoffs",
+    }
     return labels.get(game_type, game_type)
 
 

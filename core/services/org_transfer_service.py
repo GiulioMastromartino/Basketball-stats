@@ -485,6 +485,37 @@ def _import_org(raw_org, *, actor, add_membership, warnings):
     return org
 
 
+_TRACKED_LEGACY_UNIQUE_COLS = {
+    "team_id", "provider", "comitato_codice", "province_codice",
+    "codice_campionato", "codice_fase", "codice_girone", "season_label",
+}
+
+
+def _tracked_championship_unique_has_sesso():
+    """Whether this database's tracked-championships key includes sesso.
+
+    Older SQLite databases keep the sex-independent eight-column key; an
+    import must not insert a second row that the DB will reject (which would
+    roll back the whole bundle). PostgreSQL and fresh SQLite include sesso.
+    """
+    from sqlalchemy import inspect as sa_inspect
+
+    try:
+        # Inspect through the active session connection: opening a second
+        # engine-level inspector mid-transaction can interfere with in-memory
+        # SQLite pools and roll back uncommitted org/team inserts.
+        constraints = sa_inspect(db.session.connection()).get_unique_constraints(
+            "tracked_championships"
+        )
+    except Exception:
+        return True
+    for constraint in constraints or []:
+        columns = set(constraint.get("column_names") or [])
+        if columns == _TRACKED_LEGACY_UNIQUE_COLS:
+            return False
+    return True
+
+
 def _import_team(org, raw_team, warnings):
     team_name = _str(raw_team.get("name")).strip()[:100] or "Imported team"
     team = Team(
@@ -646,23 +677,34 @@ def _import_team(org, raw_team, warnings):
             },
         )
 
-    seen_tracked = set()
+    supports_sesso = _tracked_championship_unique_has_sesso()
+    seen_tracked = {}
     for row in _rows(raw_team, "tracked_championships", label):
+        sesso = _str(row.get("sesso")).strip().upper() or "M"
+        fields = [
+            "provider", "comitato_codice", "province_codice",
+            "codice_campionato", "codice_fase", "codice_girone",
+            "season_label",
+        ]
+        if supports_sesso:
+            fields.append("sesso")
         key = tuple(
-            _str(row.get(field))
-            for field in (
-                "provider", "comitato_codice", "province_codice",
-                "codice_campionato", "codice_fase", "codice_girone",
-                "season_label",
-            )
+            sesso if field == "sesso" else _str(row.get(field))
+            for field in fields
         )
         if key in seen_tracked:
+            if not supports_sesso and seen_tracked[key] != sesso:
+                warnings.append(
+                    "Skipped duplicate tracked championship in "
+                    f"{label}: the legacy SQLite unique constraint does not "
+                    "include sesso; migrate the database to retain both sexes."
+                )
             continue
-        seen_tracked.add(key)
+        seen_tracked[key] = sesso
         _build(
             TrackedChampionship, row,
             exclude=("team_id",),
-            overrides={"team_id": team.id},
+            overrides={"team_id": team.id, "sesso": sesso},
         )
 
     for row in _rows(raw_team, "whatsapp_groups", label):
