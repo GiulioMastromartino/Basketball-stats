@@ -970,7 +970,10 @@ def get_shot_zones():
                         "y_min": z.y_min,
                         "y_max": z.y_max,
                     }
-                    if z.x_min
+                    if any(
+                        value is not None
+                        for value in (z.x_min, z.x_max, z.y_min, z.y_max)
+                    )
                     else None,
                 }
                 for z in zones

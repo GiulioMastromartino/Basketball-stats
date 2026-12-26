@@ -336,3 +336,61 @@ def test_time_progression_lead_changes_ignore_ties(db_session, default_team):
     assert progression["lead_changes"] == 1
 
 
+# ---------------------------------------------------------------------------
+# FB-16: /api/advanced/zones drops bounds when x_min == 0
+# ---------------------------------------------------------------------------
+
+
+def test_advanced_zones_returns_bounds_with_zero_x_min(
+    auth_client, db_session
+):
+    db_session.add_all(
+        [
+            ShotZone(
+                zone_name="TestRim",
+                zone_type="Paint",
+                expected_value=1.20,
+                x_min=210,
+                x_max=290,
+                y_min=0,
+                y_max=100,
+            ),
+            ShotZone(
+                zone_name="TestMidrange",
+                zone_type="Midrange",
+                expected_value=0.75,
+                x_min=0,
+                x_max=500,
+                y_min=100,
+                y_max=350,
+            ),
+            ShotZone(
+                zone_name="TestFT",
+                zone_type="FT",
+                expected_value=0.75,
+                x_min=None,
+                x_max=None,
+                y_min=None,
+                y_max=None,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = auth_client.get("/api/advanced/zones")
+    assert response.status_code == 200
+    zones = {z["name"]: z for z in response.get_json()["zones"]}
+
+    assert zones["TestRim"]["bounds"] == {
+        "x_min": 210.0,
+        "x_max": 290.0,
+        "y_min": 0.0,
+        "y_max": 100.0,
+    }
+    assert zones["TestMidrange"]["bounds"] == {
+        "x_min": 0.0,
+        "x_max": 500.0,
+        "y_min": 100.0,
+        "y_max": 350.0,
+    }
+    assert zones["TestFT"]["bounds"] is None
