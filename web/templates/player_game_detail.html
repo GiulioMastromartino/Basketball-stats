@@ -49,6 +49,7 @@ player_name=player_name, game_type=game_type)) %}
         margin: 0 auto;
         padding: 40px;
         background: var(--bg-dark);
+        color: var(--text-main);
         border-radius: 20px;
         border: 1px solid var(--border-color);
         position: relative;
@@ -306,6 +307,22 @@ player_name=player_name, game_type=game_type)) %}
         border-bottom: 1px solid var(--border-color);
         font-family: var(--font-mono);
         font-size: 10px;
+        color: var(--text-main);
+    }
+
+    /* Header actions sit on the dark page container. */
+    .app-main .player-header .btn-outline-secondary,
+    .app-main .player-header .btn-outline-secondary:hover,
+    .app-main .player-header .btn-outline-secondary:focus {
+        color: var(--text-main);
+        border-color: rgba(255, 255, 255, 0.35);
+        background: transparent;
+    }
+
+    .app-main .player-header .btn-outline-secondary:hover,
+    .app-main .player-header .btn-outline-secondary:focus {
+        border-color: rgba(255, 255, 255, 0.65);
+        background: rgba(255, 255, 255, 0.12);
     }
 
     .result-badge {

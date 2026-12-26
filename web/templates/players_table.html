@@ -61,9 +61,9 @@
         opacity: 1;
     }
 
-    .flag-excellent { color: #28a745; font-weight: 700; }
-    .flag-good { color: #17a2b8; font-weight: 600; }
-    .flag-poor { color: #dc3545; font-weight: 700; }
+    .flag-excellent { color: #166534; font-weight: 700; }
+    .flag-good { color: #0e7490; font-weight: 600; }
+    .flag-poor { color: #b02a37; font-weight: 700; }
 
     /* Group headers with gradients */
     .section-header {
@@ -144,6 +144,48 @@
         gap: 4px;
         justify-content: center;
         width: 100%;
+    }
+
+    /* Table header links/text sit on the cream header surface. The global
+       anchor color (teal) has higher specificity than .sort-link and turned
+       every column label teal-on-cream, so force readable dark ink here. */
+    .app-main #playersTable thead th:hover {
+        color: var(--hs-ink);
+        background: rgba(23, 162, 162, 0.10);
+    }
+
+    .app-main #playersTable thead .sort-link,
+    .app-main #playersTable thead .sort-link:hover,
+    .app-main #playersTable thead .sort-link:focus {
+        color: var(--hs-ink);
+        text-decoration: none;
+    }
+
+    .app-main #playersTable thead .header-content {
+        color: var(--hs-ink);
+    }
+
+    .app-main #playersTable thead .sort-icon {
+        color: rgba(26, 23, 20, 0.45);
+    }
+
+    .app-main #playersTable thead .sort-icon.active-sort {
+        color: var(--hs-ink);
+        opacity: 1;
+    }
+
+    /* Header actions sit on the dark page hero; keep them light-on-dark. */
+    .app-main .page-hero .btn-outline-secondary {
+        color: #fff8eb;
+        border-color: rgba(255, 248, 235, 0.38);
+        background: transparent;
+    }
+
+    .app-main .page-hero .btn-outline-secondary:hover,
+    .app-main .page-hero .btn-outline-secondary:focus {
+        color: #fff8eb;
+        border-color: rgba(255, 248, 235, 0.65);
+        background: rgba(255, 248, 235, 0.12);
     }
 
     /* Fixed Tooltip */
@@ -466,9 +508,9 @@
                         <td class="text-center">{{ total_row.games_played }}</td>
                         <td class="text-center">{{ total_row.mpg|round(1) }}</td>
 
-                        <td class="text-center fw-bold" style="color: var(--primary);">{{ total_row.ppg|round(1) }}</td>
+                        <td class="text-center fw-bold" style="color: #0f766e;">{{ total_row.ppg|round(1) }}</td>
                         <td class="text-center fw-bold {% if total_row.plus_minus_avg > 0 %}flag-excellent{% elif total_row.plus_minus_avg < 0 %}flag-poor{% endif %}">{% if total_row.plus_minus_avg > 0 %}+{% endif %}{{ total_row.plus_minus_avg|round(1) }}</td>
-                        <td class="text-center fw-bold" style="color: var(--success);">{{ total_row.ortg|round(0) }}</td>
+                        <td class="text-center fw-bold" style="color: #166534;">{{ total_row.ortg|round(0) }}</td>
                         <td class="text-center fw-bold {% if total_row.ppp > 1.1 %}flag-excellent{% elif total_row.ppp < 0.8 %}flag-poor{% endif %}">{{ total_row.ppp|round(2) }}</td>
                         <td class="text-center">{{ total_row.poss_per_40|round(1) }}</td>
                         <td class="text-center">{{ total_row.rpg|round(1) }}</td>
@@ -478,7 +520,7 @@
                         <td class="text-center {% if total_row.ast_tov >= 2.0 %}flag-excellent{% elif total_row.ast_tov < 1.0 %}flag-poor{% endif %}">{{ total_row.ast_tov|round(2) }}</td>
 
                         <td class="text-center fw-bold bg-light">{{ total_row.eff|round(1) }}</td>
-                        <td class="text-center fw-bold" style="color: var(--info);">{{ total_row.ts_pct|round(1) }}%</td>
+                        <td class="text-center fw-bold" style="color: #0e7490;">{{ total_row.ts_pct|round(1) }}%</td>
                         <td class="text-center">{{ total_row.efg_pct|round(1) }}%</td>
                         <td class="text-center {% if total_row.consistency < 0.15 %}flag-good{% elif total_row.consistency > 0.30 %}flag-poor{% endif %}">{{ (total_row.consistency * 100)|round(1) }}%</td>
                         <td class="text-center">{{ total_row.topg|round(1) }}</td>
@@ -509,9 +551,9 @@
                         <td class="text-center">{{ p.mpg|round(1) }}</td>
 
                         <!-- OFFENSIVE -->
-                        <td class="text-center fw-bold" style="color: var(--primary);">{{ p.ppg|round(1) }}</td>
+                        <td class="text-center fw-bold" style="color: #0f766e;">{{ p.ppg|round(1) }}</td>
                         <td class="text-center fw-bold {% if p.plus_minus_avg > 0 %}flag-excellent{% elif p.plus_minus_avg < 0 %}flag-poor{% endif %}">{% if p.plus_minus_avg > 0 %}+{% endif %}{{ p.plus_minus_avg|round(1) }}</td>
-                        <td class="text-center fw-bold" style="color: var(--success);">{{ p.ortg|round(0) }}</td>
+                        <td class="text-center fw-bold" style="color: #166534;">{{ p.ortg|round(0) }}</td>
                         <td class="text-center fw-bold {% if p.ppp > 1.1 %}flag-excellent{% elif p.ppp < 0.8 %}flag-poor{% endif %}">{{ p.ppp|round(2) }}</td>
                         <td class="text-center">{{ p.poss_per_40|round(1) }}</td>
                         <td class="text-center">{{ p.rpg|round(1) }}</td>
@@ -522,7 +564,7 @@
 
                         <!-- EFFICIENCY -->
                         <td class="text-center fw-bold bg-light">{{ p.eff|round(1) }}</td>
-                        <td class="text-center fw-bold" style="color: var(--info);">{{ p.ts_pct|round(1) }}%</td>
+                        <td class="text-center fw-bold" style="color: #0e7490;">{{ p.ts_pct|round(1) }}%</td>
                         <td class="text-center">{{ p.efg_pct|round(1) }}%</td>
                         <td class="text-center {% if p.consistency < 0.15 %}flag-good{% elif p.consistency > 0.30 %}flag-poor{% endif %}">{{ (p.consistency * 100)|round(1) }}%</td>
                         <td class="text-center">{{ p.topg|round(1) }}</td>

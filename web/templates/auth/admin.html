@@ -3,10 +3,10 @@
 {% block content %}
 <div class="container mt-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Admin Panel</h2>
+        <h2 class="text-on-dark">Admin Panel</h2>
     </div>
 
-    <ul class="nav nav-tabs mb-4" role="tablist">
+    <ul class="nav nav-tabs admin-tabs mb-4" role="tablist">
         <li class="nav-item" role="presentation">
             <a class="nav-link {% if section == 'users' %}active{% endif %}" 
                href="{{ url_for('main.admin_panel', section='users') }}" 
