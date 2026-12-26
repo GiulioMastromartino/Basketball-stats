@@ -822,11 +822,26 @@ def reconcile_orphan_shot_points(
 
     # Authoritative made-shot points per (player, quarter). `result` is checked
     # because `points` is copied verbatim from external exports and a missed
-    # shot carrying a stale value must never be credited as a score.
+    # shot carrying a stale value must never be credited as a score. Free
+    # throws are deliberately excluded: they are already represented as FT
+    # events, and some live/export formats also persist an `ft` ShotEvent row
+    # which would otherwise be credited a second time as an unreconciled FG.
     authoritative = {}
+    ft_shot_types = (
+        "ft",
+        "ftm",
+        "free_throw",
+        "free_throws",
+        "free-throw",
+        "free-throws",
+        "free throw",
+        "free throws",
+    )
     shots = ShotEvent.query.filter_by(game_id=game_id).order_by(ShotEvent.id).all()
     for shot in shots:
         if _normalize_name(shot.result) != "made":
+            continue
+        if _normalize_name(shot.shot_type) in ft_shot_types:
             continue
         points = shot.points or 0
         if points <= 0:

@@ -151,45 +151,54 @@ def get_player_usage(player_name):
     game_type = request.args.get("game_type", "ALL")
     team_id = _current_team_id()
 
-    # Get player stats (team-scoped). PlayerStat.minutes is a String
-    # column ("MM:SS"), so it is fetched separately and parsed in Python
-    # instead of SQL SUM (which truncates "10:30" to 10.0 on SQLite and
-    # errors on PostgreSQL).
-    query = db.session.query(
-        func.sum(PlayerStat.fga).label("fga"),
-        func.sum(PlayerStat.fta).label("fta"),
-        func.sum(PlayerStat.tov).label("tov"),
-        func.count(PlayerStat.id).label("games"),
-    ).filter(PlayerStat.player_name == player_name)
+    from core.nl_queries import is_played_minutes
 
-    query = query.join(Game, PlayerStat.game_id == Game.id).filter(
-        Game.team_id == team_id
-    )
-    if game_type == "Season":
-        query = query.filter(Game.game_type == "Season")
-    elif game_type == "Friendly":
-        query = query.filter(Game.game_type == "Friendly")
-    elif game_type == "Playoff":
-        query = query.filter(Game.game_type == "Playoff")
-
-    player_result = query.first()
-
-    if not player_result or player_result.games == 0:
-        return jsonify({"error": "No data found"}), 404
-
-    # Player minutes rows in the same team + game_type scope.
-    minutes_query = (
-        db.session.query(PlayerStat.minutes)
+    # Fetch per-game rows and aggregate in Python: PlayerStat.minutes is a
+    # String column ("MM:SS"), and DNP rows (zero/blank minutes per the shared
+    # played-minutes predicate) are missed games, not games played.
+    player_query = (
+        db.session.query(
+            PlayerStat.minutes,
+            PlayerStat.fga,
+            PlayerStat.fta,
+            PlayerStat.tov,
+        )
         .join(Game, PlayerStat.game_id == Game.id)
         .filter(PlayerStat.player_name == player_name, Game.team_id == team_id)
     )
     if game_type == "Season":
-        minutes_query = minutes_query.filter(Game.game_type == "Season")
+        player_query = player_query.filter(Game.game_type == "Season")
     elif game_type == "Friendly":
-        minutes_query = minutes_query.filter(Game.game_type == "Friendly")
+        player_query = player_query.filter(Game.game_type == "Friendly")
     elif game_type == "Playoff":
-        minutes_query = minutes_query.filter(Game.game_type == "Playoff")
-    minute_rows = [row[0] for row in minutes_query.all()]
+        player_query = player_query.filter(Game.game_type == "Playoff")
+
+    def _is_played_usage_row(minutes):
+        # Missing minutes (None/blank) are kept so the games*25 fallback
+        # still applies to legacy played rows; explicit DNP/zero values are
+        # excluded via the shared played-minutes predicate.
+        if minutes is None or not str(minutes).strip():
+            return True
+        return is_played_minutes(minutes)
+
+    player_rows = [
+        row for row in player_query.all() if _is_played_usage_row(row.minutes)
+    ]
+    if not player_rows:
+        return jsonify({"error": "No data found"}), 404
+
+    games = len(player_rows)
+    player_fga = sum(row.fga or 0 for row in player_rows)
+    player_fta = sum(row.fta or 0 for row in player_rows)
+    player_tov = sum(row.tov or 0 for row in player_rows)
+
+    # Player minutes rows (played rows only). Fallback estimation when no
+    # played row recorded a minutes value.
+    minute_rows = [row.minutes for row in player_rows]
+    if any(m not in (None, "") for m in minute_rows):
+        minutes = sum(parse_minutes(m) for m in minute_rows if m)
+    else:
+        minutes = games * 25
 
     # Get team totals (same team + game_type scope)
     team_query = db.session.query(
@@ -207,13 +216,6 @@ def get_player_usage(player_name):
 
     team_result = team_query.first()
 
-    # Calculate usage rate
-    if any(m not in (None, "") for m in minute_rows):
-        minutes = sum(parse_minutes(m) for m in minute_rows if m)
-    else:
-        # Fallback estimation when no minutes were recorded.
-        minutes = player_result.games * 25
-
     # Team minutes = distinct team games represented in the same PlayerStat
     # sample as the team totals (5 players x 40 min per game). Count only
     # games with box-score rows, never stat-less Draft fixtures.
@@ -229,11 +231,11 @@ def get_player_usage(player_name):
         team_games_query = team_games_query.filter(Game.game_type == "Friendly")
     elif game_type == "Playoff":
         team_games_query = team_games_query.filter(Game.game_type == "Playoff")
-    team_games = int(team_games_query.scalar() or 0) or player_result.games
+    team_games = int(team_games_query.scalar() or 0) or games
     usage = AdvancedPlayerStats.calculate_true_usage_rate(
-        fga=player_result.fga or 0,
-        fta=player_result.fta or 0,
-        tov=player_result.tov or 0,
+        fga=player_fga,
+        fta=player_fta,
+        tov=player_tov,
         team_fga=team_result.fga or 0,
         team_fta=team_result.fta or 0,
         team_tov=team_result.tov or 0,
@@ -245,10 +247,10 @@ def get_player_usage(player_name):
         {
             "player_name": player_name,
             "usage_rate": usage,
-            "player_possessions": (player_result.fga or 0)
-            + 0.44 * (player_result.fta or 0)
-            + (player_result.tov or 0),
-            "games": player_result.games,
+            "player_possessions": player_fga
+            + 0.44 * player_fta
+            + player_tov,
+            "games": games,
         }
     )
 
@@ -970,7 +972,10 @@ def get_shot_zones():
                         "y_min": z.y_min,
                         "y_max": z.y_max,
                     }
-                    if z.x_min
+                    if any(
+                        value is not None
+                        for value in (z.x_min, z.x_max, z.y_min, z.y_max)
+                    )
                     else None,
                 }
                 for z in zones
