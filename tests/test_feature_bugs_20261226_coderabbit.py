@@ -106,6 +106,69 @@ def test_legacy_evolution_baseline_chronological_when_first_event_lacks_seconds(
     assert all(snap.game_seconds >= 0 for snap in team_snaps)
 
 
+def test_legacy_evolution_resolves_and_sorts_missing_time_events_chronologically():
+    events = [
+        SimpleNamespace(
+            event_type="SHOT_2PT",
+            player_name="Q2 Scorer",
+            quarter=2,
+            game_seconds=None,
+            time_remaining=None,
+            detail=None,
+            shot_attempt="made",
+        ),
+        SimpleNamespace(
+            event_type="SHOT_2PT",
+            player_name="Q1 Scorer",
+            quarter=1,
+            game_seconds=30,
+            time_remaining="09:30",
+            detail=None,
+            shot_attempt="made",
+        ),
+    ]
+
+    team_snaps, _ = EvolutionReportService._process_events(events, 60)
+
+    times = [snap.game_seconds for snap in team_snaps]
+    assert times == sorted(times), times
+    assert (team_snaps[0].game_seconds, team_snaps[0].quarter) == (0, 1)
+    # The earlier Q1 event (30s) is processed before the Q2 event whose missing
+    # time resolved to the Q2 start (600s).
+    assert any(
+        snap.quarter == 1 and snap.team_score == 2 and snap.opp_score == 0
+        for snap in team_snaps
+    )
+    assert any(
+        snap.quarter == 2 and snap.team_score == 4 for snap in team_snaps
+    )
+
+
+def test_legacy_evolution_opening_snapshot_uses_overtime_period_length():
+    events = [
+        SimpleNamespace(
+            event_type="SHOT_3PT",
+            player_name="OT Scorer",
+            quarter=6,
+            game_seconds=2710,
+            time_remaining="04:50",
+            detail=None,
+            shot_attempt="made",
+        )
+    ]
+
+    team_snaps, _ = EvolutionReportService._process_events(events, 60)
+
+    times = [snap.game_seconds for snap in team_snaps]
+    assert times == sorted(times), times
+    # Q6 (second overtime) starts at 2400 + (6 - 5) * 300 = 2700, not 3000.
+    assert (team_snaps[0].game_seconds, team_snaps[0].quarter) == (2700, 6)
+    assert any(
+        snap.quarter == 6 and snap.team_score == 3 and snap.game_seconds >= 2710
+        for snap in team_snaps
+    )
+
+
 # ---------------------------------------------------------------------------
 # 3. Non-finite numeric detail values never raise
 # ---------------------------------------------------------------------------

@@ -326,6 +326,13 @@ class EvolutionReportService:
 
         prev_quarter = None
 
+        def _quarter_start_seconds(quarter_no: int) -> int:
+            q = max(1, int(quarter_no))
+            if q <= 4:
+                return (q - 1) * 600
+            # Overtime periods are 5 minutes: Q5 starts at 2400, Q6 at 2700...
+            return 2400 + (q - 5) * 300
+
         def _event_game_seconds(event, quarter: int) -> int:
             """Normalize an event's elapsed time, deriving a quarter start when absent."""
             raw_seconds = getattr(event, "game_seconds", None)
@@ -340,28 +347,41 @@ class EvolutionReportService:
                 quarter_no = int(quarter or 1)
             except (TypeError, ValueError):
                 quarter_no = 1
-            return max(0, (max(1, quarter_no) - 1) * 600)
+            return max(0, _quarter_start_seconds(quarter_no))
+
+        # Resolve every event's time/quarter first, then process in
+        # chronological order (stable by original index on equal timestamps).
+        resolved_events = []
+        for order_index, event in enumerate(events):
+            try:
+                event_quarter = int(event.quarter or 1)
+            except (TypeError, ValueError):
+                event_quarter = 1
+            if event_quarter < 1:
+                event_quarter = 1
+            resolved_events.append(
+                (
+                    _event_game_seconds(event, event_quarter),
+                    order_index,
+                    event,
+                    event_quarter,
+                )
+            )
+        resolved_events.sort(key=lambda item: (item[0], item[1]))
 
         # Opening 0-0 baseline snapshot (mirrors schema 4) so quarter
         # summaries and the timeline include events from the very first
         # tick instead of treating the first recorded event as the start.
-        first_event = events[0]
-        try:
-            opening_quarter = int(first_event.quarter or 1)
-        except (TypeError, ValueError):
-            opening_quarter = 1
-        if opening_quarter < 1:
-            opening_quarter = 1
-        _save_snapshot((opening_quarter - 1) * 600, opening_quarter, "10:00")
+        first_seconds, _, _first_event, opening_quarter = resolved_events[0]
+        opening_time = min(_quarter_start_seconds(opening_quarter), first_seconds)
+        _save_snapshot(opening_time, opening_quarter, "10:00")
         # Keep the snapshot-interval cadence anchored to the first recorded
         # event as before; the opening baseline is an extra leading point.
         last_snapshot_time = -snapshot_interval
 
-        for event in events:
+        for game_seconds, _order_index, event, quarter in resolved_events:
             event_type = event.event_type or ""
             player_name = event.player_name
-            quarter = event.quarter or 1
-            game_seconds = _event_game_seconds(event, quarter)
             time_remaining = event.time_remaining or "10:00"
             detail = _parse_detail(event.detail)
             shot_attempt = event.shot_attempt or ""
@@ -491,10 +511,8 @@ class EvolutionReportService:
             prev_quarter = quarter
 
         if not team_snapshots or not _snapshot_matches_current(team_snapshots[-1]):
-            final_seconds = events[-1].game_seconds if events else 2400
-            if final_seconds is None:
-                final_seconds = 2400
-            _save_snapshot(final_seconds + 1, current_quarter, "0:00")
+            last_seconds, _, _, last_quarter = resolved_events[-1]
+            _save_snapshot(last_seconds + 1, last_quarter, "0:00")
 
         return team_snapshots, player_snapshots
 
