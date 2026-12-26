@@ -162,7 +162,7 @@ def _apply_event_scoring(event, team_score: int, opp_score: int) -> tuple:
                 team_points += inferred_team_points
             elif target_team_score != team_score:
                 # Downward margin correction with no inferred score.
-                team_score = target_team_score
+                team_score = max(0, target_team_score)
         opp_score += opp_points
 
     return team_score, opp_score, team_points, opp_points

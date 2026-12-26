@@ -465,3 +465,21 @@ class TestVisualReportMarginInference:
         assert worm["progression"][0]["opp_score"] == 2
         assert flow["team_scores"] == [0, 0, 0, 0]
         assert flow["opp_scores"] == [2, 0, 0, 0]
+
+    def test_negative_margin_correction_clamped_at_zero(self):
+        events = [
+            _opp_event(
+                1,
+                margin=-5,
+                detail={"points": 0, "shot_type": "2pt", "result": "miss"},
+            )
+        ]
+        game = SimpleNamespace(team_score=0, opponent_score=0, id=1)
+        worm = AdvancedPDFReports._build_score_worm(events, game)
+        flow = AdvancedPDFReports._build_quarterly_flow(events, [], game)
+
+        worm_team_scores = [p["team_score"] for p in worm["progression"]]
+        assert all(score >= 0 for score in worm_team_scores)
+        assert worm_team_scores == [0, 0]
+        assert flow["team_scores"] == [0, 0, 0, 0]
+        assert flow["quarters"][1]["team"] == 0
