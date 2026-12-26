@@ -185,6 +185,83 @@ def generate_team_shot_chart(game_ids, db_session=None, theme="dark", exclude_pl
     return _create_court_plot(shots, is_team=True, theme=theme)
 
 
+def _shot_value(shot, *keys, default=None):
+    """Read a shot field from either a dict or a ShotEvent-like object."""
+    if isinstance(shot, dict):
+        for key in keys:
+            value = shot.get(key)
+            if value is not None:
+                return value
+        return default
+    for key in keys:
+        value = getattr(shot, key, None)
+        if value is not None:
+            return value
+    return default
+
+
+def generate_shot_map(shots, theme="light", figsize=(4.0, 3.85),
+                      dpi=100, marker_size=52):
+    """Compact court shot map for PDF/report embeds (base64 JPEG).
+
+    Accepts dicts (``x``/``y`` or ``x_loc``/``y_loc``, ``shot_type``,
+    ``result`` or ``made``) as well as ``ShotEvent`` rows. Returns an empty
+    string when no located shots are available.
+    """
+    normalized = []
+    for shot in shots or []:
+        x_loc = _shot_value(shot, "x", "x_loc")
+        y_loc = _shot_value(shot, "y", "y_loc")
+        if x_loc is None or y_loc is None:
+            continue
+        made = _shot_value(shot, "made")
+        if made is None:
+            made = str(_shot_value(shot, "result", default="") or "").lower() == "made"
+        shot_type = str(_shot_value(shot, "shot_type", default="2pt") or "2pt").lower()
+        try:
+            normalized.append({
+                "x": float(x_loc),
+                "y": float(y_loc),
+                "made": bool(made),
+                "shot_type": shot_type,
+            })
+        except (TypeError, ValueError):
+            continue
+    if not normalized:
+        return ""
+
+    light = theme == "light"
+    bg = LIGHT_BG if light else BG
+    try:
+        fig, ax = plt.subplots(figsize=figsize)
+        fig.patch.set_facecolor(bg)
+        ax.set_facecolor(bg)
+        _draw_court(ax, lw=1.0, theme=theme)
+        makes = [s for s in normalized if s["made"]]
+        misses = [s for s in normalized if not s["made"]]
+        if makes:
+            ax.scatter(
+                [s["x"] for s in makes], [s["y"] for s in makes],
+                c=GREEN, s=marker_size, alpha=0.78, edgecolors="#005c2e",
+                linewidth=0.55, marker="o", zorder=4,
+            )
+        if misses:
+            ax.scatter(
+                [s["x"] for s in misses], [s["y"] for s in misses],
+                c=RED, s=marker_size * 0.9, alpha=0.78,
+                linewidths=0.9, marker="x", zorder=4,
+            )
+        ax.set_xlim(-15, 515)
+        ax.set_ylim(-15, 510)
+        ax.set_aspect("equal")
+        ax.axis("off")
+        fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
+        return _savefig_b64(fig, dpi=dpi)
+    except Exception:
+        plt.close("all")
+        return ""
+
+
 def _draw_court(ax, lw=1.5, theme="dark"):
     light = theme == "light"
     line = LIGHT_COURT_LINE if light else COURT_LINE

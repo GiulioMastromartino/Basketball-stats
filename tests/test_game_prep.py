@@ -328,6 +328,17 @@ def test_our_roster_profiles_and_zone_reads(db_session, default_team, tmp_path,
     assert "Complete Guard" in our["complete_players"]
     assert set(our["shooters"]) == {"Complete Guard", "Pure Shooter"}
 
+    shot_maps = ctx["shot_maps"]
+    assert shot_maps["has_data"] is True
+    assert shot_maps["our_team"]["image"]
+    assert shot_maps["our_team"]["totals"]["attempts"] == 12
+    map_names = {card["player_name"] for card in shot_maps["our_players"]}
+    assert map_names == {"Complete Guard"}
+    guard_map = shot_maps["our_players"][0]
+    assert guard_map["totals"]["makes"] == 6
+    assert guard_map["totals"]["three_makes"] == 4
+    assert "Above-break 3" in guard_map["hot_line"]
+
 
 def test_opponent_tracked_events_and_zone_profile(db_session, default_team,
                                                   tmp_path, monkeypatch):
@@ -351,6 +362,13 @@ def test_opponent_tracked_events_and_zone_profile(db_session, default_team,
     assert players["Opp Shooter"]["pts_pg"] == 6.0
     assert players["Opp Complete"]["is_complete"] is True
     assert any("Tracked opponent shot profile" in note for note in ctx["notes"])
+
+    shot_maps = ctx["shot_maps"]
+    assert shot_maps["opponent_team"]["image"]
+    assert shot_maps["opponent_team"]["totals"]["attempts"] == tracked["shots_located"]
+    opp_map_names = {card["player_name"] for card in shot_maps["opponent_players"]}
+    assert opp_map_names == {"Opp Shooter", "Opp Complete"}
+    assert "Our Player Not Opponent" not in opp_map_names
 
 
 def test_external_fip_and_playbasket_context(db_session, default_team, tmp_path,
@@ -442,10 +460,13 @@ def test_game_prep_missing_data_template_renders(app, db_session, default_team,
                                                  tmp_path, monkeypatch):
     monkeypatch.setenv("EXT_CACHE_PATH", str(tmp_path / "missing.db"))
     ctx = build_game_prep("Nobody Team", default_team.id, 5)
+    assert ctx["shot_maps"]["has_data"] is False
     with app.test_request_context():
         html = render_template("game_prep_pdf.html", **ctx)
     assert html.count("insufficient data") >= 5
     assert "Game Preparation" in html
+    assert '<div class="shot-maps-page">' not in html
+    assert "Shot Maps</h1>" not in html
 
 
 def test_game_prep_route_returns_pdf(auth_client, db_session, default_team,

@@ -131,6 +131,9 @@ an explicit **insufficient data** state when its rows are missing):
   plus where each player shoots well / not by zone (PPS compared with the
   zone expected value, minimum 3 attempts).
 - **Head-to-head** — the existing local opponent scout summary.
+- **Shot maps** — a dedicated second page with team maps (opponent + ours)
+  and per-player court maps (circles = made, crosses = missed) plotted from
+  local shot coordinates; appears only when located shots exist.
 
 Open it from the opponent dossier (**Game Prep PDF**), from the Championship
 standings table, or directly at `/reports/game-prep/<opponent>` (optional

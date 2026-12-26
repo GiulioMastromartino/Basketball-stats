@@ -291,6 +291,7 @@ def _collect_our_profiles(team_id, limit):
             "players": [],
             "zone_players": [],
             "team_zones": empty_zones,
+            "all_shots": [],
             "has_profiles": False,
             "complete_players": [],
             "shooters": [],
@@ -417,6 +418,7 @@ def _collect_our_profiles(team_id, limit):
             "gmsc_pg": _safe_avg(row["gmsc"], games_n),
             "zones": zone_profile,
             "zone_matrix": _zone_matrix(zone_profile),
+            "shots": shots_by_player.get(name, []),
             "hot_line": _format_zone_line(zone_profile["hot"]),
             "cold_line": _format_zone_line(zone_profile["cold"]),
             **classification,
@@ -434,6 +436,7 @@ def _collect_our_profiles(team_id, limit):
         "players": players,
         "zone_players": [p for p in players if p["zones"].get("has_data")],
         "team_zones": team_zones,
+        "all_shots": team_shot_rows,
         "has_profiles": bool(players),
         "complete_players": [p["player_name"] for p in players if p["is_complete"]],
         "shooters": [p["player_name"] for p in players if p["is_shooter"]],
@@ -571,6 +574,7 @@ def _collect_opponent_tracked(opponent, team_id, limit):
             "tracked_games": 0,
             "shots_located": 0,
             "zone_profile": _zone_shot_breakdown([]),
+            "all_shots": [],
             "players": [],
             "has_player_data": False,
         }
@@ -688,6 +692,7 @@ def _collect_opponent_tracked(opponent, team_id, limit):
                 "tp_pct": round(safe_percentage(row["tpm"], row["tpa"]), 1),
                 "ft_pct": round(safe_percentage(row["ftm"], row["fta"]), 1),
                 "zones": player_zones,
+                "shots": shots_by_player.get(name, []),
                 "hot_line": _format_zone_line(player_zones["hot"]),
                 "cold_line": _format_zone_line(player_zones["cold"]),
                 **classification,
@@ -703,6 +708,7 @@ def _collect_opponent_tracked(opponent, team_id, limit):
         "tracked_games": len(tracked_games),
         "shots_located": located_shots,
         "zone_profile": zone_profile,
+        "all_shots": team_shot_rows,
         "players": players,
         "has_player_data": bool(players),
     }
@@ -1100,6 +1106,120 @@ def _build_notes(external, our, opponent_tracked, scout, opponent):
     return notes
 
 
+def _shot_totals(shots):
+    field_goals = 0
+    field_goal_makes = 0
+    threes = 0
+    three_makes = 0
+    points = 0
+    for shot in shots or []:
+        shot_type = str(shot.get("shot_type") or "").lower()
+        if shot_type == "ft":
+            continue
+        if "made" in shot:
+            made = bool(shot.get("made"))
+        else:
+            made = str(shot.get("result") or "").lower() == "made"
+        field_goals += 1
+        if made:
+            field_goal_makes += 1
+            is_three = "3" in shot_type
+            points += 3 if is_three else 2
+        else:
+            is_three = "3" in shot_type
+        if is_three:
+            threes += 1
+            if made:
+                three_makes += 1
+    return {
+        "attempts": field_goals,
+        "makes": field_goal_makes,
+        "fg_pct": round(safe_percentage(field_goal_makes, field_goals), 1),
+        "three_attempts": threes,
+        "three_makes": three_makes,
+        "three_pct": round(safe_percentage(three_makes, threes), 1),
+        "points": points,
+        "pps": round(points / field_goals, 2) if field_goals else 0.0,
+    }
+
+
+def _map_player_cards(players, generate_map):
+    cards = []
+    for player in players:
+        shots = player.get("shots") or []
+        if not shots:
+            continue
+        image = generate_map(shots)
+        if not image:
+            continue
+        cards.append(
+            {
+                "player_name": player.get("player_name") or "",
+                "image": image,
+                "totals": _shot_totals(shots),
+                "games": player.get("games"),
+                "tags": player.get("tags") or [],
+                "role_tags": player.get("role_tags") or [],
+                "hot_line": player.get("hot_line") or "",
+                "cold_line": player.get("cold_line") or "",
+            }
+        )
+    return cards
+
+
+def _team_map_card(shots, zone_profile, generate_map):
+    if not shots:
+        return None
+    image = generate_map(shots)
+    if not image:
+        return None
+    return {
+        "image": image,
+        "totals": _shot_totals(shots),
+        "hot_line": _format_zone_line((zone_profile or {}).get("hot") or []),
+        "cold_line": _format_zone_line((zone_profile or {}).get("cold") or []),
+    }
+
+
+def _build_shot_maps(our, opponent_tracked):
+    try:
+        from core.charts import generate_shot_map
+    except Exception:
+        return {
+            "has_data": False,
+            "our_team": None,
+            "opponent_team": None,
+            "our_players": [],
+            "opponent_players": [],
+        }
+
+    def generate_map(shots):
+        return generate_shot_map(shots, theme="light")
+
+    our_team = _team_map_card(
+        our.get("all_shots") or [], our.get("team_zones") or {}, generate_map
+    )
+    opponent_team = _team_map_card(
+        opponent_tracked.get("all_shots") or [],
+        opponent_tracked.get("zone_profile") or {},
+        generate_map,
+    )
+    our_players = _map_player_cards(
+        our.get("players") or [], generate_map
+    )
+    opponent_players = _map_player_cards(
+        opponent_tracked.get("players") or [], generate_map
+    )
+    return {
+        "has_data": bool(our_team or opponent_team or our_players
+                         or opponent_players),
+        "our_team": our_team,
+        "opponent_team": opponent_team,
+        "our_players": our_players,
+        "opponent_players": opponent_players,
+    }
+
+
 def build_game_prep(opponent, team_id, limit=DEFAULT_RECENT_GAMES,
                     scout_limit=DEFAULT_SCOUT_LIMIT):
     """Build the template context for the game preparation PDF.
@@ -1130,6 +1250,7 @@ def build_game_prep(opponent, team_id, limit=DEFAULT_RECENT_GAMES,
     )
     sources = _build_sources(external, our, opponent_tracked)
     notes = _build_notes(external, our, opponent_tracked, scout, display_name)
+    shot_maps = _build_shot_maps(our, opponent_tracked)
     return {
         "opponent": display_name,
         "team_id": team_id,
@@ -1138,6 +1259,7 @@ def build_game_prep(opponent, team_id, limit=DEFAULT_RECENT_GAMES,
         "external": external,
         "our": our,
         "opponent_tracked": opponent_tracked,
+        "shot_maps": shot_maps,
         "sources": sources,
         "notes": notes,
         "methodology": {

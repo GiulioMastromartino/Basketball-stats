@@ -276,6 +276,102 @@
             .source-note { font-size: 7.5px; color: #64748b; margin: -2px 0 4px 0; line-height: 1.3; }
             .tag-cell { line-height: 1.2; }
             code { font-size: 7px; }
+
+            /* ── Shot maps page ── */
+            .shot-maps-page {
+                page-break-before: always;
+                break-before: page;
+            }
+            .map-legend {
+                display: flex;
+                gap: 14px;
+                align-items: center;
+                font-size: 8px;
+                color: #475569;
+                margin: -2px 0 5px 0;
+            }
+            .map-legend > span { margin-right: 16px; }
+            .map-legend .key { display: inline; margin-right: 16px; }
+            .legend-dot {
+                display: inline-block;
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #00e676;
+                border: 1px solid #005c2e;
+                vertical-align: middle;
+                margin-right: 4px;
+            }
+            .legend-x {
+                display: inline-block;
+                color: #ff1744;
+                font-weight: 800;
+                font-size: 11px;
+                line-height: 8px;
+                vertical-align: middle;
+                margin-right: 4px;
+            }
+            table.map-grid {
+                width: 100%;
+                table-layout: fixed;
+                border-collapse: separate;
+                border-spacing: 4px;
+                margin: 0 0 4px 0;
+            }
+            table.map-grid td {
+                padding: 0;
+                border: none;
+                background: transparent !important;
+                vertical-align: top;
+            }
+            table.map-grid tr:nth-child(even) td { background: transparent; }
+            table.map-grid td.empty-cell { border: none; }
+            .shot-map-card {
+                border: 1px solid #cbd5e1;
+                border-radius: 6px;
+                background: #fff;
+                padding: 4px 5px 5px 5px;
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+            .map-card-head { margin-bottom: 3px; }
+            .map-card-title {
+                font-size: 8.5px;
+                font-weight: 800;
+                color: #0f4c5c;
+                line-height: 1.2;
+            }
+            .map-card-meta {
+                font-size: 7.2px;
+                color: #475569;
+                margin-top: 1px;
+                line-height: 1.2;
+            }
+            .shot-map-card img {
+                width: 100%;
+                height: auto;
+                display: block;
+                border: 1px solid #e2e8f0;
+                border-radius: 4px;
+                background: #fff;
+            }
+            .map-card-zones {
+                font-size: 7px;
+                line-height: 1.25;
+                margin-top: 3px;
+            }
+            .map-card-zones .zone-hot,
+            .map-card-zones .zone-cold {
+                display: inline-block;
+                padding: 1px 3px;
+                border-radius: 3px;
+                margin: 1px 2px 1px 0;
+            }
+            .map-section-sub {
+                font-size: 7.5px;
+                color: #64748b;
+                margin: -1px 0 3px 0;
+            }
         </style>
     </head>
     <body>
@@ -804,5 +900,168 @@
             Opponent team snapshot comes from the FIP / PlayBasket sidecar cache; player and shot data come from the local database only.
             Sections without source rows are shown as insufficient data &mdash; no values are invented.
         </div>
+
+        {% if shot_maps and shot_maps.has_data %}
+        <div class="shot-maps-page">
+            <div class="header-container">
+                <div class="header-left">
+                    <h1>Shot Maps</h1>
+                    <div class="sub">vs {{ opponent }} &mdash; made vs missed locations</div>
+                </div>
+                <div class="header-right">
+                    <div>Generated: {{ generated_at }}</div>
+                    <div>Local DB shot coordinates · last {{ limit }} team game{% if limit != 1 %}s{% endif %}</div>
+                </div>
+            </div>
+            <div class="map-legend">
+                <span class="key"><span class="legend-dot"></span> Made</span>
+                <span class="key"><span class="legend-x">×</span> Missed</span>
+                <span>Court: 0–500 × 0–470 coordinates · points plotted from tracked shot locations</span>
+            </div>
+
+            {% if shot_maps.opponent_team or shot_maps.our_team %}
+            <div class="section-title">
+                Team Shot Maps
+                <span class="aside">Team totals from located shots</span>
+            </div>
+            <table class="map-grid map-grid--2">
+                <tr>
+                    {% if shot_maps.opponent_team %}
+                    {% set card = shot_maps.opponent_team %}
+                    <td style="width: 50%">
+                        <div class="shot-map-card">
+                            <div class="map-card-head">
+                                <div class="map-card-title">Opponent &mdash; {{ opponent }}</div>
+                                <div class="map-card-meta">
+                                    {{ card.totals.makes }}/{{ card.totals.attempts }} FG ({{ card.totals.fg_pct }}%) ·
+                                    {{ card.totals.three_makes }}/{{ card.totals.three_attempts }} 3PT ({{ card.totals.three_pct }}%) ·
+                                    {{ card.totals.points }} pts · {{ card.totals.pps }} PPS
+                                </div>
+                            </div>
+                            <img src="data:image/jpeg;base64,{{ card.image }}" alt="Opponent shot map">
+                            <div class="map-card-zones">
+                                {% if card.hot_line %}<span class="zone-hot">Well: {{ card.hot_line }}</span>{% endif %}
+                                {% if card.cold_line %}<span class="zone-cold">Not: {{ card.cold_line }}</span>{% endif %}
+                                {% if not card.hot_line and not card.cold_line %}<span class="muted">No zone clears the hot/cold threshold.</span>{% endif %}
+                            </div>
+                        </div>
+                    </td>
+                    {% endif %}
+                    {% if shot_maps.our_team %}
+                    {% set card = shot_maps.our_team %}
+                    <td style="width: 50%">
+                        <div class="shot-map-card">
+                            <div class="map-card-head">
+                                <div class="map-card-title">Our team &mdash; recent shots</div>
+                                <div class="map-card-meta">
+                                    {{ card.totals.makes }}/{{ card.totals.attempts }} FG ({{ card.totals.fg_pct }}%) ·
+                                    {{ card.totals.three_makes }}/{{ card.totals.three_attempts }} 3PT ({{ card.totals.three_pct }}%) ·
+                                    {{ card.totals.points }} pts · {{ card.totals.pps }} PPS
+                                </div>
+                            </div>
+                            <img src="data:image/jpeg;base64,{{ card.image }}" alt="Our team shot map">
+                            <div class="map-card-zones">
+                                {% if card.hot_line %}<span class="zone-hot">Well: {{ card.hot_line }}</span>{% endif %}
+                                {% if card.cold_line %}<span class="zone-cold">Not: {{ card.cold_line }}</span>{% endif %}
+                                {% if not card.hot_line and not card.cold_line %}<span class="muted">No zone clears the hot/cold threshold.</span>{% endif %}
+                            </div>
+                        </div>
+                    </td>
+                    {% endif %}
+                </tr>
+            </table>
+            {% endif %}
+
+            {% if shot_maps.opponent_players %}
+            <div class="section-title">
+                Opponent Player Shot Maps
+                <span class="aside">Tracked opponent players</span>
+            </div>
+            <div class="map-section-sub">Only players whose opponent events carry a player name and located shots appear here.</div>
+            {% for row in shot_maps.opponent_players|batch(4) %}
+            <table class="map-grid">
+                <tr>
+                    {% for card in row %}
+                    <td style="width: 25%">
+                        <div class="shot-map-card">
+                            <div class="map-card-head">
+                                <div class="map-card-title">
+                                    {{ card.player_name }}
+                                    {% for tag in card.tags %}
+                                    <span class="badge {{ 'badge-complete' if tag == 'Complete' else 'badge-shooter' }}">{{ tag }}</span>
+                                    {% endfor %}
+                                </div>
+                                <div class="map-card-meta">
+                                    {{ card.totals.makes }}/{{ card.totals.attempts }} FG ({{ card.totals.fg_pct }}%) ·
+                                    {{ card.totals.three_makes }}/{{ card.totals.three_attempts }} 3PT ({{ card.totals.three_pct }}%)
+                                    {% if card.games %} · {{ card.games }} game(s){% endif %}
+                                </div>
+                            </div>
+                            <img src="data:image/jpeg;base64,{{ card.image }}" alt="Shot map {{ card.player_name }}">
+                            <div class="map-card-zones">
+                                {% if card.hot_line %}<span class="zone-hot">Well: {{ card.hot_line }}</span>{% endif %}
+                                {% if card.cold_line %}<span class="zone-cold">Not: {{ card.cold_line }}</span>{% endif %}
+                                {% if not card.hot_line and not card.cold_line %}<span class="muted">No hot/cold zone sample.</span>{% endif %}
+                            </div>
+                        </div>
+                    </td>
+                    {% endfor %}
+                    {% for _ in range(4 - (row|length)) %}
+                    <td class="empty-cell" style="width: 25%"></td>
+                    {% endfor %}
+                </tr>
+            </table>
+            {% endfor %}
+            {% endif %}
+
+            {% if shot_maps.our_players %}
+            <div class="section-title">
+                Our Player Shot Maps
+                <span class="aside">Local DB ShotEvent coordinates</span>
+            </div>
+            {% for row in shot_maps.our_players|batch(4) %}
+            <table class="map-grid">
+                <tr>
+                    {% for card in row %}
+                    <td style="width: 25%">
+                        <div class="shot-map-card">
+                            <div class="map-card-head">
+                                <div class="map-card-title">
+                                    {{ card.player_name }}
+                                    {% for tag in card.tags %}
+                                    <span class="badge {{ 'badge-complete' if tag == 'Complete' else 'badge-shooter' }}">{{ tag }}</span>
+                                    {% endfor %}
+                                </div>
+                                <div class="map-card-meta">
+                                    {{ card.totals.makes }}/{{ card.totals.attempts }} FG ({{ card.totals.fg_pct }}%) ·
+                                    {{ card.totals.three_makes }}/{{ card.totals.three_attempts }} 3PT ({{ card.totals.three_pct }}%)
+                                    {% if card.games %} · {{ card.games }} game(s){% endif %}
+                                </div>
+                            </div>
+                            <img src="data:image/jpeg;base64,{{ card.image }}" alt="Shot map {{ card.player_name }}">
+                            <div class="map-card-zones">
+                                {% if card.hot_line %}<span class="zone-hot">Well: {{ card.hot_line }}</span>{% endif %}
+                                {% if card.cold_line %}<span class="zone-cold">Not: {{ card.cold_line }}</span>{% endif %}
+                                {% if not card.hot_line and not card.cold_line %}<span class="muted">No hot/cold zone sample.</span>{% endif %}
+                            </div>
+                        </div>
+                    </td>
+                    {% endfor %}
+                    {% for _ in range(4 - (row|length)) %}
+                    <td class="empty-cell" style="width: 25%"></td>
+                    {% endfor %}
+                </tr>
+            </table>
+            {% endfor %}
+            {% endif %}
+
+            <div class="footer-note">
+                Shot maps plot every located attempt from the local database: circles = made, crosses = missed.
+                Green/red/neutral cells on page 1 compare zone points per shot with expected values; maps show
+                the raw locations. Opponent maps use tracked OPP_SCORE / OPP_MISS and v2 AWAY events; our maps
+                use local ShotEvent coordinates for profiled players. Free throws and unlocated attempts are omitted.
+            </div>
+        </div>
+        {% endif %}
     </body>
 </html>
