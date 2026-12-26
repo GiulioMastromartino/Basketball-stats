@@ -210,6 +210,15 @@
                 margin-bottom: 4px;
                 font-size: 8.5px;
             }
+            .team-note {
+                background: #eff6ff;
+                border: 1px solid #bfdbfe;
+                border-radius: 5px;
+                padding: 5px 7px;
+                color: #475569;
+                margin-bottom: 4px;
+                font-size: 8.2px;
+            }
             .two-col {
                 display: flex;
                 gap: 8px;
@@ -685,7 +694,11 @@
             </tbody>
         </table>
         {% else %}
-        <div class="insufficient">insufficient data &mdash; opponent attempts were not attributed to individual players. Track AWAY player events or a named <code>OPP_SCORE</code> to unlock opponent player flags.</div>
+        <div class="team-note">
+            <strong>Team-level tracking only</strong> &mdash; opponent attempts were logged without player names,
+            so the team zone profile and shot map are available, but individual opponent player flags need
+            v2 AWAY player events or a named <code>OPP_SCORE</code>.
+        </div>
         {% endif %}
         {% else %}
         <div class="insufficient">insufficient data &mdash; no local DB events vs this opponent (OPP_SCORE/OPP_MISS or v2 AWAY events).</div>
@@ -1022,6 +1035,14 @@
                 </tr>
             </table>
             {% endif %}
+            {% endif %}
+
+            {% if shot_maps.opponent_team and not shot_maps.opponent_players %}
+            <div class="map-section-sub">
+                Opponent shot data is team-level only (no named AWAY or <code>OPP_SCORE</code> player rows):
+                the team map and zone breakdown above are shown; individual opponent shot maps will appear once
+                opponent players are attributed.
+            </div>
             {% endif %}
 
             {% if shot_maps.opponent_players %}

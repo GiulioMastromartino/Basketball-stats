@@ -416,6 +416,71 @@ def test_shot_maps_opponent_only_layout(app, db_session, default_team,
     assert 'class="shot-maps-page"' in html
 
 
+def test_shot_maps_opponent_team_level_only_layout(app, db_session,
+                                                    default_team, tmp_path,
+                                                    monkeypatch):
+    monkeypatch.setenv("EXT_CACHE_PATH", str(tmp_path / "missing.db"))
+    game = _make_game(db_session, default_team.id, opponent="Team Only Opp")
+    db_session.add_all([
+        GameEvent(
+            game_id=game.id, event_type="OPP_SCORE",
+            detail=json.dumps({
+                "points": 2, "shot_type": "2pt", "result": "made",
+                "x_loc": 250, "y_loc": 50,
+            }),
+            quarter=1, x_loc=250, y_loc=50,
+        ),
+        GameEvent(
+            game_id=game.id, event_type="OPP_SCORE",
+            detail=json.dumps({
+                "points": 0, "shot_type": "2pt", "result": "missed",
+                "x_loc": 100, "y_loc": 210,
+            }),
+            quarter=1, x_loc=100, y_loc=210,
+        ),
+        GameEvent(
+            game_id=game.id, event_type="OPP_SCORE",
+            detail=json.dumps({
+                "points": 0, "shot_type": "2pt", "result": "missed",
+                "x_loc": 110, "y_loc": 210,
+            }),
+            quarter=1, x_loc=110, y_loc=210,
+        ),
+        GameEvent(
+            game_id=game.id, event_type="OPP_SCORE",
+            detail=json.dumps({
+                "points": 0, "shot_type": "2pt", "result": "missed",
+                "x_loc": 100, "y_loc": 205,
+            }),
+            quarter=1, x_loc=100, y_loc=205,
+        ),
+    ])
+    db_session.commit()
+
+    ctx = build_game_prep("Team Only Opp", default_team.id, limit=10)
+    tracked = ctx["opponent_tracked"]
+    assert tracked["has_data"] is True
+    assert tracked["has_player_data"] is False
+    assert tracked["players"] == []
+
+    maps = ctx["shot_maps"]
+    assert maps["has_data"] is True
+    assert maps["our_team"] is None
+    assert maps["our_players"] == []
+    assert maps["opponent_team"]["image"]
+    assert len(maps["opponent_team"]["zone_rows"]) == 2
+    assert maps["opponent_players"] == []
+
+    with app.test_request_context():
+        html = render_template("game_prep_pdf.html", **ctx)
+    assert "Team-level tracking only" in html
+    assert "Team Shot Maps" in html
+    assert "Zone breakdown" in html
+    assert "Opponent shot data is team-level only" in html
+    assert "Opponent Player Shot Maps" not in html
+    assert "Our Player Shot Maps" not in html
+
+
 def test_external_fip_and_playbasket_context(db_session, default_team, tmp_path,
                                               monkeypatch):
     _seed_sidecar(tmp_path, monkeypatch)
