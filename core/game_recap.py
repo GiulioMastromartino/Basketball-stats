@@ -5,6 +5,8 @@ game events. Every bullet degrades to a neutral factual line when its
 data is missing -- never invents events, never raises on sparse data.
 """
 
+import math
+
 from core.models import Game, GameEvent, PlayerStat, ShotEvent, Team, db
 
 
@@ -13,10 +15,12 @@ def _safe_int(value, default=0):
         if value is None:
             return default
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         try:
+            if isinstance(value, float) and not math.isfinite(value):
+                return default
             return int(float(value))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return default
 
 
@@ -68,7 +72,12 @@ def _parse_legacy_detail_number(detail):
     if detail is None or isinstance(detail, bool):
         return None
     if isinstance(detail, (int, float)):
-        return int(detail)
+        if isinstance(detail, float) and not math.isfinite(detail):
+            return None
+        try:
+            return int(detail)
+        except (ValueError, OverflowError):
+            return None
     if not isinstance(detail, str):
         return None
     text = detail.strip()
@@ -87,9 +96,17 @@ def _parse_legacy_detail_number(detail):
         if isinstance(parsed, bool):
             continue
         if isinstance(parsed, (int, float)):
-            return int(parsed)
+            if isinstance(parsed, float) and not math.isfinite(parsed):
+                continue
+            try:
+                return int(parsed)
+            except (ValueError, OverflowError):
+                continue
         if isinstance(parsed, str) and parsed.strip().isdigit():
-            return int(parsed.strip())
+            try:
+                return int(parsed.strip())
+            except (ValueError, OverflowError):
+                continue
     return None
 
 

@@ -219,17 +219,35 @@ def _clock_label(period, time_remaining) -> str:
     return f"{prefix} {clock}"
 
 
+def _finite_points(value) -> int:
+    """Coerce a finite numeric value or digit string to int, else 0."""
+    if isinstance(value, bool) or value is None:
+        return 0
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return 0
+        try:
+            return int(value)
+        except (ValueError, OverflowError):
+            return 0
+    if isinstance(value, str) and value.strip().isdigit():
+        try:
+            return int(value.strip())
+        except (ValueError, OverflowError):
+            return 0
+    return 0
+
+
 def _opponent_points_from_detail(detail) -> int:
     """Extract opponent points from legacy dict/numeric OPP_SCORE detail."""
     if detail is None or isinstance(detail, bool):
         return 0
     if isinstance(detail, dict):
-        try:
-            return int(detail.get("points", 0) or 0)
-        except (TypeError, ValueError):
-            return 0
+        return _finite_points(detail.get("points", 0))
     if isinstance(detail, (int, float)):
-        return int(detail)
+        return _finite_points(detail)
     if not isinstance(detail, str):
         return 0
     text = detail.strip()
@@ -246,15 +264,8 @@ def _opponent_points_from_detail(detail) -> int:
         except (ValueError, SyntaxError, TypeError):
             return 0
     if isinstance(parsed, dict):
-        try:
-            return int(parsed.get("points", 0) or 0)
-        except (TypeError, ValueError):
-            return 0
-    if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
-        return int(parsed)
-    if isinstance(parsed, str) and parsed.strip().isdigit():
-        return int(parsed.strip())
-    return 0
+        return _finite_points(parsed.get("points", 0))
+    return _finite_points(parsed)
 
 
 def _score_delta(event) -> int:

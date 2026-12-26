@@ -154,6 +154,27 @@ def coerce_json_game_dates(game_data: dict) -> tuple[str, str]:
     return date_display, sort_date
 
 
+_STAT_PLAYED_FIELDS = (
+    "points", "fgm", "fga", "tpm", "tpa", "ftm", "fta", "reb", "oreb", "dreb",
+    "ast", "stl", "blk", "tov", "pf", "plus_minus",
+)
+
+
+def _stat_counts_as_played(stat) -> bool:
+    """Return True when a PlayerStat row represents a played appearance.
+
+    Explicit zero/DNP minutes are missed games. Legacy exports sometimes omit
+    minutes entirely; keep those rows when they carry a populated box score,
+    but exclude blank all-zero rows.
+    """
+    minutes = getattr(stat, "minutes", None)
+    if minutes is None or not str(minutes).strip():
+        return any(
+            (getattr(stat, field, None) or 0) != 0 for field in _STAT_PLAYED_FIELDS
+        )
+    return parse_minutes(minutes) > 0
+
+
 def _calculate_player_season_averages(player_name: str, current_game_id: int) -> dict:
     """Calculate season averages for a player up to but not including the current game."""
     current_game = Game.query.get(current_game_id)
@@ -203,15 +224,15 @@ def _calculate_player_season_averages(player_name: str, current_game_id: int) ->
             "ft_percent": 0.0,
         }
 
-    # Get player stats for prior games actually played (DNP rows with blank
-    # or zero minutes are excluded from averages, like share/NL reports).
+    # Get player stats for prior games actually played (explicit DNP rows are
+    # excluded; populated legacy rows with missing minutes are retained).
     prior_stats = [
         stat
         for stat in PlayerStat.query.filter(
             PlayerStat.player_name == player_name,
             PlayerStat.game_id.in_(prior_game_ids),
         ).all()
-        if parse_minutes(stat.minutes) > 0
+        if _stat_counts_as_played(stat)
     ]
 
     if not prior_stats:

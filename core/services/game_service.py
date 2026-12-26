@@ -591,12 +591,32 @@ def _parse_detail_dict(detail: Any) -> Dict[str, Any]:
     (e.g. ``"2"`` or ``2`` meaning two points); normalize those to
     ``{"points": n}`` so downstream score reconstruction counts them.
     """
+    def _finite_points(value: Any) -> Optional[int]:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value
+        if isinstance(value, float):
+            if not math.isfinite(value):
+                return None
+            try:
+                return int(value)
+            except (ValueError, OverflowError):
+                return None
+        if isinstance(value, str) and value.strip().isdigit():
+            try:
+                return int(value.strip())
+            except (ValueError, OverflowError):
+                return None
+        return None
+
     if detail is None or isinstance(detail, bool):
         return {}
     if isinstance(detail, dict):
         return detail
     if isinstance(detail, (int, float)):
-        return {"points": int(detail)}
+        points = _finite_points(detail)
+        return {"points": points} if points is not None else {}
     if isinstance(detail, str):
         text = detail.strip()
         if not text:
@@ -607,10 +627,9 @@ def _parse_detail_dict(detail: Any) -> Dict[str, Any]:
             parsed = None
         if isinstance(parsed, dict):
             return parsed
-        if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
-            return {"points": int(parsed)}
-        if isinstance(parsed, str) and parsed.strip().isdigit():
-            return {"points": int(parsed.strip())}
+        points = _finite_points(parsed)
+        if points is not None:
+            return {"points": points}
         try:
             import ast
 
@@ -619,10 +638,9 @@ def _parse_detail_dict(detail: Any) -> Dict[str, Any]:
             return {}
         if isinstance(parsed, dict):
             return parsed
-        if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
-            return {"points": int(parsed)}
-        if isinstance(parsed, str) and parsed.strip().isdigit():
-            return {"points": int(parsed.strip())}
+        points = _finite_points(parsed)
+        if points is not None:
+            return {"points": points}
     return {}
 
 
