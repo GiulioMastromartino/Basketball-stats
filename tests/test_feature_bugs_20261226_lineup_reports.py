@@ -125,3 +125,95 @@ def test_lineup_reconciliation_ignores_ft_shot_event(db_session, default_team):
     assert lineup.ortg == pytest.approx(150.0)
 
 
+# ---------------------------------------------------------------------------
+# FB-12: scout report top_beaters includes DNP rows
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("dnp_minutes", ["0:00", "0.0", "00:00:00", "DNP"])
+def test_scout_top_beaters_excludes_dnp_rows(
+    db_session, default_team, dnp_minutes
+):
+    for i in range(3):
+        game = Game(
+            date=f"0{i + 1}-03-2026",
+            opponent="Scout Opp",
+            team_score=80,
+            opponent_score=70,
+            result="W",
+            game_type="Season",
+            sort_date=f"2026-03-0{i + 1}",
+            source="MANUAL",
+            team_id=default_team.id,
+        )
+        db_session.add(game)
+        db_session.flush()
+        db_session.add(
+            PlayerStat(
+                game_id=game.id,
+                player_name="Star",
+                minutes="28:00",
+                points=20,
+                fgm=8,
+                fga=15,
+                tpm=2,
+                tpa=5,
+                ftm=2,
+                fta=2,
+                oreb=1,
+                dreb=4,
+                reb=5,
+                ast=3,
+                stl=1,
+                blk=0,
+                tov=1,
+                pf=1,
+            )
+        )
+
+    dnp_game = Game(
+        date="04-03-2026",
+        opponent="Scout Opp",
+        team_score=80,
+        opponent_score=70,
+        result="W",
+        game_type="Season",
+        sort_date="2026-03-04",
+        source="MANUAL",
+        team_id=default_team.id,
+    )
+    db_session.add(dnp_game)
+    db_session.flush()
+    for name in ("Star", "BenchOnly"):
+        db_session.add(
+            PlayerStat(
+                game_id=dnp_game.id,
+                player_name=name,
+                minutes=dnp_minutes,
+                points=0,
+                fgm=0,
+                fga=0,
+                tpm=0,
+                tpa=0,
+                ftm=0,
+                fta=0,
+                oreb=0,
+                dreb=0,
+                reb=0,
+                ast=0,
+                stl=0,
+                blk=0,
+                tov=0,
+                pf=0,
+            )
+        )
+    db_session.commit()
+
+    scout = build_scout("Scout Opp", default_team.id, 5)
+    top = scout["top_beaters"]
+    assert [entry["player_name"] for entry in top] == ["Star"]
+    assert top[0]["games"] == 3
+    assert top[0]["avg_gmsc"] == pytest.approx(16.3)
+    assert top[0]["avg_pts"] == pytest.approx(20.0)
+
+
