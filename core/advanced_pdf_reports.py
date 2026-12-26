@@ -41,6 +41,7 @@ from core.advanced_analytics import (
     get_expected_value,
 )
 from core.utils import safe_percentage, parse_minutes, calculate_possessions
+from core.nl_queries import is_played_minutes
 from core.charts import generate_shot_chart, generate_team_shot_chart
 from core.pdf_render import render_pdf
 
@@ -107,7 +108,7 @@ def _opponent_event_points(event) -> int:
         return 0
 
     result = detail.get("result")
-    if isinstance(result, str) and result.lower() == "missed":
+    if isinstance(result, str) and result.lower() in ("miss", "missed"):
         return 0
 
     def _as_int(value) -> int:
@@ -134,6 +135,37 @@ def _opponent_event_points(event) -> int:
     if shot_type == "2pt":
         return 2
     return _as_int(detail.get("points")) if "points" in detail else 0
+
+
+def _apply_event_scoring(event, team_score: int, opp_score: int) -> tuple:
+    """Apply one event's scoring to running scores.
+
+    Returns ``(team_score, opp_score, team_points, opp_points)``. Team points
+    come from SHOT/FT events, plus any team points encoded only as a
+    ``score_margin`` jump on an OPP_SCORE event (split-format logs where team
+    field goals are not logged as separate events), mirroring
+    ``report_service._build_time_progression``.
+    """
+    team_points = _event_team_points(event)
+    if team_points:
+        team_score += team_points
+
+    opp_points = 0
+    if event.event_type == "OPP_SCORE":
+        opp_points = _opponent_event_points(event)
+        score_margin = getattr(event, "score_margin", None)
+        if score_margin is not None:
+            target_team_score = opp_score + opp_points + score_margin
+            inferred_team_points = target_team_score - team_score
+            if inferred_team_points > 0:
+                team_score += inferred_team_points
+                team_points += inferred_team_points
+            elif target_team_score != team_score:
+                # Downward margin correction with no inferred score.
+                team_score = target_team_score
+        opp_score += opp_points
+
+    return team_score, opp_score, team_points, opp_points
 
 
 class AdvancedPDFReports:
@@ -237,11 +269,9 @@ class AdvancedPDFReports:
         score_progression = []
 
         for event in events:
-            team_points = _event_team_points(event)
-            if team_points:
-                team_score += team_points
-            elif event.event_type == "OPP_SCORE":
-                opp_score += _opponent_event_points(event)
+            team_score, opp_score, _, _ = _apply_event_scoring(
+                event, team_score, opp_score
+            )
 
             score_progression.append(
                 {
@@ -277,6 +307,8 @@ class AdvancedPDFReports:
             4: {"team": 0, "opp": 0},
         }
 
+        team_score = 0
+        opp_score = 0
         for event in events:
             try:
                 quarter = int(event.quarter or 1)
@@ -287,11 +319,13 @@ class AdvancedPDFReports:
             if quarter not in quarters:
                 quarters[quarter] = {"team": 0, "opp": 0}
 
-            team_points = _event_team_points(event)
+            team_score, opp_score, team_points, opp_points = _apply_event_scoring(
+                event, team_score, opp_score
+            )
             if team_points:
                 quarters[quarter]["team"] += team_points
-            elif event.event_type == "OPP_SCORE":
-                quarters[quarter]["opp"] += _opponent_event_points(event)
+            if opp_points:
+                quarters[quarter]["opp"] += opp_points
 
         max_quarter = max(4, max(quarters.keys()))
         for q in range(1, max_quarter + 1):
@@ -579,7 +613,9 @@ class AdvancedPDFReports:
             query = query.filter(Game.team_id == team_id)
         query = AdvancedPDFReports._filter_games_by_type(query, game_type)
 
-        player_stats = query.all()
+        player_stats = [
+            s for s in query.all() if is_played_minutes(s.minutes)
+        ]
         games_played = len({s.game_id for s in player_stats})
 
         # Calculate consistency (single-pass stats)
@@ -649,12 +685,14 @@ class AdvancedPDFReports:
         ]
 
         # One query for all stats (was: one query per player), grouped in Python.
-        all_stats = (
-            PlayerStat.query.filter(PlayerStat.game_id.in_(game_ids))
+        all_stats = [
+            s
+            for s in PlayerStat.query.filter(PlayerStat.game_id.in_(game_ids))
             .join(Game)
             .order_by(Game.sort_date)
             .all()
-        )
+            if is_played_minutes(s.minutes)
+        ]
         stats_by_player = defaultdict(list)
         for s in all_stats:
             stats_by_player[s.player_name].append(s)
