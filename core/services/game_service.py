@@ -621,6 +621,8 @@ def _parse_detail_dict(detail: Any) -> Dict[str, Any]:
             return parsed
         if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
             return {"points": int(parsed)}
+        if isinstance(parsed, str) and parsed.strip().isdigit():
+            return {"points": int(parsed.strip())}
     return {}
 
 

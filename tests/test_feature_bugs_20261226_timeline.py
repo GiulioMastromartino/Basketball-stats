@@ -17,6 +17,7 @@ from core.game_recap import build_recap
 from core.models import Game, GameEvent, db
 from core.services.evolution_report_service import EvolutionReportService
 from core.services.game_service import (
+    _parse_detail_dict,
     _score_delta_for_event,
     assign_possession_numbers,
     create_game_from_live_data,
@@ -280,6 +281,20 @@ class TestFB09NumericOppScoreDetail:
         assert _score_delta_for_event(event) == -2
 
     @pytest.mark.unit
+    @pytest.mark.parametrize("detail", ["'2'", " '2' "])
+    def test_game_service_quoted_digit_ast_detail(self, detail):
+        assert _parse_detail_dict(detail) == {"points": 2}
+        event = SimpleNamespace(event_type="OPP_SCORE", detail=detail)
+        assert _score_delta_for_event(event) == -2
+
+    @pytest.mark.unit
+    @pytest.mark.parametrize("detail", ["'abc'", "'2.5'", "True", "'True'", "[]", "None"])
+    def test_game_service_quoted_non_digit_ast_detail_returns_empty(self, detail):
+        assert _parse_detail_dict(detail) == {}
+        event = SimpleNamespace(event_type="OPP_SCORE", detail=detail)
+        assert _score_delta_for_event(event) == 0
+
+    @pytest.mark.unit
     @pytest.mark.parametrize("detail", ["2", 2, '{"points": 2}', {"points": 2}])
     def test_win_probability_score_delta_numeric_and_dict(self, detail):
         event = SimpleNamespace(event_type="OPP_SCORE", detail=detail)
@@ -292,6 +307,24 @@ class TestFB09NumericOppScoreDetail:
             event_type="OPP_SCORE", detail=detail, score_margin=None
         )
         assert Schema4EvolutionReportService._opp_points_delta(event) == 2
+
+    @pytest.mark.unit
+    @pytest.mark.parametrize("detail", ["'2'", " '2' "])
+    def test_schema4_quoted_digit_ast_detail(self, detail):
+        assert Schema4EvolutionReportService._parse_detail(detail) == {"points": 2}
+        event = SimpleNamespace(
+            event_type="OPP_SCORE", detail=detail, score_margin=None
+        )
+        assert Schema4EvolutionReportService._opp_points_delta(event) == 2
+
+    @pytest.mark.unit
+    @pytest.mark.parametrize("detail", ["'abc'", "'2.5'", "True", "'True'", "[]", "None"])
+    def test_schema4_quoted_non_digit_ast_detail_returns_empty(self, detail):
+        assert Schema4EvolutionReportService._parse_detail(detail) == {}
+        event = SimpleNamespace(
+            event_type="OPP_SCORE", detail=detail, score_margin=None
+        )
+        assert Schema4EvolutionReportService._opp_points_delta(event) == 0
 
     @pytest.mark.unit
     @pytest.mark.parametrize("detail", ["2", 2, '{"points": 2}', {"points": 2}])
