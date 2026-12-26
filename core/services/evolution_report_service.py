@@ -374,7 +374,8 @@ class EvolutionReportService:
         # tick instead of treating the first recorded event as the start.
         first_seconds, _, _first_event, opening_quarter = resolved_events[0]
         opening_time = min(_quarter_start_seconds(opening_quarter), first_seconds)
-        _save_snapshot(opening_time, opening_quarter, "10:00")
+        opening_clock = "10:00" if opening_quarter <= 4 else "05:00"
+        _save_snapshot(opening_time, opening_quarter, opening_clock)
         # Keep the snapshot-interval cadence anchored to the first recorded
         # event as before; the opening baseline is an extra leading point.
         last_snapshot_time = -snapshot_interval

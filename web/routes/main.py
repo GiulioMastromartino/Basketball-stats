@@ -156,7 +156,7 @@ def coerce_json_game_dates(game_data: dict) -> tuple[str, str]:
 
 _STAT_PLAYED_FIELDS = (
     "points", "fgm", "fga", "tpm", "tpa", "ftm", "fta", "reb", "oreb", "dreb",
-    "ast", "stl", "blk", "tov", "pf", "plus_minus",
+    "ast", "stl", "blk", "tov", "pf", "plus_minus", "reb_conceded",
 )
 
 

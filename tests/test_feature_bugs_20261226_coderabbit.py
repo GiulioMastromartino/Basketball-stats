@@ -98,6 +98,7 @@ def test_legacy_evolution_baseline_chronological_when_first_event_lacks_seconds(
     assert times == sorted(times), times
     assert team_snaps[0].game_seconds == 600
     assert team_snaps[0].quarter == 2
+    assert team_snaps[0].time_remaining == "10:00"
     assert team_snaps[0].team_score == 0
     # The first processed event is normalized to the same Q2 start (600), not 0.
     assert any(
@@ -161,8 +162,10 @@ def test_legacy_evolution_opening_snapshot_uses_overtime_period_length():
 
     times = [snap.game_seconds for snap in team_snaps]
     assert times == sorted(times), times
-    # Q6 (second overtime) starts at 2400 + (6 - 5) * 300 = 2700, not 3000.
+    # Q6 (second overtime) starts at 2400 + (6 - 5) * 300 = 2700, not 3000,
+    # and overtime periods start with a five-minute clock.
     assert (team_snaps[0].game_seconds, team_snaps[0].quarter) == (2700, 6)
+    assert team_snaps[0].time_remaining == "05:00"
     assert any(
         snap.quarter == 6 and snap.team_score == 3 and snap.game_seconds >= 2710
         for snap in team_snaps
@@ -269,6 +272,37 @@ def test_legacy_missing_minutes_populated_box_score_counts_but_blank_zero_dnp_ex
     assert avg["reb"] == pytest.approx(4.0)
     assert avg["ast"] == pytest.approx(2.0)
     assert avg["fg_percent"] == pytest.approx(50.0)
+
+
+def test_legacy_missing_minutes_reb_conceded_counts_as_played_appearance(
+    db_session, default_team
+):
+    g1 = _make_game(db_session, default_team.id, "2024-04-11", "Reb Opp 1")
+    g2 = _make_game(db_session, default_team.id, "2024-04-12", "Reb Opp 2")
+    g3 = _make_game(db_session, default_team.id, "2024-04-13", "Reb Opp 3")
+    db_session.add_all(
+        [
+            PlayerStat(
+                game_id=g1.id,
+                player_name="Rebounder",
+                minutes="30:00",
+                points=12,
+            ),
+            # Missing minutes with only reb_conceded set is still a played row.
+            PlayerStat(
+                game_id=g2.id,
+                player_name="Rebounder",
+                minutes=None,
+                points=0,
+                reb_conceded=1,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    avg = _calculate_player_season_averages("Rebounder", g3.id)
+
+    assert avg["points"] == pytest.approx(6.0)
 
 
 def test_explicit_zero_minutes_row_excluded_even_if_populated(
