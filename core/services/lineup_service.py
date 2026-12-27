@@ -238,9 +238,15 @@ def _parse_opp_score_points(detail) -> int:
         return 2
 
     if isinstance(parsed, dict):
+        raw_points = parsed.get("points", 2)
+        if isinstance(raw_points, bool) or (
+            isinstance(raw_points, float) and not _math.isfinite(raw_points)
+        ):
+            _log.debug("OPP_SCORE detail %r has no points, defaulting to 2", detail)
+            return 2
         try:
-            return int(parsed.get("points", 2))
-        except (TypeError, ValueError):
+            return int(raw_points)
+        except (TypeError, ValueError, OverflowError):
             _log.debug("OPP_SCORE detail %r has no points, defaulting to 2", detail)
             return 2
     if isinstance(parsed, bool) or parsed is None:

@@ -1215,8 +1215,11 @@ def _parse_detail(detail):
     detail_str = str(detail).strip()
 
     if detail_str.isdigit():
-        result["points"] = int(detail_str)
-        return result
+        try:
+            result["points"] = int(detail_str)
+            return result
+        except (ValueError, OverflowError):
+            pass
 
     if len(detail_str) >= 500:
         return result

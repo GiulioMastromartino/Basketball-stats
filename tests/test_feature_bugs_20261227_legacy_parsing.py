@@ -141,6 +141,52 @@ def test_fb03_non_convertible_ftm_falls_back_to_shot_attempt(detail):
     assert _score_delta(event_missed) == 0
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("detail", ["²", "² ", "³", "½"])
+def test_fb03_unicode_digit_ft_detail_never_crashes(detail):
+    """Superscript/fraction digits pass isdigit() but not int(); consumers
+    must not raise and must fall back to shot_attempt."""
+    event = _ft_event(detail, shot_attempt="made")
+    assert report_event_team_points(event) == 1
+    assert pdf_event_team_points(event) == 1
+    assert _score_delta_for_event(event) == 1
+    assert _score_delta(event) == 1
+    assert parse_ft_event(detail, shot_attempt="made") == (1, 1)
+    event_none = _ft_event(detail, shot_attempt=None)
+    assert report_event_team_points(event_none) == 0
+    assert pdf_event_team_points(event_none) == 0
+    assert _score_delta_for_event(event_none) == 0
+    assert _score_delta(event_none) == 0
+
+
+@pytest.mark.integration
+def test_fb03_import_unicode_digit_ft_detail_does_not_crash(db_session):
+    payload = {
+        "schema_version": 4,
+        "game": {
+            "date": "2026-04-02",
+            "opponent": "Unicode FT Opponent",
+            "team_score": 0,
+            "opponent_score": 0,
+            "game_type": "Season",
+        },
+        "player_stats": [],
+        "shot_locations": [],
+        "game_events": [
+            {
+                "type": "FT",
+                "player": "Alice",
+                "quarter": 1,
+                "clockSeconds": 30,
+                "timestamp": 1030,
+                "detail": "²",
+            }
+        ],
+    }
+    game = create_game_from_live_data(payload)
+    assert GameEvent.query.filter_by(game_id=game.id, event_type="FT").count() == 1
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(
     "detail,expected_attempt",
@@ -244,7 +290,11 @@ def test_fb06_parse_opp_score_points_three(detail):
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "detail",
-    [None, "", "not-a-dict", "{}", "[]", float("nan"), "NaN"],
+    [
+        None, "", "not-a-dict", "{}", "[]", float("nan"), "NaN",
+        {"points": float("inf")}, {"points": float("nan")},
+        "{'points': 1e309}",
+    ],
 )
 def test_fb06_parse_opp_score_points_fallbacks_to_two(detail):
     assert _parse_opp_score_points(detail) == 2
