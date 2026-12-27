@@ -218,20 +218,19 @@ def _detail_payload(client_event_id, team, number, action):
 def _find_duplicate(game_id, client_event_id):
     """Return an existing event with this client_event_id, if any.
 
-    Scans only the most recent rows: duplicates arrive as immediate retries
-    of a just-sent event, so materializing the whole game log per request is
-    wasteful. Deliberately backend-agnostic — detail is a plain String
-    holding JSON, with no portable JSON operator across SQLite/Postgres.
+    Scans the full event log for the game (newest first): retries may arrive
+    long after the original event, once many newer rows exist. Deliberately
+    backend-agnostic — detail is a plain String holding JSON, with no
+    portable JSON operator across SQLite/Postgres.
     """
     if not client_event_id:
         return None
-    recent = (
+    events = (
         GameEvent.query.filter_by(game_id=game_id)
         .order_by(GameEvent.id.desc())
-        .limit(50)
         .all()
     )
-    for event in recent:
+    for event in events:
         try:
             detail = json.loads(event.detail) if event.detail else {}
         except (TypeError, ValueError):

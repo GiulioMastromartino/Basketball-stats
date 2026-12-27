@@ -1019,12 +1019,45 @@ class LineupAnalytics:
                     player_stints[player][-1]["end_timestamp"] = event.timestamp
                     player_stints[player][-1]["end_quarter"] = quarter
 
-        # Close any open stints
+        # Close any open stints at the game's last recorded event so the
+        # response stays valid, finite JSON (no Infinity).
+        last_event = (
+            GameEvent.query.filter(
+                GameEvent.game_id == game_id,
+                GameEvent.timestamp.isnot(None),
+            )
+            .order_by(GameEvent.timestamp.desc(), GameEvent.id.desc())
+            .first()
+        )
+        last_timestamp = None
+        last_quarter = None
+        if last_event is not None:
+            candidate = last_event.timestamp
+            if isinstance(candidate, (int, float)) and (
+                not isinstance(candidate, float) or math.isfinite(candidate)
+            ):
+                last_timestamp = candidate
+            last_quarter = last_event.quarter
+        end_quarter_fallback = last_quarter if last_quarter is not None else 4
+
         for player, stints in player_stints.items():
             for stint in stints:
                 if stint["end_timestamp"] is None:
-                    stint["end_timestamp"] = float("inf")
-                    stint["end_quarter"] = 4
+                    start = stint["start_timestamp"]
+                    if (
+                        last_timestamp is not None
+                        and start is not None
+                        and last_timestamp >= start
+                    ):
+                        stint["end_timestamp"] = last_timestamp
+                        stint["end_quarter"] = end_quarter_fallback
+                    else:
+                        stint["end_timestamp"] = start
+                        stint["end_quarter"] = (
+                            stint["start_quarter"]
+                            if stint["start_quarter"] is not None
+                            else end_quarter_fallback
+                        )
 
         return {
             "game_id": game_id,
