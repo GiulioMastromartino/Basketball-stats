@@ -268,6 +268,44 @@ def _opponent_points_from_detail(detail) -> int:
     return _finite_points(parsed)
 
 
+def _ft_makes_from_detail(detail):
+    """FT makes from explicit dict ``ftm`` or legacy bare numeric detail.
+
+    Returns None when the detail carries neither, so callers can fall back
+    to ``shot_attempt``.
+    """
+    if detail is None or isinstance(detail, bool):
+        return None
+    if isinstance(detail, dict):
+        if "ftm" not in detail:
+            return None
+        return max(0, _finite_points(detail.get("ftm")))
+    if isinstance(detail, str):
+        text = detail.strip()
+        if not text:
+            return None
+        parsed = None
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError):
+            try:
+                import ast
+
+                parsed = ast.literal_eval(text)
+            except (ValueError, SyntaxError, TypeError):
+                parsed = None
+        if isinstance(parsed, dict):
+            if "ftm" not in parsed:
+                return None
+            return max(0, _finite_points(parsed.get("ftm")))
+    from core.game_recap import _parse_legacy_detail_number
+
+    legacy = _parse_legacy_detail_number(detail)
+    if legacy is None:
+        return None
+    return max(0, legacy)
+
+
 def _score_delta(event) -> int:
     """Margin delta introduced by one event (tracked-team perspective)."""
     event_type = getattr(event, "event_type", None)
@@ -277,6 +315,11 @@ def _score_delta(event) -> int:
         return 3
     if event_type == "FT_MADE":
         return 1
+    if event_type == "FT":
+        makes = _ft_makes_from_detail(getattr(event, "detail", None))
+        if makes is not None:
+            return makes
+        return 1 if getattr(event, "shot_attempt", None) == "made" else 0
     if event_type == "OPP_SCORE":
         return -_opponent_points_from_detail(getattr(event, "detail", None))
     return 0
