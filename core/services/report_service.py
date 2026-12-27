@@ -5,6 +5,7 @@ Encapsulates all data preparation for PDF reports and advanced analytics.
 
 import ast
 import json
+import math
 import statistics
 from collections import defaultdict
 from datetime import datetime
@@ -1805,8 +1806,11 @@ def _parse_ft_makes(detail):
     """
     parsed = _parse_detail(detail)
     if "ftm" in parsed:
+        raw_ftm = parsed.get("ftm")
+        if isinstance(raw_ftm, float) and not math.isfinite(raw_ftm):
+            return None
         try:
-            return max(0, int(parsed.get("ftm", 0) or 0))
+            return max(0, int(raw_ftm or 0))
         except (TypeError, ValueError, OverflowError):
             return None
     from core.game_recap import _parse_legacy_detail_number
