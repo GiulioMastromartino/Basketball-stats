@@ -12,7 +12,17 @@ from flask import (
     send_file,
 )
 from flask_login import current_user, login_required
-from core.models import db, Play, PlayType, PlaySequence
+from core.models import (
+    db,
+    Play,
+    PlayType,
+    PlaySequence,
+    ShotEvent,
+    GameEvent,
+    Possession,
+    TrainingSegment,
+    TrainingSegmentTemplate,
+)
 from web.decorators import admin_required, team_access_required
 from werkzeug.utils import secure_filename
 from io import BytesIO
@@ -426,6 +436,19 @@ def clear_all_plays():
             pid for (pid,) in db.session.query(Play.id).filter_by(team_id=team_id).all()
         ]
         if team_play_ids:
+            # Bulk deletes bypass ORM relationship nullification, so detach
+            # every row referencing these plays first (PostgreSQL enforces
+            # the FK; SQLite would silently keep dangling play_ids).
+            for model in (
+                ShotEvent,
+                GameEvent,
+                Possession,
+                TrainingSegment,
+                TrainingSegmentTemplate,
+            ):
+                model.query.filter(model.play_id.in_(team_play_ids)).update(
+                    {model.play_id: None}, synchronize_session=False
+                )
             PlaySequence.query.filter(
                 PlaySequence.play_id.in_(team_play_ids)
             ).delete(synchronize_session=False)
