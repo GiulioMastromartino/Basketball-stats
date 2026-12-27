@@ -174,11 +174,15 @@ def build_scout(opponent, team_id, limit_n_games=DEFAULT_LIMIT):
 
     top_beaters = []
     if game_ids:
+        from core.nl_queries import is_played_minutes
+
         rows = PlayerStat.query.filter(PlayerStat.game_id.in_(game_ids)).all()
         by_player = defaultdict(list)
         for s in rows:
-            minutes = (s.minutes or "").strip()
-            if minutes in ("", "00:00", "0"):
+            # Shared played-minutes predicate: excludes all DNP spellings
+            # (`0:00`, `0.0`, `00:00:00`, blank, `DNP`, ...), not just a
+            # hand-rolled subset.
+            if not is_played_minutes(s.minutes):
                 continue
             gmsc = calculate_game_score(
                 s.points or 0,

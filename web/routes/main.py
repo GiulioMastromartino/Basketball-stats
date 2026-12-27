@@ -25,6 +25,7 @@ from urllib.parse import unquote
 from markupsafe import escape
 from flask_login import login_required, current_user
 from sqlalchemy import and_, func, or_
+from sqlalchemy.exc import IntegrityError
 from weasyprint import HTML
 
 from core.models import (
@@ -35,6 +36,8 @@ from core.models import (
     Player,
     db,
     Play,
+    PlayType,
+    Possession,
     User,
     SystemSetting,
     Lineup,
@@ -45,6 +48,12 @@ from core.models import (
     Team,
     Season,
     TeamAssignment,
+    TrackedChampionship,
+    WhatsAppGroup,
+    TrainingSession,
+    TrainingSegmentTemplate,
+    DevelopmentGoal,
+    ShareLink,
     AdminAudit,
     log_admin_action,
 )
@@ -145,6 +154,27 @@ def coerce_json_game_dates(game_data: dict) -> tuple[str, str]:
     return date_display, sort_date
 
 
+_STAT_PLAYED_FIELDS = (
+    "points", "fgm", "fga", "tpm", "tpa", "ftm", "fta", "reb", "oreb", "dreb",
+    "ast", "stl", "blk", "tov", "pf", "plus_minus", "reb_conceded",
+)
+
+
+def _stat_counts_as_played(stat) -> bool:
+    """Return True when a PlayerStat row represents a played appearance.
+
+    Explicit zero/DNP minutes are missed games. Legacy exports sometimes omit
+    minutes entirely; keep those rows when they carry a populated box score,
+    but exclude blank all-zero rows.
+    """
+    minutes = getattr(stat, "minutes", None)
+    if minutes is None or not str(minutes).strip():
+        return any(
+            (getattr(stat, field, None) or 0) != 0 for field in _STAT_PLAYED_FIELDS
+        )
+    return parse_minutes(minutes) > 0
+
+
 def _calculate_player_season_averages(player_name: str, current_game_id: int) -> dict:
     """Calculate season averages for a player up to but not including the current game."""
     current_game = Game.query.get(current_game_id)
@@ -194,10 +224,16 @@ def _calculate_player_season_averages(player_name: str, current_game_id: int) ->
             "ft_percent": 0.0,
         }
 
-    # Get player stats for prior games
-    prior_stats = PlayerStat.query.filter(
-        PlayerStat.player_name == player_name, PlayerStat.game_id.in_(prior_game_ids)
-    ).all()
+    # Get player stats for prior games actually played (explicit DNP rows are
+    # excluded; populated legacy rows with missing minutes are retained).
+    prior_stats = [
+        stat
+        for stat in PlayerStat.query.filter(
+            PlayerStat.player_name == player_name,
+            PlayerStat.game_id.in_(prior_game_ids),
+        ).all()
+        if _stat_counts_as_played(stat)
+    ]
 
     if not prior_stats:
         return {
@@ -1681,6 +1717,9 @@ def delete_game(game_id):
         abort(404)
 
     try:
+        # Derived possession rows reference game_events and the game, so
+        # they must be removed before the events/game they point at.
+        Possession.query.filter_by(game_id=game.id).delete()
         PlayerStat.query.filter_by(game_id=game.id).delete()
         ShotEvent.query.filter_by(game_id=game.id).delete()
         GameEvent.query.filter_by(game_id=game.id).delete()
@@ -3288,18 +3327,42 @@ def delete_team(team_id):
         "players": Player.query.filter_by(team_id=team.id).count(),
         "seasons": Season.query.filter_by(team_id=team.id).count(),
         "assignments": TeamAssignment.query.filter_by(team_id=team.id).count(),
+        "tracked championships": TrackedChampionship.query.filter_by(
+            team_id=team.id).count(),
+        "WhatsApp groups": WhatsAppGroup.query.filter_by(
+            team_id=team.id).count(),
+        "plays": Play.query.filter_by(team_id=team.id).count(),
+        "play types": PlayType.query.filter_by(team_id=team.id).count(),
+        "lineups": Lineup.query.filter_by(team_id=team.id).count(),
+        "training sessions": TrainingSession.query.filter_by(
+            team_id=team.id).count(),
+        "training segment templates": TrainingSegmentTemplate.query.filter_by(
+            team_id=team.id).count(),
+        "development goals": DevelopmentGoal.query.filter_by(
+            team_id=team.id).count(),
+        "share links": ShareLink.query.filter_by(team_id=team.id).count(),
     }
     used = [k for k, v in blockers.items() if v]
     if used:
         flash(f"Cannot delete team '{team.name}': still has {', '.join(used)}.", "danger")
+        return redirect(url_for("main.admin_panel", section="orgs"))
+    try:
+        db.session.delete(team)
+        db.session.commit()
+    except IntegrityError:
+        # Safety net for any team-owned row not covered by the blockers above
+        # (e.g. a concurrent write): never surface a 500 for a blocked delete.
+        db.session.rollback()
+        flash(
+            f"Cannot delete team '{team.name}': it still has related records.",
+            "danger",
+        )
         return redirect(url_for("main.admin_panel", section="orgs"))
     # Drop the session reference if it pointed at the deleted team.
     if session.get("current_team_id") == team.id:
         session.pop("current_team_id", None)
         session.pop("current_team_name", None)
         session.pop("current_season_id", None)
-    db.session.delete(team)
-    db.session.commit()
     log_admin_action(current_user, "team.delete", f"deleted team '{team.name}'",
                      target_type="team", target_id=team_id,
                      organization_id=team.organization_id)

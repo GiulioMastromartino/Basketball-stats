@@ -808,7 +808,7 @@ def export_player(player_id):
 @team_access_required
 def delete_player(player_id):
     """GDPR erasure: delete player + their box-score rows (GM-only)."""
-    from core.models import Player
+    from core.models import Player, TrainingAttendance
 
     denied = _require_gm()
     if denied:
@@ -825,6 +825,10 @@ def delete_player(player_id):
                .filter(Game.team_id == team_id,
                        PlayerStat.player_name == name).all())
     removed_count = len(removed)
+    # Remove dependent attendance rows first (no FK cascade on older DBs).
+    TrainingAttendance.query.filter_by(player_id=player.id).delete(
+        synchronize_session=False
+    )
     for row in removed:
         db.session.delete(row)
     db.session.delete(player)

@@ -985,7 +985,13 @@ class TestProcessEvents:
         ]
         team_snaps, _ = EvolutionReportService._process_events(events, 60)
 
-        assert "Player A" in team_snaps[0].lineup
+        # team_snaps[0] is the opening 0-0 baseline snapshot; pre-existing
+        # lineup assertions apply to the first post-event snapshot.
+        assert team_snaps[0].game_seconds == 0
+        assert team_snaps[0].team_score == 0
+        assert team_snaps[0].opp_score == 0
+        assert team_snaps[0].lineup == []
+        assert "Player A" in team_snaps[1].lineup
         assert "Player B" in team_snaps[-1].lineup
         assert "Player A" not in team_snaps[-1].lineup
 
