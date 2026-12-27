@@ -653,8 +653,14 @@ def _ft_makes_from_detail(detail: Any, parsed: Optional[Dict[str, Any]] = None) 
     if parsed is None:
         parsed = _parse_detail_dict(detail)
     if isinstance(parsed, dict) and "ftm" in parsed:
-        ftm_val = _safe_int(parsed.get("ftm"))
-        return max(0, ftm_val) if ftm_val is not None else 0
+        raw_ftm = parsed.get("ftm")
+        if isinstance(raw_ftm, float) and not math.isfinite(raw_ftm):
+            return None
+        try:
+            ftm_val = _safe_int(raw_ftm)
+        except (OverflowError, TypeError, ValueError):
+            ftm_val = None
+        return None if ftm_val is None else max(0, ftm_val)
     from core.game_recap import _parse_legacy_detail_number
 
     legacy = _parse_legacy_detail_number(detail)

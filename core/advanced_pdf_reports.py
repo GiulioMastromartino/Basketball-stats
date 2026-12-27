@@ -114,7 +114,7 @@ def _parse_ft_makes(detail):
     parsed = _parse_event_detail(detail)
     if "ftm" in parsed:
         makes = _finite_points(parsed.get("ftm"))
-        return max(0, makes) if makes is not None else 0
+        return None if makes is None else max(0, makes)
     from core.game_recap import _parse_legacy_detail_number
 
     legacy = _parse_legacy_detail_number(detail)

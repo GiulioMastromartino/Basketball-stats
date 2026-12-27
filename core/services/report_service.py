@@ -1807,8 +1807,8 @@ def _parse_ft_makes(detail):
     if "ftm" in parsed:
         try:
             return max(0, int(parsed.get("ftm", 0) or 0))
-        except (TypeError, ValueError):
-            return 0
+        except (TypeError, ValueError, OverflowError):
+            return None
     from core.game_recap import _parse_legacy_detail_number
 
     legacy = _parse_legacy_detail_number(detail)

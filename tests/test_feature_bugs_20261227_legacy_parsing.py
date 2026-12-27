@@ -116,6 +116,31 @@ def test_fb03_existing_ft_semantics_preserved():
         assert _score_delta(event) == expected
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "detail",
+    [
+        {"ftm": "abc"},
+        {"ftm": float("nan")},
+        {"ftm": float("inf")},
+        '{"ftm": "abc"}',
+        '{"ftm": NaN}',
+        '{"ftm": Infinity}',
+    ],
+)
+def test_fb03_non_convertible_ftm_falls_back_to_shot_attempt(detail):
+    event = _ft_event(detail, shot_attempt="made")
+    assert report_event_team_points(event) == 1
+    assert pdf_event_team_points(event) == 1
+    assert _score_delta_for_event(event) == 1
+    assert _score_delta(event) == 1
+    event_missed = _ft_event(detail, shot_attempt="missed")
+    assert report_event_team_points(event_missed) == 0
+    assert pdf_event_team_points(event_missed) == 0
+    assert _score_delta_for_event(event_missed) == 0
+    assert _score_delta(event_missed) == 0
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(
     "detail,expected_attempt",

@@ -268,18 +268,39 @@ def _opponent_points_from_detail(detail) -> int:
     return _finite_points(parsed)
 
 
+def _ftm_value(value):
+    """Non-negative FT makes from an explicit ``ftm`` value, else None."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return max(0, value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return None
+        try:
+            return max(0, int(value))
+        except (ValueError, OverflowError):
+            return None
+    if isinstance(value, str) and value.strip().isdigit():
+        try:
+            return max(0, int(value.strip()))
+        except (ValueError, OverflowError):
+            return None
+    return None
+
+
 def _ft_makes_from_detail(detail):
     """FT makes from explicit dict ``ftm`` or legacy bare numeric detail.
 
-    Returns None when the detail carries neither, so callers can fall back
-    to ``shot_attempt``.
+    Returns None when the detail carries neither (or ``ftm`` is not
+    convertible to an integer), so callers can fall back to ``shot_attempt``.
     """
     if detail is None or isinstance(detail, bool):
         return None
     if isinstance(detail, dict):
         if "ftm" not in detail:
             return None
-        return max(0, _finite_points(detail.get("ftm")))
+        return _ftm_value(detail.get("ftm"))
     if isinstance(detail, str):
         text = detail.strip()
         if not text:
@@ -297,7 +318,7 @@ def _ft_makes_from_detail(detail):
         if isinstance(parsed, dict):
             if "ftm" not in parsed:
                 return None
-            return max(0, _finite_points(parsed.get("ftm")))
+            return _ftm_value(parsed.get("ftm"))
     from core.game_recap import _parse_legacy_detail_number
 
     legacy = _parse_legacy_detail_number(detail)
