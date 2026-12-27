@@ -19,7 +19,6 @@ from core.models import (
     TrainingSegment,
     TrainingSegmentTemplate,
     TrainingSession,
-    db,
 )
 
 
