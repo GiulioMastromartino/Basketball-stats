@@ -644,6 +644,31 @@ def _parse_detail_dict(detail: Any) -> Dict[str, Any]:
     return {}
 
 
+def _ft_makes_from_detail(detail: Any, parsed: Optional[Dict[str, Any]] = None) -> Optional[int]:
+    """FT makes from explicit dict ``ftm`` or legacy bare numeric detail.
+
+    Returns None when the detail carries neither, so callers can apply the
+    ``shot_attempt`` fallback.
+    """
+    if parsed is None:
+        parsed = _parse_detail_dict(detail)
+    if isinstance(parsed, dict) and "ftm" in parsed:
+        raw_ftm = parsed.get("ftm")
+        if isinstance(raw_ftm, float) and not math.isfinite(raw_ftm):
+            return None
+        try:
+            ftm_val = _safe_int(raw_ftm)
+        except (OverflowError, TypeError, ValueError):
+            ftm_val = None
+        return None if ftm_val is None else max(0, ftm_val)
+    from core.game_recap import _parse_legacy_detail_number
+
+    legacy = _parse_legacy_detail_number(detail)
+    if legacy is None:
+        return None
+    return max(0, legacy)
+
+
 def _normalize_shot_family(event_type: Optional[str]) -> Optional[str]:
     """Map game event shot types to shot_events schema values."""
     if event_type == "SHOT_2PT":
@@ -921,9 +946,10 @@ def _score_delta_for_event(event: GameEvent) -> int:
     if event.event_type == "FT_MADE":
         return 1
     if event.event_type == "FT":
-        ftm_raw = _parse_detail_dict(event.detail).get("ftm", 0)
-        ftm_val = _safe_int(ftm_raw)
-        return ftm_val if ftm_val is not None else 0
+        makes = _ft_makes_from_detail(event.detail)
+        if makes is not None:
+            return makes
+        return 1 if getattr(event, "shot_attempt", None) == "made" else 0
     if event.event_type == "OPP_SCORE":
         detail = _parse_detail_dict(event.detail)
         points = detail.get("points", 0)
@@ -1596,8 +1622,7 @@ def create_game_from_live_data(data, team_id: int = None, season_id: int = None)
                     clock_seconds = matched_shot["clock_seconds"]
 
             if shot_attempt is None and event_type == "FT":
-                ftm_raw = detail_parsed.get("ftm", 0)
-                ftm_val = _safe_int(ftm_raw)
+                ftm_val = _ft_makes_from_detail(detail, detail_parsed)
                 ftm_val = ftm_val if ftm_val is not None else 0
                 shot_attempt = "made" if ftm_val > 0 else "missed"
             elif shot_attempt is None and event_type in ("SHOT_2PT", "SHOT_3PT") and player_name:
@@ -1720,8 +1745,7 @@ def create_game_from_live_data(data, team_id: int = None, season_id: int = None)
                     clock_seconds = matched_shot["clock_seconds"]
 
             if shot_attempt is None and event_type == "FT":
-                ftm_raw = detail_parsed.get("ftm", 0)
-                ftm_val = _safe_int(ftm_raw)
+                ftm_val = _ft_makes_from_detail(detail, detail_parsed)
                 ftm_val = ftm_val if ftm_val is not None else 0
                 shot_attempt = "made" if ftm_val > 0 else "missed"
             elif shot_attempt is None and event_type in ("SHOT_2PT", "SHOT_3PT") and player_name:

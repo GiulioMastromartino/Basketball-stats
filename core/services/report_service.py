@@ -5,6 +5,7 @@ Encapsulates all data preparation for PDF reports and advanced analytics.
 
 import ast
 import json
+import math
 import statistics
 from collections import defaultdict
 from datetime import datetime
@@ -1797,6 +1798,29 @@ def _parse_time_remaining(time_str):
         return 600
 
 
+def _parse_ft_makes(detail):
+    """FT makes from explicit dict ``ftm`` or legacy bare numeric detail.
+
+    Returns None when the detail carries neither, so callers can fall back
+    to ``shot_attempt``.
+    """
+    parsed = _parse_detail(detail)
+    if "ftm" in parsed:
+        raw_ftm = parsed.get("ftm")
+        if isinstance(raw_ftm, float) and not math.isfinite(raw_ftm):
+            return None
+        try:
+            return max(0, int(raw_ftm or 0))
+        except (TypeError, ValueError, OverflowError):
+            return None
+    from core.game_recap import _parse_legacy_detail_number
+
+    legacy = _parse_legacy_detail_number(detail)
+    if legacy is None:
+        return None
+    return max(0, legacy)
+
+
 def _event_team_points(event):
     """Return team points contributed by a single event, if any."""
     if event.event_type == "SHOT_2PT" and event.shot_attempt == "made":
@@ -1806,9 +1830,9 @@ def _event_team_points(event):
     if event.event_type == "FT_MADE":
         return 1
     if event.event_type == "FT":
-        detail = _parse_detail(event.detail)
-        if "ftm" in detail:
-            return int(detail.get("ftm", 0) or 0)
+        makes = _parse_ft_makes(event.detail)
+        if makes is not None:
+            return makes
         return 1 if event.shot_attempt == "made" else 0
     return 0
 
@@ -2022,7 +2046,7 @@ def _build_time_progression(events, game):
                 and target_team_score != team_score
             ):
                 # Downward margin correction with no inferred score.
-                team_score = target_team_score
+                team_score = max(0, target_team_score)
             if opp_points > 0:
                 scoring_plays.append(("opp", opp_points))
 
