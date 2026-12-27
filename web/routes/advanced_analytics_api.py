@@ -1538,7 +1538,7 @@ def _parse_opponent_shot_detail(detail):
     text = detail.strip()
     if not text:
         return {}
-    if text.isdigit():
+    if text.isdigit() and text.isascii():
         return {"points": int(text)}
     for parser in (json.loads, ast.literal_eval):
         try:
@@ -1556,8 +1556,10 @@ def _parse_opponent_shot_detail(detail):
                 return {"points": int(parsed)}
             except (ValueError, OverflowError):
                 continue
-        if isinstance(parsed, str) and parsed.strip().isdigit():
-            return {"points": int(parsed.strip())}
+        if isinstance(parsed, str):
+            parsed_text = parsed.strip()
+            if parsed_text.isdigit() and parsed_text.isascii():
+                return {"points": int(parsed_text)}
     return {}
 
 
@@ -1573,8 +1575,10 @@ def _coerce_shot_points(value):
             return int(value)
         except (ValueError, OverflowError):
             return None
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip())
+    if isinstance(value, str):
+        text = value.strip()
+        if text.isdigit() and text.isascii():
+            return int(text)
     return None
 
 

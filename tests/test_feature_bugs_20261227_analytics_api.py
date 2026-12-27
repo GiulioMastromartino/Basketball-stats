@@ -72,6 +72,11 @@ def _make_lineup_window(db_session, team_id, start=100, end=900):
         ("not-json{", "made", None),
         ("[1, 2, 3]", "made", None),
         ('"abc"', "made", None),
+        # Unicode digit characters pass str.isdigit() but int() rejects them.
+        ("\u0662", "made", None),
+        ("'\u0662'", "made", None),
+        ("'\u00b2'", "made", None),
+        ('{"points": "\u0662"}', "made", None),
     ],
 )
 def test_lineup_card_legacy_opp_score_detail(
