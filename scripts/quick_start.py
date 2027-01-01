@@ -77,26 +77,37 @@ def _ensure_org_and_team():
 def _ensure_play_types(team):
     """Ensure the default PlayTypes exist and are scoped to ``team``.
 
-    PlayType.name is globally unique: look up by name and repair/link any
-    legacy row before creating a new one.
+    PlayType.name is globally unique: link only legacy rows with no owner.
+    A PlayType owned by another team is left untouched and reported as a
+    conflict instead of being transferred.
     """
     created = []
     linked = []
+    conflicts = []
     for t in ["Offense", "Defense", "Special"]:
         play_type = PlayType.query.filter_by(name=t).first()
         if play_type is None:
             db.session.add(PlayType(name=t, team_id=team.id))
             created.append(t)
-        elif play_type.team_id != team.id:
+        elif play_type.team_id == team.id:
+            continue
+        elif play_type.team_id is None:
             play_type.team_id = team.id
             linked.append(t)
+        else:
+            conflicts.append(t)
     if created or linked:
         db.session.commit()
-        if created:
-            print(f"Created PlayTypes: {', '.join(created)}")
-        if linked:
-            print(f"Linked PlayTypes to team: {', '.join(linked)}")
-    return created, linked
+    if created:
+        print(f"Created PlayTypes: {', '.join(created)}")
+    if linked:
+        print(f"Linked PlayTypes to team: {', '.join(linked)}")
+    if conflicts:
+        print(
+            "Warning: PlayTypes owned by another team (left unchanged): "
+            + ", ".join(conflicts)
+        )
+    return created, linked, conflicts
 
 
 def quick_start():

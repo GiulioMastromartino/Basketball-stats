@@ -92,24 +92,30 @@ def _ensure_default_organization_and_team():
 def _ensure_play_types(team):
     """Ensure the default PlayTypes exist and belong to ``team``.
 
-    ``play_types.name`` is globally unique, so look up by name first and link
-    a legacy row owned by another/null team to this team instead of inserting
-    a duplicate (which would fail the UNIQUE constraint). Returns
-    ``(created, linked)`` name lists.
+    ``play_types.name`` is globally unique. A row with no owner (legacy
+    nullable schema) can be safely linked to ``team``; a row owned by another
+    team must be left untouched and reported as a conflict instead of being
+    transferred (which would silently strip that team of its PlayType).
+    Returns ``(created, linked, conflicts)`` name lists.
     """
     created = []
     linked = []
+    conflicts = []
     for name in DEFAULT_PLAY_TYPES:
         play_type = PlayType.query.filter_by(name=name).first()
         if play_type is None:
             db.session.add(PlayType(name=name, team_id=team.id))
             created.append(name)
-        elif play_type.team_id != team.id:
+        elif play_type.team_id == team.id:
+            continue
+        elif play_type.team_id is None:
             play_type.team_id = team.id
             linked.append(name)
+        else:
+            conflicts.append(name)
     if created or linked:
         db.session.commit()
-    return created, linked
+    return created, linked, conflicts
 
 
 @click.command("seed")
@@ -124,7 +130,7 @@ def seed_command():
 
     # 2. Seed PlayTypes scoped to the default team (idempotent, repairs legacy
     # rows that are missing/pointing at a different team).
-    created_types, linked_types = _ensure_play_types(team)
+    created_types, linked_types, conflict_types = _ensure_play_types(team)
     if created_types:
         click.echo(
             f"Seeded PlayTypes for team '{team.name}': {', '.join(created_types)}"
@@ -133,7 +139,12 @@ def seed_command():
         click.echo(
             f"Linked existing PlayTypes to team '{team.name}': {', '.join(linked_types)}"
         )
-    if not created_types and not linked_types:
+    if conflict_types:
+        click.echo(
+            "Warning: left PlayTypes owned by another team unchanged: "
+            + ", ".join(conflict_types)
+        )
+    if not created_types and not linked_types and not conflict_types:
         click.echo(f"PlayTypes already exist for team '{team.name}'")
 
     # 3. Seed Admin

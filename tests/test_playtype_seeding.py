@@ -124,7 +124,7 @@ def test_flask_seed_creates_org_team_admin_and_team_scoped_playtypes(
         assert TeamAssignment.query.count() == 1
 
 
-def test_flask_seed_repairs_legacy_playtypes_without_duplicates(
+def test_flask_seed_preserves_foreign_playtype_ownership(
     temp_app, monkeypatch
 ):
     for var in ("ADMIN_EMAIL", "ADMIN_USERNAME", "ADMIN_PASSWORD"):
@@ -144,20 +144,26 @@ def test_flask_seed_repairs_legacy_playtypes_without_duplicates(
         )
         db.session.add(other_team)
         db.session.flush()
-        # Simulate a legacy/foreign row: globally unique name owned elsewhere.
+        # A PlayType owned by another team must never be transferred away.
         offense = PlayType.query.filter_by(name="Offense").one()
         offense.team_id = other_team.id
         db.session.commit()
         default_team_id = default_team.id
+        other_team_id = other_team.id
 
     with temp_app.app_context():
         result = runner.invoke(args=["seed"])
     assert result.exit_code == 0, result.output
+    assert "owned by another team" in result.output
+    assert "Offense" in result.output
 
     with temp_app.app_context():
         play_types = PlayType.query.all()
-        assert len(play_types) == 3, "must link existing rows, not duplicate"
-        assert all(pt.team_id == default_team_id for pt in play_types)
+        assert len(play_types) == 3, "must not duplicate globally unique names"
+        by_name = {pt.name: pt for pt in play_types}
+        assert by_name["Offense"].team_id == other_team_id
+        assert by_name["Defense"].team_id == default_team_id
+        assert by_name["Special"].team_id == default_team_id
 
 
 # ---------------------------------------------------------------------------
@@ -184,7 +190,9 @@ def test_root_quick_start_seeds_playtypes_for_the_team(temp_app, monkeypatch):
         assert Team.query.count() == 1
 
 
-def test_root_quick_start_links_existing_foreign_playtype(temp_app, monkeypatch):
+def test_root_quick_start_preserves_foreign_playtype(
+    temp_app, monkeypatch, capsys
+):
     module = _load_module("root_quick_start_playtypes_relink", ROOT_QUICK_START)
     monkeypatch.delenv("ADMIN_PASSWORD", raising=False)
 
@@ -200,12 +208,20 @@ def test_root_quick_start_links_existing_foreign_playtype(temp_app, monkeypatch)
         PlayType.query.filter_by(name="Defense").one().team_id = other_team.id
         db.session.commit()
         default_team_id = default_team.id
+        other_team_id = other_team.id
+    capsys.readouterr()
 
     module.setup_local_environment(app=temp_app)
+    output = capsys.readouterr().out
+    assert "owned by another team" in output
+    assert "Defense" in output
     with temp_app.app_context():
         play_types = PlayType.query.all()
         assert len(play_types) == 3
-        assert all(pt.team_id == default_team_id for pt in play_types)
+        by_name = {pt.name: pt for pt in play_types}
+        assert by_name["Defense"].team_id == other_team_id
+        assert by_name["Offense"].team_id == default_team_id
+        assert by_name["Special"].team_id == default_team_id
 
 
 # ---------------------------------------------------------------------------
@@ -235,6 +251,42 @@ def test_scripts_quick_start_creates_team_scoped_playtypes(temp_app, monkeypatch
         assert Team.query.count() == 1
         assert PlayType.query.count() == 3
         assert User.query.filter_by(username="admin").count() == 1
+
+
+def test_scripts_quick_start_preserves_foreign_playtype(
+    temp_app, monkeypatch, capsys
+):
+    module = _load_module("scripts_quick_start_playtypes_foreign", SCRIPTS_QUICK_START)
+    monkeypatch.setattr(module, "create_app", lambda *a, **k: temp_app)
+    for var in ("ADMIN_EMAIL", "ADMIN_USERNAME", "ADMIN_PASSWORD"):
+        monkeypatch.delenv(var, raising=False)
+
+    module.quick_start()
+    with temp_app.app_context():
+        org = Organization.query.one()
+        default_team = Team.query.one()
+        other_team = Team(
+            name="Other Team", organization_id=org.id, slug="other-team"
+        )
+        db.session.add(other_team)
+        db.session.flush()
+        PlayType.query.filter_by(name="Special").one().team_id = other_team.id
+        db.session.commit()
+        default_team_id = default_team.id
+        other_team_id = other_team.id
+    capsys.readouterr()
+
+    module.quick_start()
+    output = capsys.readouterr().out
+    assert "owned by another team" in output
+    assert "Special" in output
+    with temp_app.app_context():
+        play_types = PlayType.query.all()
+        assert len(play_types) == 3
+        by_name = {pt.name: pt for pt in play_types}
+        assert by_name["Special"].team_id == other_team_id
+        assert by_name["Offense"].team_id == default_team_id
+        assert by_name["Defense"].team_id == default_team_id
 
 
 # ---------------------------------------------------------------------------
