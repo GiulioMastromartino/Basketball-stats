@@ -529,7 +529,7 @@
 /* Selection Grid */
 .selection-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
     gap: 24px;
     margin-top: 20px;
 }
@@ -985,5 +985,325 @@
     
     .comparison-config {
         padding: 20px;
+    }
+}
+
+/* ========== HEADER ACTIONS & RESPONSIVE LAYOUT ========== */
+
+.app-main .header {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.app-main .header h1 {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow-wrap: anywhere;
+}
+
+.app-main .header .header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+    flex: 1 1 480px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.header-player {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.header-player label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--hs-ink-muted, #6c757d);
+    white-space: nowrap;
+    margin: 0;
+}
+
+.header-player select,
+.report-player-select {
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid #d0d7de;
+    background: #fff;
+    color: #1a1714;
+    width: 220px;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 1 220px;
+    box-sizing: border-box;
+}
+
+.analytics-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 6px;
+    color: #fff;
+    font-weight: 600;
+    font-size: 0.95rem;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    text-align: center;
+    white-space: normal;
+}
+
+.analytics-action i {
+    flex: 0 0 auto;
+}
+
+.analytics-action:hover,
+.analytics-action:focus {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+}
+
+.analytics-action--team {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+
+.analytics-action--pro,
+.analytics-action--player {
+    background: linear-gradient(135deg, #4dabf7 0%, #1c7ed6 100%);
+}
+
+.analytics-action--lineup {
+    background: linear-gradient(135deg, #1abc9c 0%, #16a085 100%);
+}
+
+.analytics-action--clutch {
+    background: linear-gradient(135deg, #f39c12 0%, #d35400 100%);
+}
+
+.analytics-action--scouting {
+    background: linear-gradient(135deg, #6c5ce7 0%, #4834d4 100%);
+}
+
+.analytics-action--trends {
+    background: linear-gradient(135deg, #e056fd 0%, #be2edd 100%);
+}
+
+.analytics-action--download {
+    background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+}
+
+/* Keep the dashboard link as a light secondary action on the header card. */
+.analytics-action--dashboard {
+    background: #fff;
+    color: #0f766e;
+    border: 1px solid #d0d7de;
+    box-shadow: none;
+}
+
+.app-main .header .analytics-action,
+.app-main .header a.analytics-action,
+.app-main .header a.analytics-action:hover,
+.app-main .header a.analytics-action:focus,
+.app-main .header a.analytics-action:visited {
+    color: #fff;
+}
+
+.app-main .header a.analytics-action--dashboard,
+.app-main .header a.analytics-action--dashboard:hover,
+.app-main .header a.analytics-action--dashboard:focus,
+.app-main .header a.analytics-action--dashboard:visited {
+    color: #0f766e;
+}
+
+/* Grids: allow every panel/grid child to shrink below its content width. */
+.section,
+.panel,
+.chart-container,
+.comparison-config,
+.selection-panel,
+.selection-grid,
+.consistency-grid,
+.roles-grid,
+.role-definitions-grid,
+.metrics-row {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.consistency-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-top: 20px;
+}
+
+.roles-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+    gap: 15px;
+    margin-top: 20px;
+}
+
+.role-definitions-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    gap: 15px;
+}
+
+.panel canvas,
+.chart-container canvas {
+    max-width: 100% !important;
+}
+
+/* Chart containers stay within their panel on every viewport. */
+#topChartContainer,
+#trendChartContainer,
+#chartWrapper {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.tabs-container {
+    max-width: 100%;
+    min-width: 0;
+    -webkit-overflow-scrolling: touch;
+}
+
+.tabs-container .tab {
+    flex: 0 0 auto;
+}
+
+.container select {
+    max-width: 100%;
+}
+
+.comparison-controls select {
+    max-width: 100%;
+}
+
+@media (max-width: 768px) {
+    .panel {
+        padding: 16px;
+    }
+
+    .panel .panel-header {
+        align-items: flex-start;
+    }
+
+    .panel .panel-header .control-bar {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .control-bar > div {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+    }
+
+    .control-bar label {
+        margin-right: 0;
+    }
+
+    .control-bar select {
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .consistency-grid,
+    .roles-grid,
+    .role-definitions-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .metrics-row {
+        grid-template-columns: 1fr;
+    }
+
+    .comparison-config {
+        padding: 16px;
+        border-radius: 10px;
+    }
+
+    .chart-container {
+        padding: 16px;
+    }
+
+    .empty-state {
+        padding: 40px 16px;
+    }
+
+    .app-main .header {
+        padding: 1rem;
+    }
+
+    .app-main .header .header-actions {
+        flex: 1 1 100%;
+        gap: 8px;
+    }
+
+    .analytics-action {
+        padding: 9px 12px;
+        font-size: 0.88rem;
+    }
+
+    .glossary-grid {
+        gap: 14px;
+    }
+}
+
+@media (max-width: 600px) {
+    .container {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .header-player {
+        flex: 1 1 100%;
+    }
+
+    .header-player select,
+    .report-player-select {
+        flex: 1 1 auto;
+        width: 100%;
+    }
+
+    .comparison-controls {
+        gap: 12px;
+    }
+
+    .comparison-controls select {
+        width: 100%;
+    }
+
+    .glossary-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .leaderboard-item {
+        flex-wrap: wrap;
+        gap: 4px 10px;
+    }
+
+    .checkbox-item:hover {
+        transform: none;
     }
 }
