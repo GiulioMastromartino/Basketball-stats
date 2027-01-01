@@ -21,19 +21,21 @@ def reset_db():
         print("Creating all tables...")
         db.create_all()
 
-        # Create PlayTypes
-        types = ["Offense", "Defense", "Special"]
-        for t in types:
-            db.session.add(PlayType(name=t))
-
-        # Create Org & Team
-        org = Organization(name="Default Organization")
+        # Create Org & Team first: PlayType.team_id is NOT NULL and
+        # organizations.slug is NOT NULL/UNIQUE.
+        org = Organization(
+            name="Default Organization", slug="default-organization"
+        )
         db.session.add(org)
         db.session.flush()
 
         team = Team(name="Default Team", organization_id=org.id, slug="default-team")
         db.session.add(team)
         db.session.flush()
+
+        # Create PlayTypes scoped to the team
+        for t in ["Offense", "Defense", "Special"]:
+            db.session.add(PlayType(name=t, team_id=team.id))
 
         # Create Admin
         print("Creating admin user...")
