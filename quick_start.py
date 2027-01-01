@@ -308,7 +308,7 @@ def setup_local_environment(app=None):
             print(
                 f"✓ PlayTypes linked to team: {', '.join(linked_types)}"
             )
-        if not created_types and not linked_types:
+        if not created_types and not linked_types and not conflict_types:
             print("✓ PlayTypes: already configured")
         if conflict_types:
             print(
