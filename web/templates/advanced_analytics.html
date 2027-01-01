@@ -440,7 +440,8 @@ function loadFourFactors() {
         html += '<div class="col-md-3"><div class="stat-card factor-item"><div class="factor-value">' + (f.efg_pct||0).toFixed(1) + '%</div><div class="factor-label">eFG%</div><div class="factor-bar"><div class="factor-bar-fill" style="width:' + Math.min(f.efg_pct||0,100) + '%"></div></div></div></div>';
         html += '<div class="col-md-3"><div class="stat-card factor-item"><div class="factor-value">' + (f.tov_pct||0).toFixed(1) + '%</div><div class="factor-label">TOV%</div><div class="factor-bar"><div class="factor-bar-fill" style="width:' + Math.min(f.tov_pct||0,100) + '%"></div></div></div></div>';
         html += '<div class="col-md-3"><div class="stat-card factor-item"><div class="factor-value">' + (f.orb_pct||0).toFixed(1) + '%</div><div class="factor-label">ORB%</div><div class="factor-bar"><div class="factor-bar-fill" style="width:' + Math.min(f.orb_pct||0,100) + '%"></div></div></div></div>';
-        html += '<div class="col-md-3"><div class="stat-card factor-item"><div class="factor-value">' + (f.ft_rate||0).toFixed(1) + '%</div><div class="factor-label">FT Rate</div><div class="factor-bar"><div class="factor-bar-fill" style="width:' + Math.min(f.ft_rate||0,100) + '%"></div></div></div></div>';
+        var ftrPct = (f.ft_rate || 0) * 100;
+        html += '<div class="col-md-3"><div class="stat-card factor-item"><div class="factor-value">' + ftrPct.toFixed(1) + '%</div><div class="factor-label">FT Rate</div><div class="factor-bar"><div class="factor-bar-fill" style="width:' + Math.min(ftrPct, 100) + '%"></div></div></div></div>';
         
         container.innerHTML = html;
         log('Four factors loaded', 'success');
