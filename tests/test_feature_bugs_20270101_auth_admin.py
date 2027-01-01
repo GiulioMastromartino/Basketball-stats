@@ -63,6 +63,42 @@ def test_create_user_sends_workos_invitation(admin_client, db_session):
     ), flashes
 
 
+def test_create_user_workos_create_failure_does_not_invite_or_create(
+    admin_client, db_session
+):
+    with patch(
+        "web.routes.auth.create_workos_user",
+        side_effect=RuntimeError("workos down"),
+    ), patch(
+        "web.routes.auth.send_workos_invitation"
+    ) as invite_mock:
+        resp = admin_client.post(
+            "/auth/users/create",
+            data={"email": "failedcreate@example.com"},
+            follow_redirects=False,
+        )
+
+    assert resp.status_code == 200
+    invite_mock.assert_not_called()
+
+    db_session.expire_all()
+    assert (
+        User.query.filter_by(email="failedcreate@example.com").first() is None
+    )
+
+    # The failure path renders create_user.html directly, which consumes the
+    # flash into the response body rather than leaving it in the session.
+    body = resp.get_data(as_text=True)
+    assert "Failed to create user" in body
+    assert "invitation has been sent" not in body.lower()
+
+    flashes = _flashes(admin_client)
+    assert not any(
+        "invitation has been sent" in message.lower()
+        for _category, message in flashes
+    ), flashes
+
+
 def test_create_user_invitation_failure_warns_and_keeps_user(
     admin_client, db_session
 ):
