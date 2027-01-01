@@ -1304,6 +1304,7 @@ def get_advanced_game_report(game_id):
     cumulative_opp = 0
     fg_event_counts = {}
     ft_event_counts = {}
+    saw_opp_score = False
 
     for e in events:
         quarter = _report_quarter_number(e.quarter)
@@ -1311,6 +1312,8 @@ def get_advanced_game_report(game_id):
         opp_pts = (
             _report_opponent_points(e.detail) if e.event_type == "OPP_SCORE" else 0
         )
+        if opp_pts > 0:
+            saw_opp_score = True
         if e.event_type in ("SHOT_2PT", "SHOT_3PT") and e.shot_attempt == "made":
             family = 3 if e.event_type == "SHOT_3PT" else 2
             key = (_report_player_key(e.player_name), quarter or 1, family)
@@ -1399,6 +1402,16 @@ def get_advanced_game_report(game_id):
                     "margin": cumulative_team,
                 }
             )
+
+    # When no usable OPP_SCORE event exists (imported/legacy games), preserve
+    # the game's final opponent total on the last progression point instead of
+    # reporting an all-zero opponent timeline. Per-quarter opponent splits are
+    # left untouched because there is no event data to attribute them.
+    if not saw_opp_score and score_progression and (game.opponent_score or 0) > 0:
+        final_opp = int(game.opponent_score)
+        last = score_progression[-1]
+        last["opp_score"] = final_opp
+        last["margin"] = last["team_score"] - final_opp
 
     # Top performers
     top_performers = sorted(player_rows, key=lambda x: x["pts"], reverse=True)[:3]

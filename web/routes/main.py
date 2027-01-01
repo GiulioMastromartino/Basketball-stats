@@ -1857,7 +1857,12 @@ def team_detail():
         )
     except ValueError:
         flash("No team games available for this filter", "warning")
-        return redirect(url_for("main.players", game_type=game_type))
+        return redirect(url_for(
+            "main.players",
+            game_type=game_type,
+            season=season_id,
+            exclude_player=excluded_player or None,
+        ))
     report_params = {"game_type": game_type, "season": season_id}
     if excluded_player:
         report_params["exclude_player"] = excluded_player

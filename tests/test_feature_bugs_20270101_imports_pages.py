@@ -155,6 +155,46 @@ def test_fb01_21_col_row_with_blank_cell_stays_aligned(tmp_path):
     assert jane["plus_minus"] == -3
 
 
+def test_fb01_numeric_pdf_table_cells_are_preserved(monkeypatch):
+    """Numeric extractor cells (e.g. float 18.0) must not be stringified and
+    parsed as 0."""
+    from core import parser as parser_module
+
+    class FakePage:
+        def extract_text(self):
+            return "15/03 - Lakers\nwin [95 - 88]\n2025"
+
+        def extract_table(self):
+            return [
+                PDF_HEADER,
+                [
+                    "John Doe", "24:30", 18.0, 7, 14, 50.0, 2, 5, 40.0,
+                    2, 3, 66.7, 1, 4, 5.0, 3.0, 2.0, 1.0, 2.0, 3.0,
+                ],
+            ]
+
+    class FakePdf:
+        pages = [FakePage()]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(parser_module.pdfplumber, "open", lambda path: FakePdf())
+
+    parsed = parser_module.parse_game_pdf("ignored.pdf")
+    player = parsed["players"][0]
+    assert player["name"] == "John Doe"
+    assert player["points"] == 18
+    assert player["fga"] == 14
+    assert player["fg_percent"] == 50.0
+    assert player["reb"] == 5
+    assert player["ast"] == 3
+    assert player["pf"] == 3
+
+
 # ---------------------------------------------------------------------------
 # FB-02 — direct import paths assign season_id
 # ---------------------------------------------------------------------------
@@ -333,6 +373,32 @@ def test_fb04_team_detail_no_matching_games_redirects(auth_client,
     followed = auth_client.get("/team-detail?game_type=Friendly",
                                follow_redirects=True)
     assert followed.status_code == 200
+
+
+def test_fb04_team_detail_no_games_redirect_preserves_filters(
+    auth_client, db_session, default_team
+):
+    db_session.add(Game(
+        team_id=default_team.id,
+        date="15/03/2025",
+        opponent="Season Opp",
+        team_score=80,
+        opponent_score=70,
+        result="W",
+        game_type="Season",
+        sort_date="2025-03-15",
+        source="MANUAL",
+    ))
+    db_session.commit()
+
+    resp = auth_client.get(
+        "/team-detail?game_type=Friendly&season=ALL&exclude_player=John%20Doe"
+    )
+    assert resp.status_code == 302
+    location = resp.headers.get("Location", "")
+    assert "game_type=Friendly" in location
+    assert "season=ALL" in location
+    assert "exclude_player=John" in location
 
 
 def test_fb04_team_detail_matching_games_still_renders(auth_client,

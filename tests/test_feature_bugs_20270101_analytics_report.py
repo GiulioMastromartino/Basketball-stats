@@ -203,6 +203,55 @@ def test_fb05_legacy_ft_detail_multi_make_reconciliation(
     assert [p["team_score"] for p in data["score_progression"]] == [2]
 
 
+def test_fb05_report_falls_back_to_final_opponent_score_without_opp_events(
+    auth_client, db_session, default_team
+):
+    """Imported/legacy games without usable OPP_SCORE events keep the final
+    opponent total on the last progression point instead of reporting 0."""
+    game = _game(db_session, default_team, team_score=2, opponent_score=10)
+    db_session.add(
+        GameEvent(
+            game_id=game.id, event_type="SHOT_2PT", player_name="Q Player",
+            shot_attempt="made", quarter=1, time_remaining="9:00",
+            timestamp=1000,
+        )
+    )
+    db_session.commit()
+
+    resp = auth_client.get(f"/api/advanced/game/{game.id}/report")
+    assert resp.status_code == 200
+    data = resp.get_json()
+    progression = data["score_progression"]
+    assert progression
+    assert progression[-1]["team_score"] == 2
+    assert progression[-1]["opp_score"] == 10
+    assert progression[-1]["margin"] == -8
+
+
+def test_fb05_report_keeps_event_opponent_score_over_game_total(
+    auth_client, db_session, default_team
+):
+    """Usable OPP_SCORE events remain authoritative over game.opponent_score."""
+    game = _game(db_session, default_team, team_score=2, opponent_score=10)
+    db_session.add_all([
+        GameEvent(
+            game_id=game.id, event_type="SHOT_2PT", player_name="Q Player",
+            shot_attempt="made", quarter=1, timestamp=1000,
+        ),
+        GameEvent(
+            game_id=game.id, event_type="OPP_SCORE",
+            detail='{"points": 3}', quarter=1, timestamp=2000,
+        ),
+    ])
+    db_session.commit()
+
+    resp = auth_client.get(f"/api/advanced/game/{game.id}/report")
+    assert resp.status_code == 200
+    progression = resp.get_json()["score_progression"]
+    assert progression[-1]["opp_score"] == 3
+    assert progression[-1]["margin"] == -1
+
+
 # ---------------------------------------------------------------------------
 # FB-06: sync-health score cross-check uses full sort_date
 # ---------------------------------------------------------------------------
