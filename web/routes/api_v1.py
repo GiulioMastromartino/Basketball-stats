@@ -170,6 +170,7 @@ def _save_game_from_data(game_data):
             f"game already exists ({game_data.get('opponent')} "
             f"on {game_data.get('sort_date')})"
         )
+    from core.services.season_service import resolve_season_id
     game = Game(
         date=game_data["date"],
         opponent=game_data["opponent"],
@@ -180,6 +181,7 @@ def _save_game_from_data(game_data):
         sort_date=game_data["sort_date"],
         team_id=team_id,
         source="IMPORT",
+        season_id=resolve_season_id(team_id, None, game_data.get("sort_date")),
     )
     db.session.add(game)
     db.session.flush()

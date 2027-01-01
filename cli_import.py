@@ -233,6 +233,7 @@ def import_all_csvs(app=None, games_dir=None, team=None, team_id=None):
                     continue
 
                 # Create Game (team_id is NOT NULL: games belong to a team)
+                from core.services.season_service import resolve_season_id
                 game = Game(
                     team_id=target_team.id,
                     date=game_data["date"],
@@ -242,6 +243,9 @@ def import_all_csvs(app=None, games_dir=None, team=None, team_id=None):
                     result=game_data["result"],
                     game_type=game_data["game_type"],
                     sort_date=game_data["sort_date"],
+                    season_id=resolve_season_id(
+                        target_team.id, None, game_data["sort_date"]
+                    ),
                 )
                 db.session.add(game)
                 db.session.flush()
