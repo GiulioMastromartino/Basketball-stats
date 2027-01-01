@@ -84,7 +84,10 @@ def _parse_legacy_detail_number(detail):
     if not text:
         return None
     if text.isdigit():
-        return int(text)
+        try:
+            return int(text)
+        except (ValueError, OverflowError):
+            pass
     import ast
     import json
 

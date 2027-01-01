@@ -105,6 +105,24 @@ def _parse_event_detail(detail) -> Dict:
     return {}
 
 
+def _parse_ft_makes(detail):
+    """FT makes from explicit dict ``ftm`` or legacy bare numeric detail.
+
+    Returns None when the detail carries neither, so callers can fall back
+    to ``shot_attempt``.
+    """
+    parsed = _parse_event_detail(detail)
+    if "ftm" in parsed:
+        makes = _finite_points(parsed.get("ftm"))
+        return None if makes is None else max(0, makes)
+    from core.game_recap import _parse_legacy_detail_number
+
+    legacy = _parse_legacy_detail_number(detail)
+    if legacy is None:
+        return None
+    return max(0, legacy)
+
+
 def _event_team_points(event) -> int:
     """Points scored by our team on a single GameEvent."""
     if event.event_type in ("SHOT_2PT", "SHOT_3PT") and event.shot_attempt == "made":
@@ -112,12 +130,9 @@ def _event_team_points(event) -> int:
     if event.event_type == "FT_MADE":
         return 1
     if event.event_type == "FT":
-        detail = _parse_event_detail(event.detail)
-        if "ftm" in detail:
-            try:
-                return max(0, int(detail.get("ftm") or 0))
-            except (TypeError, ValueError):
-                return 0
+        makes = _parse_ft_makes(event.detail)
+        if makes is not None:
+            return makes
         return 1 if event.shot_attempt == "made" else 0
     return 0
 

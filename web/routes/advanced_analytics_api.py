@@ -3,6 +3,10 @@ Advanced Analytics API Routes
 Provides endpoints for advanced basketball statistics and visualizations.
 """
 
+import ast
+import json
+import math
+
 from flask import Blueprint, abort, jsonify, request, session
 from flask_login import login_required
 from sqlalchemy import func, desc
@@ -1512,6 +1516,72 @@ def get_lineup_card(lineup_id):
     )
 
 
+def _parse_opponent_shot_detail(detail):
+    """Safely normalize legacy OPP_SCORE detail payloads to a dict.
+
+    Accepts JSON/Python-literal dicts, finite numeric values and digit
+    strings (meaning points); anything malformed falls back to an empty dict.
+    """
+    if detail is None or isinstance(detail, bool):
+        return {}
+    if isinstance(detail, dict):
+        return detail
+    if isinstance(detail, (int, float)):
+        if isinstance(detail, float) and not math.isfinite(detail):
+            return {}
+        try:
+            return {"points": int(detail)}
+        except (ValueError, OverflowError):
+            return {}
+    if not isinstance(detail, str):
+        return {}
+    text = detail.strip()
+    if not text:
+        return {}
+    if text.isdigit() and text.isascii():
+        return {"points": int(text)}
+    for parser in (json.loads, ast.literal_eval):
+        try:
+            parsed = parser(text)
+        except (ValueError, SyntaxError, TypeError):
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+        if isinstance(parsed, bool):
+            continue
+        if isinstance(parsed, (int, float)):
+            if isinstance(parsed, float) and not math.isfinite(parsed):
+                continue
+            try:
+                return {"points": int(parsed)}
+            except (ValueError, OverflowError):
+                continue
+        if isinstance(parsed, str):
+            parsed_text = parsed.strip()
+            if parsed_text.isdigit() and parsed_text.isascii():
+                return {"points": int(parsed_text)}
+    return {}
+
+
+def _coerce_shot_points(value):
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return None
+        try:
+            return int(value)
+        except (ValueError, OverflowError):
+            return None
+    if isinstance(value, str):
+        text = value.strip()
+        if text.isdigit() and text.isascii():
+            return int(text)
+    return None
+
+
 def get_opponent_shots_for_lineup(lineup_id):
     """Get opponent shot locations for all segments in a lineup."""
     from core.models import GameEvent
@@ -1543,11 +1613,12 @@ def get_opponent_shots_for_lineup(lineup_id):
         for shot in segment_shots:
             x = shot.x_loc if hasattr(shot, "x_loc") else None
             y = shot.y_loc if hasattr(shot, "y_loc") else None
-            # Parse detail to get result
-            import json
-
-            detail = json.loads(shot.detail) if shot.detail else {}
-            result = detail.get("result", "made")
+            # Parse legacy detail safely to get result/points
+            detail = _parse_opponent_shot_detail(shot.detail)
+            result = detail.get("result")
+            if not isinstance(result, str) or not result:
+                result = "made"
+            points = _coerce_shot_points(detail.get("points"))
 
             if x is not None and y is not None or shot.zone:
                 shots.append(
@@ -1555,6 +1626,7 @@ def get_opponent_shots_for_lineup(lineup_id):
                         "x": x,
                         "y": y,
                         "result": result,
+                        "points": points,
                         "quarter": shot.quarter,
                         "game_id": segment.game_id,
                         "zone": shot.zone,

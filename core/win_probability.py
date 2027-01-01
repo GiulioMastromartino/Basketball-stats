@@ -268,6 +268,65 @@ def _opponent_points_from_detail(detail) -> int:
     return _finite_points(parsed)
 
 
+def _ftm_value(value):
+    """Non-negative FT makes from an explicit ``ftm`` value, else None."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return max(0, value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return None
+        try:
+            return max(0, int(value))
+        except (ValueError, OverflowError):
+            return None
+    if isinstance(value, str) and value.strip().isdigit():
+        try:
+            return max(0, int(value.strip()))
+        except (ValueError, OverflowError):
+            return None
+    return None
+
+
+def _ft_makes_from_detail(detail):
+    """FT makes from explicit dict ``ftm`` or legacy bare numeric detail.
+
+    Returns None when the detail carries neither (or ``ftm`` is not
+    convertible to an integer), so callers can fall back to ``shot_attempt``.
+    """
+    if detail is None or isinstance(detail, bool):
+        return None
+    if isinstance(detail, dict):
+        if "ftm" not in detail:
+            return None
+        return _ftm_value(detail.get("ftm"))
+    if isinstance(detail, str):
+        text = detail.strip()
+        if not text:
+            return None
+        parsed = None
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError):
+            try:
+                import ast
+
+                parsed = ast.literal_eval(text)
+            except (ValueError, SyntaxError, TypeError):
+                parsed = None
+        if isinstance(parsed, dict):
+            if "ftm" not in parsed:
+                return None
+            return _ftm_value(parsed.get("ftm"))
+    from core.game_recap import _parse_legacy_detail_number
+
+    legacy = _parse_legacy_detail_number(detail)
+    if legacy is None:
+        return None
+    return max(0, legacy)
+
+
 def _score_delta(event) -> int:
     """Margin delta introduced by one event (tracked-team perspective)."""
     event_type = getattr(event, "event_type", None)
@@ -277,6 +336,11 @@ def _score_delta(event) -> int:
         return 3
     if event_type == "FT_MADE":
         return 1
+    if event_type == "FT":
+        makes = _ft_makes_from_detail(getattr(event, "detail", None))
+        if makes is not None:
+            return makes
+        return 1 if getattr(event, "shot_attempt", None) == "made" else 0
     if event_type == "OPP_SCORE":
         return -_opponent_points_from_detail(getattr(event, "detail", None))
     return 0

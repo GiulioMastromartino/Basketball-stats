@@ -199,35 +199,64 @@ def update_lineup_cached_stats(lineup_id: int):
 def _parse_opp_score_points(detail) -> int:
     """Points on an OPP_SCORE event. Shared by points_allowed accounting
     and margin inference so both paths always agree."""
+    import ast as _ast
     import json as _json
     import logging as _logging
+    import math as _math
 
     _log = _logging.getLogger(__name__)
 
-    if isinstance(detail, str) and (
-        detail.startswith("{") or detail.startswith("[")
-    ):
-        try:
-            parsed = _json.loads(detail)
-        except (ValueError, TypeError):
-            _log.debug("Unparseable OPP_SCORE detail %r, defaulting to 2", detail)
+    if detail is None or isinstance(detail, bool):
+        return 2
+    if isinstance(detail, dict):
+        parsed = detail
+    elif isinstance(detail, (int, float)):
+        if isinstance(detail, float) and not _math.isfinite(detail):
+            _log.debug("Non-finite OPP_SCORE detail %r, defaulting to 2", detail)
             return 2
-        if isinstance(parsed, dict):
-            try:
-                return int(parsed.get("points", 2))
-            except (TypeError, ValueError):
-                _log.debug("OPP_SCORE detail %r has no points, defaulting to 2", detail)
-                return 2
         try:
-            return int(parsed)
-        except (TypeError, ValueError):
+            return int(detail)
+        except (ValueError, OverflowError):
             _log.debug("OPP_SCORE detail %r not numeric, defaulting to 2", detail)
             return 2
-    if detail is None or detail == "":
+    elif isinstance(detail, str):
+        text = detail.strip()
+        if not text:
+            return 2
+        parsed = None
+        for parser in (_json.loads, _ast.literal_eval):
+            try:
+                parsed = parser(text)
+                break
+            except (ValueError, SyntaxError, TypeError):
+                continue
+        else:
+            _log.debug("Unparseable OPP_SCORE detail %r, defaulting to 2", detail)
+            return 2
+    else:
+        _log.debug("Unsupported OPP_SCORE detail %r, defaulting to 2", detail)
+        return 2
+
+    if isinstance(parsed, dict):
+        raw_points = parsed.get("points", 2)
+        if isinstance(raw_points, bool) or (
+            isinstance(raw_points, float) and not _math.isfinite(raw_points)
+        ):
+            _log.debug("OPP_SCORE detail %r has no points, defaulting to 2", detail)
+            return 2
+        try:
+            return int(raw_points)
+        except (TypeError, ValueError, OverflowError):
+            _log.debug("OPP_SCORE detail %r has no points, defaulting to 2", detail)
+            return 2
+    if isinstance(parsed, bool) or parsed is None:
+        return 2
+    if isinstance(parsed, float) and not _math.isfinite(parsed):
+        _log.debug("Non-finite OPP_SCORE detail %r, defaulting to 2", detail)
         return 2
     try:
-        return int(detail)
-    except (ValueError, TypeError):
+        return int(parsed)
+    except (TypeError, ValueError, OverflowError):
         _log.debug("OPP_SCORE detail %r not numeric, defaulting to 2", detail)
         return 2
 
@@ -238,26 +267,39 @@ def parse_ft_event(detail, shot_attempt=None) -> tuple:
     Single source of truth for free-throw accounting across the lineup
     stat paths (batch processing, calculate_segment_stats,
     populate_player_lineup_stats). Accepts JSON and Python-literal dict
-    strings. Explicit ftm/fta keys are authoritative; the made-shot
-    fallback applies only when the keys are absent. The make count is
+    strings, dicts, and legacy bare numeric details (meaning FT makes).
+    Explicit ftm/fta keys are authoritative; the made-shot fallback applies
+    only when the keys and legacy number are absent. The make count is
     always preserved: missing or degenerate attempts infer up to it.
     """
     import ast as _ast
     import json as _json
 
-    if isinstance(detail, str):
-        stripped = detail.strip()
-        try:
-            parsed = _json.loads(stripped)
-        except (ValueError, TypeError):
-            try:
-                parsed = _ast.literal_eval(stripped)
-            except (ValueError, TypeError, SyntaxError):
-                parsed = {}
-    elif isinstance(detail, dict):
+    numeric_makes = None
+    if isinstance(detail, dict):
         parsed = detail
     else:
         parsed = {}
+        if isinstance(detail, str):
+            stripped = detail.strip()
+            if stripped:
+                for parser in (_json.loads, _ast.literal_eval):
+                    try:
+                        candidate = parser(stripped)
+                    except (ValueError, TypeError, SyntaxError):
+                        continue
+                    if isinstance(candidate, dict):
+                        parsed = candidate
+                        break
+        if not parsed:
+            from core.game_recap import _parse_legacy_detail_number
+
+            numeric_makes = _parse_legacy_detail_number(detail)
+
+    if numeric_makes is not None:
+        makes = max(0, int(numeric_makes))
+        return makes, max(makes, 1)
+
     if not isinstance(parsed, dict):
         parsed = {}
 
