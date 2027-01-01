@@ -9,8 +9,12 @@
 
     .lineup-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr));
         gap: 24px;
+    }
+
+    .lineup-grid > * {
+        min-width: 0;
     }
 
     .modern-stat-card {
@@ -23,6 +27,12 @@
         cursor: pointer;
         position: relative;
         overflow: hidden;
+        min-width: 0;
+    }
+
+    .modern-stat-card .d-flex {
+        flex-wrap: wrap;
+        gap: 8px;
     }
 
     .modern-stat-card:hover {
@@ -79,8 +89,20 @@
         font-size: 0.75rem;
         color: #64748b;
         display: flex;
+        flex-wrap: wrap;
         gap: 15px;
         margin-top: 5px;
+    }
+
+    #lineupTabs {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    @media (max-width: 575.98px) {
+        .modern-stat-card {
+            padding: 16px;
+        }
     }
 
     .bg-primary-soft { background-color: rgba(59, 130, 246, 0.1); }
