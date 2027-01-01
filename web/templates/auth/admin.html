@@ -1,7 +1,31 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="container mt-4">
+<style>
+    .admin-page .admin-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        white-space: nowrap;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+        padding-bottom: 2px;
+    }
+    .admin-page .admin-tabs .nav-item {
+        flex: 0 0 auto;
+    }
+    .admin-page .admin-tabs .nav-link {
+        white-space: nowrap;
+        padding: 0.5rem 0.85rem;
+    }
+    .admin-page .card-body > .table-responsive {
+        border-radius: inherit;
+    }
+    .admin-page .table-responsive > .table {
+        margin-bottom: 0;
+    }
+</style>
+<div class="container mt-4 admin-page">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h2 class="text-on-dark">Admin Panel</h2>
     </div>
@@ -85,6 +109,7 @@
                     
                     <div class="card shadow-sm">
                         <div class="card-body p-0">
+                            <div class="table-responsive">
                             <table class="table table-hover mb-0">
                                 <thead class="bg-light">
                                     <tr>
@@ -181,6 +206,7 @@
     {% endfor %}
                                 </tbody>
                             </table>
+                            </div>
                         </div>
                     </div>
                     {% if not is_auditor %}
@@ -235,6 +261,7 @@
                     
                     <div class="card shadow-sm">
                         <div class="card-body p-0">
+                            <div class="table-responsive">
                             <table class="table table-hover mb-0">
                                 <thead class="bg-light">
                                     <tr>
@@ -281,6 +308,7 @@
     {% endfor %}
                                 </tbody>
                             </table>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -438,6 +466,7 @@
                 <div class="col-md-7 mb-4">
                     <h4>Seasons</h4>
                     <p class="text-muted small">Scope games, stats and reports to a season. Games are auto-assigned by date; new games default to the active season.</p>
+                    <div class="table-responsive">
                     <table class="table table-striped">
                         <thead>
                             <tr><th>Name</th><th>Range</th><th>Games</th><th>Status</th><th></th></tr>
@@ -469,6 +498,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    </div>
                 </div>
                 <div class="col-md-5 mb-4">
                     <h4>New season</h4>
@@ -502,7 +532,7 @@
         <div class="tab-pane {% if section == 'orgs' %}show active{% endif %}" role="tabpanel">
             <div class="row mb-3">
                 <div class="col-md-6">
-                    <form method="GET" action="{{ url_for('main.admin_panel', section='orgs') }}" class="d-flex gap-2 align-items-center">
+                    <form method="GET" action="{{ url_for('main.admin_panel', section='orgs') }}" class="d-flex flex-wrap gap-2 align-items-center">
                         <label class="text-muted small mb-0" for="org_picker">Organization:</label>
                         <select id="org_picker" name="org_id" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
                             <option value="">All organizations</option>
@@ -521,12 +551,12 @@
                     {% for org in visible_orgs %}
                     <div class="card shadow-sm mb-3">
                         <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-center">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <div>
                                     <h5 class="mb-0">{{ org.name }}</h5>
                                     <span class="text-muted small">{{ org.teams|length }} team{{ '' if org.teams|length == 1 else 's' }} · {{ org.memberships|length }} member{{ '' if org.memberships|length == 1 else 's' }}</span>
                                 </div>
-                                <div class="d-flex gap-2 align-items-center">
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
                                     <a href="{{ url_for('main.export_orgs', org_id=org.id) }}" class="btn btn-sm btn-outline-secondary" title="Download this organization as JSON"><i class="fas fa-download"></i> Export</a>
                                     {% if not org.teams|length and not org.memberships|length and not is_auditor %}
                                     <form method="POST" action="{{ url_for('main.delete_org', org_id=org.id) }}" onsubmit="return confirm('Delete organization {{ org.name }}?')">
@@ -538,12 +568,12 @@
                             </div>
                             {% if not is_auditor %}
                             <div class="d-flex gap-2 mt-2 flex-wrap">
-                                <form method="POST" action="{{ url_for('main.rename_org', org_id=org.id) }}" class="d-flex gap-1">
+                                <form method="POST" action="{{ url_for('main.rename_org', org_id=org.id) }}" class="d-flex flex-wrap gap-1">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                                     <input type="text" name="name" class="form-control form-control-sm" value="{{ org.name }}" maxlength="100" style="max-width:200px"/>
                                     <button type="submit" class="btn btn-sm btn-outline-primary">Rename</button>
                                 </form>
-                                <form method="POST" action="{{ url_for('main.update_org_settings', org_id=org.id) }}" class="d-flex gap-1 align-items-center">
+                                <form method="POST" action="{{ url_for('main.update_org_settings', org_id=org.id) }}" class="d-flex flex-wrap gap-1 align-items-center">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                                     <input type="text" name="timezone" class="form-control form-control-sm" value="{{ org.timezone or 'UTC' }}" title="Timezone" style="max-width:110px"/>
                                     <input type="text" name="sport" class="form-control form-control-sm" value="{{ org.sport or 'basketball' }}" title="Sport" style="max-width:110px"/>
@@ -555,6 +585,7 @@
                                 </form>
                             </div>
                             {% endif %}
+                            <div class="table-responsive">
                             <table class="table table-sm mt-3 mb-0">
                                 <tbody>
                                     {% for team in org.teams %}
@@ -587,6 +618,7 @@
                                     {% endfor %}
                                 </tbody>
                             </table>
+                            </div>
                         </div>
                     </div>
                     {% else %}
@@ -741,6 +773,15 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    // Keep the server-rendered active tab visible inside the scrollable tab bar.
+    const activeAdminTab = document.querySelector('.admin-tabs .nav-link.active');
+    const adminTabsList = activeAdminTab ? activeAdminTab.closest('.admin-tabs') : null;
+    if (activeAdminTab && adminTabsList && adminTabsList.scrollWidth > adminTabsList.clientWidth) {
+        const tabRect = activeAdminTab.getBoundingClientRect();
+        const listRect = adminTabsList.getBoundingClientRect();
+        adminTabsList.scrollLeft += (tabRect.left - listRect.left) - (listRect.width - tabRect.width) / 2;
+    }
+
     document.querySelectorAll('.player-email-input').forEach(function(input) {
         let timeout;
         input.addEventListener('change', function() {

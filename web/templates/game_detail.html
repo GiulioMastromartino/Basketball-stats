@@ -5,21 +5,81 @@
     .game-header {
         background: linear-gradient(120deg, #1a2029 0%, #2a2420 45%, #3d1810 100%);
         color: #fff8eb;
-        padding: 40px 0;
-        margin-bottom: 30px;
+        padding: clamp(20px, 4vw, 40px) 12px;
+        margin-bottom: clamp(18px, 3vw, 30px);
         border-radius: var(--hs-radius);
         box-shadow: var(--hs-shadow);
         border: 1px solid var(--hs-line-strong);
     }
+    .game-header-date {
+        letter-spacing: 2px;
+        opacity: 0.8;
+        overflow-wrap: anywhere;
+    }
+    .game-scoreboard {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(0.75rem, 3vw, 3rem);
+    }
+    .game-team {
+        min-width: 0;
+        max-width: 42%;
+    }
+    .game-team-name {
+        overflow-wrap: anywhere;
+    }
     .score-board {
-        font-size: 3.5rem;
+        font-size: clamp(2rem, 7vw, 3.5rem);
         font-weight: 800;
         line-height: 1;
         text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        white-space: nowrap;
     }
     .game-meta {
         font-size: 1.1rem;
         opacity: 0.9;
+    }
+    .game-toolbar {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+    .game-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        gap: 0.375rem;
+        padding-bottom: 0.25rem;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+    }
+    .game-tabs .nav-item {
+        flex: 0 0 auto;
+    }
+    .game-tabs.nav-pills .nav-link {
+        white-space: nowrap;
+        padding: 8px 12px;
+        font-size: 0.9rem;
+    }
+    .game-actions {
+        align-items: center;
+        row-gap: 0.5rem;
+    }
+    .game-actions .btn {
+        padding: 0.4rem 0.8rem;
+        font-size: 0.875rem;
+        white-space: nowrap;
+    }
+    .game-actions .form-select {
+        max-width: 100%;
+    }
+    .share-box {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
     }
     .nav-pills .nav-link {
         color: #cbd5e1;
@@ -316,21 +376,21 @@
 <!-- Game Header -->
 <div class="game-header text-center">
     <div class="container">
-        <h5 class="text-uppercase letter-spacing-2 mb-3" style="letter-spacing: 2px; opacity: 0.8;">{{ game.date }} • {{ game.game_type }}</h5>
+        <h5 class="text-uppercase letter-spacing-2 mb-3 game-header-date">{{ game.date }} • {{ game.game_type }}</h5>
 
-        <div class="d-flex align-items-center justify-content-center gap-5">
-            <div class="text-end">
+        <div class="game-scoreboard">
+            <div class="game-team text-end">
                 <div class="h3 mb-0">US</div>
                 <div class="small opacity-75">Home Team</div>
             </div>
 
-            <div class="score-board mx-4">
+            <div class="score-board">
                 {{ game.team_score }} - {{ game.opponent_score }}
             </div>
 
-            <div class="text-start">
+            <div class="game-team text-start">
                 <div class="h3 mb-0">{{ game.opponent[:3]|upper }}</div>
-                <div class="small opacity-75">{{ game.opponent }}</div>
+                <div class="small opacity-75 game-team-name">{{ game.opponent }}</div>
             </div>
         </div>
 
@@ -343,9 +403,9 @@
 
 <div class="container pb-5">
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="game-toolbar mb-4">
         <!-- Navigation Tabs -->
-        <ul class="nav nav-pills" id="gameTabs" role="tablist">
+        <ul class="nav nav-pills game-tabs" id="gameTabs" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link active" id="boxscore-tab" data-bs-toggle="pill" data-bs-target="#boxscore" type="button" role="tab">
                     <i class="fas fa-list-alt me-2"></i>Box Score
@@ -393,7 +453,7 @@
         </ul>
 
         <!-- Action Buttons -->
-        <div class="d-flex gap-2">
+        <div class="game-actions d-flex flex-wrap gap-2">
             <a href="{{ url_for('pdf_export.export_game_pdf', game_id=game.id) }}" class="btn btn-primary shadow-sm" target="_blank">
                 <i class="fas fa-file-pdf me-2"></i>Professional Report
             </a>
@@ -411,7 +471,7 @@
             </a>
 
             {% if current_user.is_authenticated %}
-            <span class="d-inline-flex align-items-center gap-2" data-share-box data-share-target-type="game" data-share-target-id="{{ game.id }}">
+            <span class="share-box" data-share-box data-share-target-type="game" data-share-target-id="{{ game.id }}">
                 <select class="form-select form-select-sm shadow-sm" data-share-expiry aria-label="Share link expiry" style="width: auto;">
                     <option value="7" selected>7 days</option>
                     <option value="14">14 days</option>
