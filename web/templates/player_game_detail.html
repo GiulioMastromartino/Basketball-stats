@@ -68,7 +68,7 @@ player_name=player_name, game_type=game_type)) %}
 
     .pdf-grid-2 {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
         gap: 20px;
     }
     .pdf-full-row { grid-column: 1 / -1; }
@@ -366,6 +366,82 @@ player_name=player_name, game_type=game_type)) %}
     .no-split { break-inside: avoid; page-break-inside: avoid; }
     .pdf-hide { display: none !important; }
     .page-hidden { visibility: hidden; }
+
+    /* Responsive web layout: keep the dark report inside the viewport.
+       Scoped to screen so the PDF print layout is untouched. */
+    @media screen and (max-width: 899px) {
+        body { padding: 12px 0; }
+
+        .page-container {
+            padding: 18px 14px;
+            border-radius: 14px;
+        }
+        .page-container::after { border-radius: 14px; }
+
+        .player-header {
+            grid-template-columns: auto minmax(0, 1fr);
+            gap: 14px;
+        }
+        .player-header > div:last-child {
+            grid-column: 1 / -1;
+            align-items: flex-start !important;
+        }
+        .player-header > div:last-child > .d-flex {
+            flex-wrap: wrap;
+        }
+        .player-header .btn { max-width: 100%; }
+
+        .player-avatar-lg {
+            width: 64px;
+            height: 64px;
+            font-size: 28px;
+        }
+        .player-info { min-width: 0; }
+        .player-info h1 {
+            font-size: clamp(22px, 6.5vw, 32px);
+            letter-spacing: 0;
+            overflow-wrap: anywhere;
+        }
+        .player-info .subtitle {
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            font-size: 10px;
+        }
+
+        .pdf-grid-2 {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 14px;
+        }
+
+        .stat-grid {
+            grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+            gap: 10px;
+        }
+        .stat-card { min-width: 0; }
+
+        .per40-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .per40-item { min-width: 0; }
+
+        .chart-container {
+            padding: 12px;
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+        .chart-box {
+            height: 240px;
+            max-width: 100%;
+        }
+        .chart-box canvas { max-width: 100%; }
+
+        .section-title {
+            flex-wrap: wrap;
+            font-size: 12px;
+        }
+
+        .game-log-table { min-width: 720px; }
+        .game-log-table th,
+        .game-log-table td { padding: 8px 6px; }
+    }
 </style>
 
 {# ── Web loader ── #} {% if not is_pdf %}

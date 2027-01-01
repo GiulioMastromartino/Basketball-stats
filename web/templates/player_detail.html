@@ -385,6 +385,152 @@
     .app-main .player-header .btn-primary:focus {
         color: #1a0f08;
     }
+
+    /* Responsive web layout: keep the player / team header, stat grids,
+       charts and game log inside the viewport at narrow widths. */
+    .player-header > .d-flex {
+        flex-wrap: wrap;
+        gap: 16px !important;
+    }
+
+    .player-header > .d-flex > .d-flex {
+        flex-wrap: wrap;
+        min-width: 0;
+    }
+
+    .player-header h1 {
+        overflow-wrap: anywhere;
+    }
+
+    .chart-container,
+    .chart-box,
+    .shot-chart-container {
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    .game-log-wrap {
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    @media screen and (max-width: 899px) {
+        .player-header {
+            padding: 20px 16px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        .player-header > .d-flex > .d-flex:first-child {
+            flex: 1 1 100% !important;
+        }
+
+        .player-header > .d-flex > .d-flex:last-child {
+            flex: 1 1 100%;
+            gap: 8px !important;
+        }
+
+        .player-header .btn {
+            white-space: normal;
+            max-width: 100%;
+        }
+
+        .player-avatar-lg {
+            width: 72px;
+            height: 72px;
+            font-size: 28px;
+            flex: 0 0 auto;
+        }
+
+        .player-header h1 {
+            font-size: clamp(24px, 7vw, 36px) !important;
+        }
+
+        .player-header .d-flex.gap-3 {
+            flex-wrap: wrap;
+            gap: 8px 16px !important;
+        }
+
+        .player-header .d-flex.gap-3 span {
+            font-size: 15px !important;
+        }
+
+        .stat-grid {
+            grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+            gap: 12px;
+        }
+
+        .quick-overview-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .metrics-grid-compact,
+        .metrics-grid-splits {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+
+        .per40-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .per40-item {
+            min-width: 0;
+        }
+
+        .per40-value {
+            font-size: 16px;
+        }
+
+        .section-title {
+            font-size: 16px;
+            flex-wrap: wrap;
+        }
+
+        .chart-container {
+            padding: 14px;
+        }
+
+        .game-log-table {
+            min-width: 760px;
+        }
+    }
+
+    @media screen and (max-width: 575px) {
+        .quick-overview-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .stat-card {
+            padding: 14px 10px;
+            min-height: 72px;
+        }
+
+        .stat-card-value {
+            font-size: 22px;
+        }
+
+        .metrics-grid-splits .stat-card-label {
+            overflow-wrap: anywhere;
+        }
+
+        .player-header > .d-flex > .d-flex:last-child {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .player-header > .d-flex > .d-flex:last-child > .btn {
+            width: 100%;
+        }
+
+        .player-header > .d-flex > .d-flex:last-child > span {
+            width: 100%;
+        }
+
+        .player-header > .d-flex > .d-flex:last-child select {
+            flex: 1 1 auto;
+        }
+    }
     {% endif %}
 
     {% if pdf_mode %}
@@ -1145,7 +1291,7 @@
         Game Log
     </div>
 
-    <div style="overflow-x: auto;">
+    <div class="game-log-wrap" style="overflow-x: auto;">
         <table class="game-log-table">
             <thead>
                 <tr>
