@@ -114,7 +114,7 @@
             /* Glossary Styles */
             .glossary-grid {
                 display: grid;
-                grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+                grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
                 gap: 20px;
             }
             
@@ -229,166 +229,90 @@
                 <i class="fas fa-chart-pie" style="color: #4dabf7"></i>
                 Analytics Suite
             </h1>
-            <div style="display: flex; gap: 15px; align-items: center">
-                <label
-                    for="reportPlayer"
-                    style="font-size: 0.85rem; font-weight: 600; color: #6c757d; white-space: nowrap;"
-                    >Player</label
-                >
-                <select id="reportPlayer" style="padding: 10px 12px; border-radius: 6px; border: 1px solid #d0d7de; min-width: 220px;">
-                    <option value="">Select a player...</option>
-                    {% for p in players %}
-                    <option value="{{ p }}">{{ p }}</option>
-                    {% endfor %}
-                </select>
+            <div class="header-actions">
+                <div class="header-player">
+                    <label for="reportPlayer">Player</label>
+                    <select id="reportPlayer" class="report-player-select">
+                        <option value="">Select a player...</option>
+                        {% for p in players %}
+                        <option value="{{ p }}">{{ p }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
 
                 <!-- Team PDF Report Button -->
-                <button 
-                    onclick="openTeamReport()" 
-                    style="
-                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                        color: white;
-                        border: none;
-                        padding: 10px 20px;
-                        border-radius: 6px;
-                        cursor: pointer;
-                        font-weight: 600;
-                        display: flex;
-                        align-items: center;
-                        gap: 8px;
-                        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-                        transition: all 0.3s ease;
-                    "
-                    onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 12px rgba(0,0,0,0.15)'"
-                    onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 6px rgba(0,0,0,0.1)'"
+                <button
+                    type="button"
+                    onclick="openTeamReport()"
+                    class="analytics-action analytics-action--team"
                 >
-                    <i class="fas fa-users"></i> Team Summary
+                    <i class="fas fa-users" aria-hidden="true"></i><span>Team Summary</span>
                 </button>
 
                 <!-- Professional Team PDF Report Button -->
-                <a href="{{ url_for('pdf_export.export_team_pdf') }}" 
-                   target="_blank"
-                   style="
-                        background: linear-gradient(135deg, #4dabf7 0%, #1c7ed6 100%);
-                        color: white;
-                        text-decoration: none;
-                        padding: 10px 20px;
-                        border-radius: 6px;
-                        cursor: pointer;
-                        font-weight: 600;
-                        display: flex;
-                        align-items: center;
-                        gap: 8px;
-                        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-                        transition: all 0.3s ease;
-                    "
-                    onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 12px rgba(0,0,0,0.15)'"
-                    onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 6px rgba(0,0,0,0.1)'"
+                <a
+                    href="{{ url_for('pdf_export.export_team_pdf') }}"
+                    target="_blank"
+                    class="analytics-action analytics-action--pro"
                 >
-                    <i class="fas fa-file-pdf"></i> Professional Team Report
+                    <i class="fas fa-file-pdf" aria-hidden="true"></i><span>Professional Team Report</span>
                 </a>
 
                 <button
+                    type="button"
                     onclick="openLineupReport()"
-                    style="
-                        background: linear-gradient(135deg, #1abc9c 0%, #16a085 100%);
-                        color: white;
-                        border: none;
-                        padding: 10px 16px;
-                        border-radius: 6px;
-                        cursor: pointer;
-                        font-weight: 600;
-                    "
+                    class="analytics-action analytics-action--lineup"
                 >
-                    <i class="fas fa-layer-group"></i> Lineup Report
+                    <i class="fas fa-layer-group" aria-hidden="true"></i><span>Lineup Report</span>
                 </button>
 
                 <button
+                    type="button"
                     onclick="openClutchReport()"
-                    style="
-                        background: linear-gradient(135deg, #f39c12 0%, #d35400 100%);
-                        color: white;
-                        border: none;
-                        padding: 10px 16px;
-                        border-radius: 6px;
-                        cursor: pointer;
-                        font-weight: 600;
-                    "
+                    class="analytics-action analytics-action--clutch"
                 >
-                    <i class="fas fa-stopwatch"></i> Clutch Report
+                    <i class="fas fa-stopwatch" aria-hidden="true"></i><span>Clutch Report</span>
                 </button>
 
                 <button
+                    type="button"
                     onclick="openPlayerReport()"
-                    style="
-                        background: linear-gradient(135deg, #4dabf7 0%, #1c7ed6 100%);
-                        color: white;
-                        border: none;
-                        padding: 10px 16px;
-                        border-radius: 6px;
-                        cursor: pointer;
-                        font-weight: 600;
-                    "
+                    class="analytics-action analytics-action--player"
                 >
-                    <i class="fas fa-user"></i> Player Report
+                    <i class="fas fa-user" aria-hidden="true"></i><span>Player Report</span>
                 </button>
 
                 <button
+                    type="button"
                     onclick="openPlayerScouting()"
-                    style="
-                        background: linear-gradient(135deg, #6c5ce7 0%, #4834d4 100%);
-                        color: white;
-                        border: none;
-                        padding: 10px 16px;
-                        border-radius: 6px;
-                        cursor: pointer;
-                        font-weight: 600;
-                    "
+                    class="analytics-action analytics-action--scouting"
                 >
-                    <i class="fas fa-crosshairs"></i> Scouting Card
+                    <i class="fas fa-crosshairs" aria-hidden="true"></i><span>Scouting Card</span>
                 </button>
 
                 <button
+                    type="button"
                     onclick="openSeasonTrends()"
-                    style="
-                        background: linear-gradient(135deg, #e056fd 0%, #be2edd 100%);
-                        color: white;
-                        border: none;
-                        padding: 10px 16px;
-                        border-radius: 6px;
-                        cursor: pointer;
-                        font-weight: 600;
-                    "
+                    class="analytics-action analytics-action--trends"
                 >
-                    <i class="fas fa-chart-line"></i> Season Trends
+                    <i class="fas fa-chart-line" aria-hidden="true"></i><span>Season Trends</span>
                 </button>
-                
+
                 <!-- Download All Button with Progress -->
-                <button 
+                <button
+                    type="button"
                     id="downloadAllBtn"
-                    onclick="downloadAllReports()" 
-                    style="
-                        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-                        color: white;
-                        border: none;
-                        padding: 10px 20px;
-                        border-radius: 6px;
-                        cursor: pointer;
-                        font-weight: 600;
-                        display: flex;
-                        align-items: center;
-                        gap: 8px;
-                        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-                        transition: all 0.3s ease;
-                    "
-                    onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 12px rgba(0,0,0,0.15)'"
-                    onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 6px rgba(0,0,0,0.1)'"
+                    onclick="downloadAllReports()"
+                    class="analytics-action analytics-action--download"
                 >
-                    <i class="fas fa-download"></i> Download All
+                    <i class="fas fa-download" aria-hidden="true"></i><span>Download All</span>
                 </button>
-                
-                <a href="{{ url_for('main.index') }}">
-                    <i class="fas fa-arrow-left"></i> Dashboard
+
+                <a
+                    href="{{ url_for('main.index') }}"
+                    class="analytics-action analytics-action--dashboard"
+                >
+                    <i class="fas fa-arrow-left" aria-hidden="true"></i><span>Dashboard</span>
                 </a>
             </div>
         </div>
@@ -701,14 +625,7 @@
                         </div>
                     </div>
 
-                    <div
-                        style="
-                            display: grid;
-                            grid-template-columns: 1fr 1fr;
-                            gap: 20px;
-                            margin-top: 20px;
-                        "
-                    >
+                    <div class="consistency-grid">
                         <div>
                             <h4 style="margin-bottom: 15px">
                                 <i
@@ -758,32 +675,12 @@
                         </div>
                     </div>
 
-                    <div
-                        id="rolesGrid"
-                        style="
-                            display: grid;
-                            grid-template-columns: repeat(
-                                auto-fill,
-                                minmax(250px, 1fr)
-                            );
-                            gap: 15px;
-                            margin-top: 20px;
-                        "
-                    ></div>
+                    <div id="rolesGrid" class="roles-grid"></div>
                 </div>
 
                 <div class="panel" style="margin-top: 20px">
                     <h4 style="margin-bottom: 15px">Role Definitions</h4>
-                    <div
-                        style="
-                            display: grid;
-                            grid-template-columns: repeat(
-                                auto-fit,
-                                minmax(200px, 1fr)
-                            );
-                            gap: 15px;
-                        "
-                    >
+                    <div class="role-definitions-grid">
                         <div
                             style="
                                 background: #d4edda;

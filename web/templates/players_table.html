@@ -8,6 +8,8 @@
     /* Restore standard card overflow behavior since we use fixed tooltips now */
     .players-table-card {
         overflow: hidden;
+        max-width: 100%;
+        min-width: 0;
     }
     .players-table-card .card-body {
         overflow: auto;
@@ -92,7 +94,10 @@
 
     /* Responsive wrapper */
     .table-responsive {
+        width: 100%;
+        max-width: 100%;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
         min-height: 400px;
     }
 
@@ -186,6 +191,74 @@
         color: #fff8eb;
         border-color: rgba(255, 248, 235, 0.65);
         background: rgba(255, 248, 235, 0.12);
+    }
+
+    /* Responsive layout: wrap the hero and filter controls, keep the wide
+       table inside its own horizontal scroll container. */
+    .page-hero {
+        flex-wrap: wrap;
+    }
+
+    .page-hero > div {
+        min-width: 0;
+    }
+
+    .control-bar {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .control-bar > div {
+        min-width: 0;
+    }
+
+    .table-filter-controls {
+        flex-wrap: wrap;
+    }
+
+    @media (max-width: 768px) {
+        .page-hero {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .page-hero > div:last-child {
+            width: 100%;
+        }
+
+        .page-hero .btn {
+            max-width: 100%;
+        }
+
+        .control-bar {
+            flex-direction: column;
+            align-items: stretch !important;
+        }
+
+        .control-bar > div {
+            width: 100%;
+            max-width: none !important;
+            min-width: 0 !important;
+            flex: 1 1 100%;
+        }
+
+        .control-bar label {
+            display: block;
+            margin-bottom: 4px;
+        }
+
+        .control-bar .form-select {
+            width: 100% !important;
+        }
+
+        .table-filter-controls {
+            flex-direction: column;
+            align-items: stretch !important;
+        }
+
+        .table-filter-controls > div {
+            width: 100%;
+        }
     }
 
     /* Fixed Tooltip */
@@ -306,7 +379,7 @@
                 </select>
             </div>
 
-            <div class="d-flex gap-3 align-items-center">
+            <div class="d-flex gap-3 align-items-center table-filter-controls">
                 <div>
                     <label class="me-2"><i class="fas fa-filter"></i> Filter:</label>
                     <select class="form-select d-inline-block w-auto" id="gameType" onchange="updatePlayersTableParams({ game_type: this.value })">

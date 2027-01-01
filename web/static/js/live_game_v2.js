@@ -561,6 +561,9 @@
     state.log.push(entry);
     pushUndo(entry.id);
     appendLogRow(entry);
+    if (hasShotCoords(entry) && isShotEntry(entry)) {
+      renderShotMarks();
+    }
     renderRosters();
     persist();
     return entry;
@@ -596,8 +599,7 @@
         continue; // already undone — keep popping
       }
       entry.undone = true;
-      // TODO(v2): also remove the matching #v2-shot-marks circle on shot undo
-      // (track circle element refs per entry id).
+      var undoneShot = hasShotCoords(entry) && isShotEntry(entry);
       if (entry.action === "SUB" && entry.subA && entry.subB) {
         var pa = findPlayer(entry.subA);
         var pb = findPlayer(entry.subB);
@@ -620,6 +622,9 @@
         bumpFouls(entry.team, -entry.foulDelta);
       }
       rerenderLog();
+      if (undoneShot) {
+        renderShotMarks();
+      }
       renderRosters();
       persist();
       appendUndoNotice(entry);
@@ -707,19 +712,65 @@
     return { x: Math.round(cx), y: Math.round(cy) };
   }
 
-  function markShot(x, y, made) {
+  var SHOT_ACTION_RE = /\b(2PT|3PT)\s+(MADE|MISS)\b/i;
+
+  function isShotEntry(entry) {
+    return !!entry && SHOT_ACTION_RE.test(String(entry.action || ""));
+  }
+
+  function toShotCoord(v) {
+    if (typeof v === "number") {
+      return isFinite(v) ? v : null;
+    }
+    if (typeof v === "string") {
+      var s = v.trim();
+      if (!s) {
+        return null;
+      }
+      var n = Number(s);
+      return isFinite(n) ? n : null;
+    }
+    // Reject booleans, objects, arrays, undefined, null, etc.
+    return null;
+  }
+
+  function hasShotCoords(entry) {
+    if (!entry) {
+      return false;
+    }
+    return toShotCoord(entry.x) !== null && toShotCoord(entry.y) !== null;
+  }
+
+  function renderShotMarks() {
+    // Shot markers are derived from the log so undo and page reload keep the
+    // court in sync: only non-undone shot entries with coordinates are drawn.
     var g = getEl("v2-shot-marks");
     if (!g || !g.ownerSVGElement) {
       return;
     }
-    var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    c.setAttribute("cx", x);
-    c.setAttribute("cy", y);
-    c.setAttribute("r", "8");
-    c.setAttribute("fill", "none");
-    c.setAttribute("stroke", made ? "#4ade80" : "#ef4444");
-    c.setAttribute("stroke-width", "3");
-    g.appendChild(c);
+    while (g.firstChild) {
+      g.removeChild(g.firstChild);
+    }
+    state.log.forEach(function (entry) {
+      if (!entry || entry.undone || !hasShotCoords(entry) || !isShotEntry(entry)) {
+        return;
+      }
+      var m = SHOT_ACTION_RE.exec(String(entry.action || ""));
+      if (!m) {
+        return;
+      }
+      var made = m[2].toUpperCase() === "MADE";
+      var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      c.setAttribute("cx", String(toShotCoord(entry.x)));
+      c.setAttribute("cy", String(toShotCoord(entry.y)));
+      c.setAttribute("r", "8");
+      c.setAttribute("fill", "none");
+      c.setAttribute("stroke", made ? "#4ade80" : "#ef4444");
+      c.setAttribute("stroke-width", "3");
+      c.setAttribute("data-entry-id", String(entry.id));
+      c.setAttribute("data-shot", made ? "made" : "miss");
+      g.appendChild(c);
+    });
   }
 
   function showPopover(x, y, zone) {
@@ -772,7 +823,6 @@
       zone: shot.zone,
       scoreDelta: made ? shot.points : 0,
     });
-    markShot(shot.x, shot.y, made);
     hidePopover();
   }
 
@@ -1247,8 +1297,10 @@
     restore();
     buildRosters();
     initScoreStrip();
-    // Re-render any restored log rows (period banners are re-created on change).
+    // Re-render restored log rows (period banners are re-created on change)
+    // and shot markers from the restored log.
     rerenderLog();
+    renderShotMarks();
     renderRosters();
     initCourtTap();
     initActionPad();

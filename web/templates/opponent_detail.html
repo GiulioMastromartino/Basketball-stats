@@ -86,20 +86,40 @@
     }
 
     /* ── KPI strip ── */
+    .od-kpi-wrap {
+        container-type: inline-size;
+        margin-bottom: 1.75rem;
+    }
     .od-kpi-strip {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
         gap: 1px;
         background: rgba(26, 23, 20, 0.1);
         border: 1px solid rgba(26, 23, 20, 0.1);
         border-radius: var(--hs-radius);
         overflow: hidden;
-        margin-bottom: 1.75rem;
         box-shadow: var(--shadow-sm);
+    }
+    /* 9 KPIs: single row on wide desktops, 3x3 once the strip is too narrow
+       for 9 legible columns. Prevents a lone orphan card on a second row. */
+    .od-kpi-strip[data-count="9"] {
+        grid-template-columns: repeat(9, minmax(0, 1fr));
+    }
+    .od-kpi-strip[data-count="4"] {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    @container (max-width: 980px) {
+        .od-kpi-strip[data-count="9"] {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .od-kpi-strip[data-count="4"] {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
     }
     .od-kpi {
         background: var(--hs-surface);
-        padding: 1rem 1.2rem;
+        padding: 0.85rem 0.65rem;
+        min-width: 0;
         transition: background var(--hs-transition);
     }
     .od-kpi:hover {
@@ -112,18 +132,28 @@
         color: var(--hs-ink-muted);
         font-weight: 600;
         margin-bottom: 3px;
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
     .od-kpi__value {
         font-family: var(--hs-font-display);
-        font-size: 1.85rem;
+        font-size: clamp(1.35rem, 1.45vw, 1.85rem);
         letter-spacing: 0.03em;
         color: var(--hs-accent);
         line-height: 1;
+        min-width: 0;
+        white-space: nowrap;
+    }
+    .od-kpi__value--compact {
+        font-size: clamp(1rem, 1.05vw, 1.4rem);
     }
     .od-kpi__sub {
         font-size: 0.7rem;
+        line-height: 1.2;
         color: var(--hs-ink-muted);
         margin-top: 3px;
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
     .od-kpi__value--win {
         color: var(--hs-win);
@@ -755,7 +785,9 @@
         </p>
     </div>
     {% else %} {# ══ KPI strip ══════════════════════════════════════════════ #}
-    <div class="od-kpi-strip">
+    {% set od_kpi_count = 4 + (3 if aggregate_totals else 0) + (2 if aggregate_advanced else 0) %}
+    <div class="od-kpi-wrap">
+    <div class="od-kpi-strip" data-count="{{ od_kpi_count }}">
         <div class="od-kpi">
             <div class="od-kpi__label">Games</div>
             <div class="od-kpi__value od-kpi__value--neutral">
@@ -776,8 +808,7 @@
         <div class="od-kpi">
             <div class="od-kpi__label">Avg Score</div>
             <div
-                class="od-kpi__value od-kpi__value--neutral"
-                style="font-size: 1.45rem"
+                class="od-kpi__value od-kpi__value--neutral od-kpi__value--compact"
             >
                 {{ summary.avg_team_score }} – {{ summary.avg_opponent_score }}
             </div>
@@ -805,8 +836,7 @@
         <div class="od-kpi">
             <div class="od-kpi__label">AST / TOV</div>
             <div
-                class="od-kpi__value od-kpi__value--neutral"
-                style="font-size: 1.4rem"
+                class="od-kpi__value od-kpi__value--neutral od-kpi__value--compact"
             >
                 {{ aggregate_totals.ast }} / {{ aggregate_totals.tov }}
             </div>
@@ -841,8 +871,7 @@
         <div class="od-kpi">
             <div class="od-kpi__label">TS% / eFG%</div>
             <div
-                class="od-kpi__value od-kpi__value--neutral"
-                style="font-size: 1.4rem"
+                class="od-kpi__value od-kpi__value--neutral od-kpi__value--compact"
             >
                 {{ aggregate_advanced.ts_pct }}%
             </div>
@@ -851,6 +880,7 @@
             </div>
         </div>
         {% endif %}
+    </div>
     </div>
 
     {# ══ Head-to-head comparison (only when exactly 2 games) ════ #} {% if

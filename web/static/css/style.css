@@ -572,6 +572,7 @@ button.app-sidebar__logout {
 
 .app-main {
   flex: 1;
+  min-width: 0;
   margin-left: var(--hs-sidebar-w);
   min-height: 100vh;
   padding: 2rem 2.25rem 3rem;

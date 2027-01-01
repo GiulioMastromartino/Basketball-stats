@@ -577,16 +577,37 @@ function drawShotChart(shots) {
     legend.style.display = 'flex';
     
     var makes = 0, misses = 0;
+    var COURT_WIDTH = 500, COURT_HEIGHT = 470;
+    var svg = wrapper.querySelector('svg');
+    var viewBox = svg && svg.getAttribute('viewBox');
+    if (viewBox) {
+        var vb = viewBox.trim().split(/[\s,]+/).map(Number);
+        if (vb.length === 4 && vb.every(Number.isFinite) && vb[2] > 0 && vb[3] > 0) {
+            COURT_WIDTH = vb[2];
+            COURT_HEIGHT = vb[3];
+        }
+    }
+    function validCoord(v) {
+        if (typeof v === 'number') return Number.isFinite(v);
+        if (typeof v === 'string') return v.trim() !== '' && Number.isFinite(Number(v));
+        return false;
+    }
+    function clampPct(pct) {
+        return Math.max(0, Math.min(100, pct));
+    }
     for (var i = 0; i < shots.length; i++) {
         var s = shots[i];
-        if (s.x === null || s.y === null) continue;
-        var x = s.x || 250;
-        var y = s.y || 50;
+        var rawX = validCoord(s.x) ? s.x : s.x_loc;
+        var rawY = validCoord(s.y) ? s.y : s.y_loc;
+        var x = validCoord(rawX) ? Number(rawX) : COURT_WIDTH / 2;
+        var y = validCoord(rawY) ? Number(rawY) : 50;
+        var leftPct = clampPct((x / COURT_WIDTH) * 100);
+        var topPct = clampPct((y / COURT_HEIGHT) * 100);
         
         var dot = document.createElement('div');
         dot.className = 'shot-point ' + (s.result === 'made' ? 'shot-make' : 'shot-miss');
-        dot.style.left = x + '%';
-        dot.style.top = y + '%';
+        dot.style.left = leftPct + '%';
+        dot.style.top = topPct + '%';
         
         var title = (s.player_name || 'Unknown') + ' - ' + (s.shot_type || 'Shot');
         dot.title = title;

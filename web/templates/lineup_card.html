@@ -56,6 +56,25 @@
         box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
     }
 
+    .lineup-header > .d-flex {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .lineup-header > .d-flex > div {
+        min-width: 0;
+    }
+
+    .lineup-name-edit {
+        max-width: 100%;
+    }
+
+    @media (max-width: 575.98px) {
+        .lineup-header {
+            padding: 24px 18px;
+        }
+    }
+
     .lineup-header a.btn-light {
         background-color: #ffffff;
         border-color: #ffffff;
@@ -246,6 +265,50 @@
         width: 100% !important;
         height: 100% !important;
         display: block;
+    }
+
+    .shot-chart-wrapper {
+        position: relative;
+        width: 100%;
+        max-width: 500px;
+        margin: 0 auto;
+    }
+
+    .shot-chart-wrapper svg {
+        width: 100%;
+        height: auto;
+        display: block;
+    }
+
+    #fullLineupShotsLayer,
+    #opponentMakesLayer,
+    #opponentMissesLayer,
+    [id^="player-shots-"] {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+    }
+
+    .shot-point {
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+    }
+
+    .shot-chart-empty {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: #777;
+        font-size: 12px;
+        white-space: nowrap;
     }
 
     .game-log-table {
@@ -485,6 +548,8 @@
                         <div class="small text-muted">Makes</div>
                     </div>
                     <div class="text-center">
+                        <div class="h4 mb-0 fw-bold text-danger" id="lineupTotalMisses">0</div>
+                        <div class="small text-muted">Misses</div>
                     </div>
                     <div class="text-center">
                         <div class="h4 mb-0 fw-bold text-primary" id="lineupTotalFgPct">0%</div>
@@ -561,7 +626,7 @@
         <i class="fas fa-list" style="color: #20c997;"></i>
         Per-Game Segment Log
     </div>
-    <div style="overflow-x: auto; margin-bottom: 40px;">
+    <div style="overflow-x: auto; max-width: 100%; margin-bottom: 40px;">
         <table class="game-log-table">
             <thead>
                 <tr>
@@ -610,7 +675,7 @@
 
         layer.innerHTML = '';
         if (!shots.length) {
-            layer.innerHTML = '<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#777;font-size:12px;">No shots</div>';
+            layer.innerHTML = '<div class="shot-chart-empty">No shots</div>';
             return;
         }
 
@@ -622,6 +687,53 @@
             dot.style.top = `${(shot.y / 470) * 100}%`;
             if (tone === 'make') {
                 dot.style.backgroundColor = '#f59e0b';
+                dot.style.border = '1px solid #fff';
+            } else {
+                dot.style.backgroundColor = 'transparent';
+                dot.style.border = '2px solid #dc3545';
+                dot.style.boxSizing = 'border-box';
+            }
+            layer.appendChild(dot);
+        });
+    }
+
+    function renderTotalLineupShots(playerShots) {
+        const allShots = [];
+        Object.values(playerShots || {}).forEach(shots => {
+            (shots || []).forEach(shot => {
+                if (shot) allShots.push(shot);
+            });
+        });
+        const attempts = allShots.length;
+        const makes = allShots.filter(shot => shot.result === 'made').length;
+        const misses = attempts - makes;
+
+        const totalShotsEl = document.getElementById('lineupTotalShots');
+        const totalMakesEl = document.getElementById('lineupTotalMakes');
+        const totalMissesEl = document.getElementById('lineupTotalMisses');
+        const totalFgPctEl = document.getElementById('lineupTotalFgPct');
+        if (totalShotsEl) totalShotsEl.textContent = attempts;
+        if (totalMakesEl) totalMakesEl.textContent = makes;
+        if (totalMissesEl) totalMissesEl.textContent = misses;
+        if (totalFgPctEl) totalFgPctEl.textContent = formatPct(makes, attempts);
+
+        const layer = document.getElementById('fullLineupShotsLayer');
+        if (!layer) return;
+        layer.innerHTML = '';
+
+        const renderable = allShots.filter(shot => shot.x != null && shot.y != null);
+        if (!renderable.length) {
+            layer.innerHTML = '<div class="shot-chart-empty">No shots</div>';
+            return;
+        }
+
+        renderable.forEach(shot => {
+            const dot = document.createElement('div');
+            dot.className = 'shot-point';
+            dot.style.left = `${(shot.x / 500) * 100}%`;
+            dot.style.top = `${(shot.y / 470) * 100}%`;
+            if (shot.result === 'made') {
+                dot.style.backgroundColor = '#16a34a';
                 dot.style.border = '1px solid #fff';
             } else {
                 dot.style.backgroundColor = 'transparent';
@@ -682,7 +794,7 @@
             const shots = playerShots[player] || [];
             if (!layer) return;
             if (!shots.length) {
-                layer.innerHTML = '<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#777;font-size:12px;">No shots</div>';
+                layer.innerHTML = '<div class="shot-chart-empty">No shots</div>';
                 return;
             }
             shots.forEach(shot => {
@@ -827,6 +939,7 @@
         renderCourtShots('opponentMakesLayer', opponentMakes, 'make');
         renderCourtShots('opponentMissesLayer', opponentMisses, 'miss');
 
+        renderTotalLineupShots(playerShots);
         renderPlayerBreakdown(playerShots);
         renderGamesTable(games);
         renderTrendChart(games);
