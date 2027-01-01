@@ -23,7 +23,7 @@ from sqlalchemy.exc import IntegrityError
 
 from core.models import (
     User, SystemSetting, Organization, Team,
-    OrganizationMembership, TeamAssignment, AdminAudit,
+    OrganizationMembership, TeamAssignment, AdminAudit, ShareLink,
     db, bcrypt, Player, TrainingAttendance, WhatsAppGroup,
     log_admin_action,
 )
@@ -758,13 +758,30 @@ def create_user():
 
             db.session.commit()
 
-            flash(f"User {email} created. An invitation has been sent.", "success")
-            return redirect(url_for("main.admin_panel", section="users"))
-
         except Exception as e:
+            db.session.rollback()
             current_app.logger.error(f"Failed to create WorkOS user: {e}")
             flash(f"Failed to create user: {str(e)}", "danger")
             return render_template("auth/create_user.html")
+
+        # Creating a WorkOS user does NOT email an invitation; that is a
+        # separate call. The local account is already committed, so an
+        # invitation failure must not 500 or claim an invitation was sent.
+        try:
+            send_workos_invitation(email=email)
+        except Exception as e:
+            current_app.logger.error(
+                f"Failed to send WorkOS invitation to {email}: {e}"
+            )
+            flash(
+                f"User {email} created, but the invitation could not be sent. "
+                "Please check WorkOS or resend the invitation.",
+                "warning",
+            )
+            return redirect(url_for("main.admin_panel", section="users"))
+
+        flash(f"User {email} created. An invitation has been sent.", "success")
+        return redirect(url_for("main.admin_panel", section="users"))
 
     return render_template("auth/create_user.html")
 
@@ -814,6 +831,17 @@ def delete_user(user_id):
     )
     TeamAssignment.query.filter_by(user_id=user_id).delete(
         synchronize_session=False
+    )
+    # Rows that legitimately survive the user: public share links stay valid
+    # with their creator detached, and audit history is kept with its actor
+    # cleared. These FKs are nullable, but Postgres (and SQLite with
+    # foreign_keys=ON) enforces them on DELETE, so null them in the same
+    # transaction instead of relying on SQLite's default FK-off behaviour.
+    ShareLink.query.filter_by(created_by=user_id).update(
+        {"created_by": None}, synchronize_session=False
+    )
+    AdminAudit.query.filter_by(actor_id=user_id).update(
+        {"actor_id": None}, synchronize_session=False
     )
     db.session.delete(user)
     db.session.commit()
