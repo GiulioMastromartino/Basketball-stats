@@ -152,7 +152,11 @@ class Schema4EvolutionReportService:
                 player_snapshots.setdefault(player_name, []).append(player_snapshot)
 
         opening_quarter = cls._resolved_quarter(events[0])
-        save_snapshot((opening_quarter - 1) * 600, opening_quarter, "10:00")
+        save_snapshot(
+            cls._period_start(opening_quarter),
+            opening_quarter,
+            cls._period_start_label(opening_quarter),
+        )
 
         for event in events:
             event_quarter = cls._resolved_quarter(event)
@@ -160,8 +164,14 @@ class Schema4EvolutionReportService:
             event_time_remaining = cls._resolved_time_remaining(event, event_quarter, event_seconds)
 
             if previous_quarter is not None and event_quarter != previous_quarter:
-                save_snapshot(previous_quarter * 600, previous_quarter, "0:00")
-                save_snapshot((event_quarter - 1) * 600, event_quarter, "10:00")
+                save_snapshot(
+                    cls._period_end(previous_quarter), previous_quarter, "0:00"
+                )
+                save_snapshot(
+                    cls._period_start(event_quarter),
+                    event_quarter,
+                    cls._period_start_label(event_quarter),
+                )
 
             ensure_player(event.player_name)
             cls._apply_event_to_totals(event, team_totals, player_totals)
@@ -186,7 +196,7 @@ class Schema4EvolutionReportService:
         final_quarter = max(previous_quarter or 1, cls._resolved_quarter(events[-1]))
         final_seconds = max(
             cls._resolved_game_seconds(events[-1]),
-            final_quarter * 600,
+            cls._period_end(final_quarter),
         )
         team_score = game.team_score
         opp_score = game.opponent_score
@@ -359,12 +369,36 @@ class Schema4EvolutionReportService:
             and left.lineup == right.lineup
         )
 
+    @staticmethod
+    def _period_length(quarter: int) -> int:
+        """Return period length in seconds (5-minute overtime periods)."""
+        return 600 if quarter <= 4 else 300
+
+    @classmethod
+    def _period_start(cls, quarter: int) -> int:
+        """Return cumulative game seconds at the start of a period."""
+        quarter = max(1, quarter)
+        if quarter <= 4:
+            return (quarter - 1) * 600
+        return 2400 + (quarter - 5) * 300
+
+    @classmethod
+    def _period_end(cls, quarter: int) -> int:
+        return cls._period_start(quarter) + cls._period_length(max(1, quarter))
+
+    @staticmethod
+    def _period_start_label(quarter: int) -> str:
+        return "10:00" if quarter <= 4 else "05:00"
+
     @classmethod
     def _resolved_quarter(cls, event: GameEvent) -> int:
         if event.quarter:
             return event.quarter
         if event.game_seconds is not None:
-            return max(1, (event.game_seconds // 600) + 1)
+            seconds = max(0, event.game_seconds)
+            if seconds >= 2400:
+                return 5 + ((seconds - 2400) // 300)
+            return (seconds // 600) + 1
         return 1
 
     @classmethod
@@ -373,9 +407,11 @@ class Schema4EvolutionReportService:
             return event.game_seconds
         quarter = cls._resolved_quarter(event)
         remaining = cls._parse_time_remaining(event.time_remaining)
+        start = cls._period_start(quarter)
         if remaining is None:
-            return max(0, (quarter - 1) * 600)
-        return ((quarter - 1) * 600) + max(0, 600 - remaining)
+            return max(0, start)
+        length = cls._period_length(max(1, quarter))
+        return start + max(0, length - remaining)
 
     @classmethod
     def _resolved_time_remaining(
@@ -383,8 +419,8 @@ class Schema4EvolutionReportService:
     ) -> str:
         if event.time_remaining:
             return event.time_remaining
-        quarter_elapsed = max(0, game_seconds - ((quarter - 1) * 600))
-        remaining = max(0, 600 - quarter_elapsed)
+        quarter_elapsed = max(0, game_seconds - cls._period_start(quarter))
+        remaining = max(0, cls._period_length(max(1, quarter)) - quarter_elapsed)
         return f"{remaining // 60}:{remaining % 60:02d}"
 
     @staticmethod
