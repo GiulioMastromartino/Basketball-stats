@@ -175,6 +175,34 @@ def test_fb05_duplicate_game_event_and_shot_event_not_double_counted(
     assert data["quarters"]["1"]["team"] == 2
 
 
+def test_fb05_legacy_ft_detail_multi_make_reconciliation(
+    auth_client, db_session, default_team
+):
+    """Legacy FT detail ftm=2 matches two made FT ShotEvents (not four total)."""
+    game = _game(db_session, default_team)
+    db_session.add_all([
+        GameEvent(
+            game_id=game.id, event_type="FT", player_name="Q Player",
+            detail='{"ftm": 2, "fta": 2}', quarter=1, timestamp=1000,
+        ),
+        ShotEvent(
+            game_id=game.id, player_name="Q Player", shot_type="ft",
+            result="made", points=1, quarter=1, x_loc=250, y_loc=50,
+        ),
+        ShotEvent(
+            game_id=game.id, player_name="Q Player", shot_type="ft",
+            result="made", points=1, quarter=1, x_loc=250, y_loc=50,
+        ),
+    ])
+    db_session.commit()
+
+    resp = auth_client.get(f"/api/advanced/game/{game.id}/report")
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["quarters"]["1"]["team"] == 2
+    assert [p["team_score"] for p in data["score_progression"]] == [2]
+
+
 # ---------------------------------------------------------------------------
 # FB-06: sync-health score cross-check uses full sort_date
 # ---------------------------------------------------------------------------

@@ -141,7 +141,12 @@ def _report_detail_payload(detail):
 
 
 def _report_opponent_points(detail):
-    """Opponent points from an OPP_SCORE detail (JSON/dict/legacy numeric)."""
+    """Opponent points from an OPP_SCORE detail (JSON/dict/legacy numeric).
+
+    Malformed, empty or unrecognized detail payloads intentionally fall back
+    to 0 points instead of raising, so one bad legacy row cannot break the
+    whole game report.
+    """
     parsed, scalar = _report_detail_payload(detail)
     if parsed is not None:
         value = _report_finite_points(
@@ -1311,8 +1316,10 @@ def get_advanced_game_report(game_id):
             key = (_report_player_key(e.player_name), quarter or 1, family)
             fg_event_counts[key] = fg_event_counts.get(key, 0) + 1
         elif e.event_type in ("FT_MADE", "FT") and team_pts > 0:
+            # Match made FT ShotEvents against the number of made free throws
+            # this event represents (FT_MADE = 1, legacy FT detail ftm = N).
             key = (_report_player_key(e.player_name), quarter or 1)
-            ft_event_counts[key] = ft_event_counts.get(key, 0) + 1
+            ft_event_counts[key] = ft_event_counts.get(key, 0) + team_pts
 
         if quarter is not None:
             entry = quarters.setdefault(quarter, {"team": 0, "opp": 0})
