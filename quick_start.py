@@ -26,6 +26,7 @@ from core.models import (
     Game,
     Organization,
     OrganizationMembership,
+    PlayType,
     PlayerStat,
     Team,
     TeamAssignment,
@@ -115,6 +116,31 @@ def ensure_team(org):
         db.session.add(team)
         db.session.flush()
     return team
+
+
+DEFAULT_PLAY_TYPES = ("Offense", "Defense", "Special")
+
+
+def ensure_play_types(team):
+    """Ensure the default PlayTypes exist and belong to ``team``.
+
+    ``play_types.name`` is globally unique, so look up by name first and
+    repair/link any legacy row that has no team or belongs to another team
+    instead of inserting a duplicate. Returns ``(created, linked)``.
+    """
+    created = []
+    linked = []
+    for name in DEFAULT_PLAY_TYPES:
+        play_type = PlayType.query.filter_by(name=name).first()
+        if play_type is None:
+            db.session.add(PlayType(name=name, team_id=team.id))
+            created.append(name)
+        elif play_type.team_id != team.id:
+            play_type.team_id = team.id
+            linked.append(name)
+    if created or linked:
+        db.session.flush()
+    return created, linked
 
 
 def ensure_admin(org, team):
@@ -262,13 +288,22 @@ def setup_local_environment(app=None):
 
         org = ensure_organization()
         team = ensure_team(org)
-        # Commit the org/team before the user: a failure while creating the
-        # admin must not take the organization and the team down with it.
+        created_types, linked_types = ensure_play_types(team)
+        # Commit the org/team/play types before the user: a failure while
+        # creating the admin must not take the setup down with it.
         db.session.commit()
         _, admin_created = ensure_admin(org, team)
         db.session.commit()
         print(f"✓ Organization: {org.name} (slug: {org.slug})")
         print(f"✓ Team: {team.name} (slug: {team.slug})")
+        if created_types:
+            print(f"✓ PlayTypes: {', '.join(created_types)}")
+        elif linked_types:
+            print(
+                f"✓ PlayTypes linked to team: {', '.join(linked_types)}"
+            )
+        else:
+            print("✓ PlayTypes: already configured")
         if admin_created:
             # Never echo a custom ADMIN_PASSWORD: it is a secret that ends up
             # in CI logs and shared terminals. Only the built-in default is
