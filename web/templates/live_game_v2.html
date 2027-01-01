@@ -29,8 +29,9 @@
     display: flex;
     flex-direction: column;
     min-height: 100vh;
-    width: 100vw;
-    overflow-x: auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
   /* ---- Score strip ---- */
   #v2-score-strip {
@@ -42,6 +43,7 @@
     border-bottom: 1px solid var(--line);
     padding: 8px 12px;
     min-height: 76px;
+    min-width: 0;
   }
   .v2-team {
     display: flex;
@@ -61,6 +63,7 @@
   .v2-team.home .v2-team-name { color: var(--home); }
   .v2-team.away .v2-team-name { color: var(--away); }
   .v2-score {
+    flex: 0 0 auto;
     font-size: 2rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
@@ -71,7 +74,7 @@
     border-radius: 8px;
     padding: 2px 8px;
   }
-  .v2-meta { display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; color: var(--muted); }
+  .v2-meta { display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; color: var(--muted); flex: 0 0 auto; }
   #v2-centerbox {
     display: flex;
     align-items: center;
@@ -80,6 +83,7 @@
     border: 1px solid var(--line);
     border-radius: 10px;
     padding: 6px 10px;
+    min-width: 0;
   }
   #v2-clock {
     font-size: 1.6rem;
@@ -108,17 +112,20 @@
   #v2-main {
     flex: 1 1 auto;
     display: grid;
-    grid-template-columns: 220px 1fr 240px;
+    grid-template-columns: 220px minmax(0, 1fr) 240px;
     gap: 8px;
     padding: 8px 12px 12px;
     min-height: 0;
+    min-width: 0;
   }
+  #v2-main > * { min-width: 0; }
   .v2-rail, .v2-center, .v2-pad {
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 10px;
     padding: 10px;
     min-height: 200px;
+    min-width: 0;
   }
   .v2-rail h2, .v2-center h2, .v2-pad h2 {
     margin: 0 0 8px;
@@ -234,7 +241,45 @@
   }
   .v2-sub-row.v2-armed { border-color: #fbbf24; }
   @media (orientation: portrait), (max-width: 900px) {
-    #v2-main { grid-template-columns: 1fr; }
+    #v2-main { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* Narrow screens: teams share the top row, clock/period controls move to
+     their own row underneath so nothing collides or clips. */
+  @media (max-width: 900px) {
+    #v2-score-strip {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas:
+        "home away"
+        "center center";
+      align-items: center;
+      gap: 6px;
+      padding: 8px;
+      min-height: 0;
+    }
+    .v2-team { gap: 6px; }
+    .v2-team.home { grid-area: home; }
+    .v2-team.away { grid-area: away; }
+    #v2-centerbox {
+      grid-area: center;
+      justify-self: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      max-width: 100%;
+      gap: 6px;
+      padding: 4px 8px;
+    }
+    .v2-team-name {
+      font-size: 0.95rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.15;
+    }
+    .v2-score { font-size: 1.5rem; min-width: 44px; padding: 2px 6px; }
+    .v2-meta { font-size: 0.68rem; }
+    #v2-clock { font-size: 1.35rem; min-width: 76px; }
+    #v2-period { font-size: 0.95rem; }
+    #v2-possession { font-size: 0.9rem; }
   }
 </style>
 </head>
