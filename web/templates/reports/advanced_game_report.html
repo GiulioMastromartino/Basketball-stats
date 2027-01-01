@@ -577,16 +577,23 @@ function drawShotChart(shots) {
     legend.style.display = 'flex';
     
     var makes = 0, misses = 0;
+    var COURT_WIDTH = 500, COURT_HEIGHT = 470;
+    function validCoord(v) {
+        return v !== null && v !== undefined && v !== '' && isFinite(Number(v));
+    }
     for (var i = 0; i < shots.length; i++) {
         var s = shots[i];
-        if (s.x === null || s.y === null) continue;
-        var x = s.x || 250;
-        var y = s.y || 50;
+        var rawX = validCoord(s.x) ? s.x : s.x_loc;
+        var rawY = validCoord(s.y) ? s.y : s.y_loc;
+        var x = validCoord(rawX) ? Number(rawX) : 250;
+        var y = validCoord(rawY) ? Number(rawY) : 50;
+        var leftPct = (x / COURT_WIDTH) * 100;
+        var topPct = (y / COURT_HEIGHT) * 100;
         
         var dot = document.createElement('div');
         dot.className = 'shot-point ' + (s.result === 'made' ? 'shot-make' : 'shot-miss');
-        dot.style.left = x + '%';
-        dot.style.top = y + '%';
+        dot.style.left = leftPct + '%';
+        dot.style.top = topPct + '%';
         
         var title = (s.player_name || 'Unknown') + ' - ' + (s.shot_type || 'Shot');
         dot.title = title;
