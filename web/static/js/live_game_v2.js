@@ -561,7 +561,9 @@
     state.log.push(entry);
     pushUndo(entry.id);
     appendLogRow(entry);
-    renderShotMarks();
+    if (hasShotCoords(entry) && isShotEntry(entry)) {
+      renderShotMarks();
+    }
     renderRosters();
     persist();
     return entry;
@@ -597,6 +599,7 @@
         continue; // already undone — keep popping
       }
       entry.undone = true;
+      var undoneShot = hasShotCoords(entry) && isShotEntry(entry);
       if (entry.action === "SUB" && entry.subA && entry.subB) {
         var pa = findPlayer(entry.subA);
         var pb = findPlayer(entry.subB);
@@ -619,7 +622,9 @@
         bumpFouls(entry.team, -entry.foulDelta);
       }
       rerenderLog();
-      renderShotMarks();
+      if (undoneShot) {
+        renderShotMarks();
+      }
       renderRosters();
       persist();
       appendUndoNotice(entry);
@@ -709,11 +714,31 @@
 
   var SHOT_ACTION_RE = /\b(2PT|3PT)\s+(MADE|MISS)\b/i;
 
+  function isShotEntry(entry) {
+    return !!entry && SHOT_ACTION_RE.test(String(entry.action || ""));
+  }
+
+  function toShotCoord(v) {
+    if (typeof v === "number") {
+      return isFinite(v) ? v : null;
+    }
+    if (typeof v === "string") {
+      var s = v.trim();
+      if (!s) {
+        return null;
+      }
+      var n = Number(s);
+      return isFinite(n) ? n : null;
+    }
+    // Reject booleans, objects, arrays, undefined, null, etc.
+    return null;
+  }
+
   function hasShotCoords(entry) {
-    if (!entry || entry.x === undefined || entry.x === null || entry.y === undefined || entry.y === null) {
+    if (!entry) {
       return false;
     }
-    return isFinite(Number(entry.x)) && isFinite(Number(entry.y));
+    return toShotCoord(entry.x) !== null && toShotCoord(entry.y) !== null;
   }
 
   function renderShotMarks() {
@@ -727,18 +752,17 @@
       g.removeChild(g.firstChild);
     }
     state.log.forEach(function (entry) {
-      if (!entry || entry.undone || !hasShotCoords(entry)) {
+      if (!entry || entry.undone || !hasShotCoords(entry) || !isShotEntry(entry)) {
         return;
       }
-      var action = String(entry.action || "");
-      var m = SHOT_ACTION_RE.exec(action);
+      var m = SHOT_ACTION_RE.exec(String(entry.action || ""));
       if (!m) {
         return;
       }
       var made = m[2].toUpperCase() === "MADE";
       var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      c.setAttribute("cx", String(Number(entry.x)));
-      c.setAttribute("cy", String(Number(entry.y)));
+      c.setAttribute("cx", String(toShotCoord(entry.x)));
+      c.setAttribute("cy", String(toShotCoord(entry.y)));
       c.setAttribute("r", "8");
       c.setAttribute("fill", "none");
       c.setAttribute("stroke", made ? "#4ade80" : "#ef4444");
