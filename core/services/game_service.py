@@ -548,18 +548,38 @@ def _create_scoped_play(team_id, display_name, play_type="Offense"):
         return None
 
 
-def _clock_seconds_to_time_remaining(clock_seconds: Optional[int]) -> Optional[str]:
+def _period_length_seconds(quarter: Optional[int]) -> int:
+    """Return period length; overtime periods are 5 minutes."""
+    if quarter is not None and quarter >= 5:
+        return 300
+    return 600
+
+
+def _period_start_seconds(quarter: Optional[int]) -> int:
+    """Return cumulative game seconds at the start of a period."""
+    if quarter is None:
+        return 0
+    if quarter <= 4:
+        return max(0, quarter - 1) * 600
+    return 2400 + (quarter - 5) * 300
+
+
+def _clock_seconds_to_time_remaining(
+    clock_seconds: Optional[int], quarter: Optional[int] = None
+) -> Optional[str]:
     """Convert elapsed quarter seconds to MM:SS remaining."""
     if clock_seconds is None:
         return None
 
-    remaining = max(0, 600 - clock_seconds)
+    remaining = max(0, _period_length_seconds(quarter) - clock_seconds)
     minutes = remaining // 60
     seconds = remaining % 60
     return f"{minutes}:{seconds:02d}"
 
 
-def _time_remaining_to_clock_seconds(time_remaining: Optional[str]) -> Optional[int]:
+def _time_remaining_to_clock_seconds(
+    time_remaining: Optional[str], quarter: Optional[int] = None
+) -> Optional[int]:
     """Convert MM:SS remaining to elapsed quarter seconds."""
     if not time_remaining or ":" not in str(time_remaining):
         return None
@@ -568,7 +588,7 @@ def _time_remaining_to_clock_seconds(time_remaining: Optional[str]) -> Optional[
         remaining = (int(minutes_str) * 60) + int(seconds_str)
     except (TypeError, ValueError):
         return None
-    return max(0, 600 - remaining)
+    return max(0, _period_length_seconds(quarter) - remaining)
 
 
 def _derive_timeline_from_quarter_clock(
@@ -579,8 +599,8 @@ def _derive_timeline_from_quarter_clock(
         return {"game_seconds": None, "time_remaining": None}
 
     return {
-        "game_seconds": ((quarter - 1) * 600) + clock_seconds,
-        "time_remaining": _clock_seconds_to_time_remaining(clock_seconds),
+        "game_seconds": _period_start_seconds(quarter) + clock_seconds,
+        "time_remaining": _clock_seconds_to_time_remaining(clock_seconds, quarter),
     }
 
 
@@ -725,6 +745,8 @@ def _build_raw_event_contexts(game_events_source: List[Dict[str, Any]]) -> List[
         )
 
         if game_seconds is None or not time_remaining:
+            if clock_seconds is None and time_remaining:
+                clock_seconds = _time_remaining_to_clock_seconds(time_remaining, quarter)
             derived = _derive_timeline_from_quarter_clock(quarter, clock_seconds)
             game_seconds = game_seconds if game_seconds is not None else derived["game_seconds"]
             time_remaining = time_remaining or derived["time_remaining"]
@@ -859,7 +881,9 @@ def _build_safe_shot_backfill_matches(
         elif len(exact_timestamp) > 1:
             continue
         else:
-            event_clock_seconds = _time_remaining_to_clock_seconds(event.time_remaining)
+            event_clock_seconds = _time_remaining_to_clock_seconds(
+                event.time_remaining, event.quarter
+            )
             exact_clock = [
                 shot
                 for shot in candidates
@@ -1614,6 +1638,8 @@ def create_game_from_live_data(data, team_id: int = None, season_id: int = None)
             possession_number = _safe_int(possession_number)
 
             if game_seconds is None or not time_remaining:
+                if clock_seconds is None and time_remaining:
+                    clock_seconds = _time_remaining_to_clock_seconds(time_remaining, quarter)
                 derived = _derive_timeline_from_quarter_clock(quarter, clock_seconds)
                 game_seconds = game_seconds if game_seconds is not None else derived["game_seconds"]
                 time_remaining = time_remaining or derived["time_remaining"]
@@ -1738,6 +1764,8 @@ def create_game_from_live_data(data, team_id: int = None, season_id: int = None)
             possession_number = _safe_int(possession_number)
 
             if game_seconds is None or not time_remaining:
+                if clock_seconds is None and time_remaining:
+                    clock_seconds = _time_remaining_to_clock_seconds(time_remaining, quarter)
                 derived = _derive_timeline_from_quarter_clock(quarter, clock_seconds)
                 game_seconds = game_seconds if game_seconds is not None else derived["game_seconds"]
                 time_remaining = time_remaining or derived["time_remaining"]
