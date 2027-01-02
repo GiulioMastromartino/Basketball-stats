@@ -162,6 +162,59 @@
     </div>
   </div>
 
+  {% if opponent_shooting and opponent_shooting.has_data %}
+  <h2>Opponent Shot Profile</h2>
+  <div class="card">
+    <div class="kpis">
+      <div class="kpi">
+        <div class="label">Tracked PTS</div>
+        <div class="value">{{ opponent_shooting.points }}</div>
+        <div class="muted small">{{ opponent_shooting.fgm }}/{{ opponent_shooting.fga }} FG &middot; {{ opponent_shooting.ftm }}/{{ opponent_shooting.fta }} FT</div>
+      </div>
+      <div class="kpi">
+        <div class="label">eFG%</div>
+        <div class="value">{{ opponent_shooting.efg_pct }}%</div>
+        <div class="muted small">2P {{ opponent_shooting.two_pct }}% &middot; 3P {{ opponent_shooting.tp_pct }}%</div>
+      </div>
+      <div class="kpi">
+        <div class="label">TS%</div>
+        <div class="value">{{ opponent_shooting.ts_pct }}%</div>
+        <div class="muted small">{{ opponent_shooting.pps }} PPS &middot; {{ opponent_shooting.three_pt_rate_pct }}% 3PA rate</div>
+      </div>
+    </div>
+    <table style="margin-top:8px;">
+      <thead>
+        <tr>
+          <th>Zone</th>
+          <th class="center">M/A</th>
+          <th class="num">FG%</th>
+          <th class="num">PPS</th>
+          <th class="num">Share</th>
+          <th class="num">Points</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for zone in opponent_shooting.zone_rows %}
+        <tr>
+          <td>{{ zone.label }}</td>
+          <td class="center">{{ zone.made }}/{{ zone.att }}</td>
+          <td class="num">{{ zone.fg_pct }}%</td>
+          <td class="num">{{ zone.pps }}</td>
+          <td class="num">{{ zone.share }}%</td>
+          <td class="num">{{ zone.points }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="muted small" style="margin-top:6px;">
+      Tracked from opponent OPP_SCORE/OPP_MISS and v2 AWAY shot/FT events.
+      Zone rows count located attempts only; eFG%/TS% use tracked attempts
+      ({{ opponent_shooting.located }} located of {{ opponent_shooting.fga }} FGA,
+      {{ opponent_shooting.fta }} FTA).
+    </div>
+  </div>
+  {% endif %}
+
   {% if quarterly_stats and quarterly_stats.quarters %}
   <h2>Quarterly Breakdown</h2>
   <div class="card">

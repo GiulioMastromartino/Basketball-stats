@@ -371,6 +371,71 @@
     .bg-danger-soft { background-color: rgba(239, 68, 68, 0.1); }
     .bg-success-soft { background-color: rgba(34, 197, 94, 0.1); }
 
+    /* Opponent shot profile */
+    .opp-kpi {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 10px 8px;
+        background: #f8fafc;
+        height: 100%;
+    }
+    .opp-kpi .value {
+        font-size: 1.55rem;
+        font-weight: 800;
+        line-height: 1.05;
+        color: #1e293b;
+    }
+    .opp-kpi .label {
+        font-size: 0.66rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+        font-weight: 700;
+        margin-top: 4px;
+    }
+    .opp-kpi .sub {
+        font-size: 0.72rem;
+        color: #94a3b8;
+        margin-top: 2px;
+    }
+    .opp-diet-track {
+        display: flex;
+        height: 24px;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #f1f5f9;
+    }
+    .opp-diet-seg {
+        height: 24px;
+        line-height: 24px;
+        text-align: center;
+        font-size: 0.72rem;
+        font-weight: 700;
+        overflow: hidden;
+        white-space: nowrap;
+    }
+    .opp-diet-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 8px;
+        font-size: 0.75rem;
+        color: #64748b;
+    }
+    .opp-diet-swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        margin-right: 4px;
+    }
+    .zone-compare-table td, .zone-compare-table th {
+        vertical-align: middle;
+        text-align: center;
+    }
+    .zone-compare-table td:first-child,
+    .zone-compare-table th:first-child { text-align: left; }
+
 </style>
 
 <!-- Game Header -->
@@ -443,7 +508,7 @@
             </li>
             {% endif %}
 
-            {% if opponent_shots and opponent_shots|length > 0 %}
+            {% if (opponent_shots and opponent_shots|length > 0) or (opponent_shooting and opponent_shooting.has_data) %}
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="opponent-shots-tab" data-bs-toggle="pill" data-bs-target="#opponent-shots" type="button" role="tab">
                     <i class="fas fa-shield-alt me-2"></i>Opponent Shots
@@ -1462,12 +1527,14 @@
         </div>
         {% endif %}
 
-        <!-- Tab 6: Opponent Shot Chart -->
-        {% if opponent_shots and opponent_shots|length > 0 %}
+        <!-- Tab 6: Opponent Shot Profile -->
+        {% if (opponent_shots and opponent_shots|length > 0) or (opponent_shooting and opponent_shooting.has_data) %}
         <div class="tab-pane fade" id="opponent-shots" role="tabpanel">
+            {% set opp = opponent_shooting|default(None) %}
+            {% set team_prof = team_shooting|default(None) %}
             <div class="text-center py-3">
-                <h6 class="text-uppercase text-muted fw-bold mb-3">Opponent Shot Chart - {{ game.opponent }}</h6>
-                
+                <h6 class="text-uppercase text-muted fw-bold mb-3">Opponent Shot Chart &mdash; {{ game.opponent }}</h6>
+                {% if opponent_shots and opponent_shots|length > 0 %}
                 <div class="shot-chart-wrapper">
                     <!-- Half Court SVG Background -->
                     <svg viewBox="0 0 500 470" preserveAspectRatio="xMidYMid meet" style="width:100%; height:auto; background-color: #d2b48c; display: block;">
@@ -1509,54 +1576,233 @@
                     {% set opp_missed = opponent_shots|selectattr('result', 'equalto', 'missed')|list %}
                     <span class="badge bg-warning text-dark">● Opponent Makes ({{ opp_made|length }})</span>
                     <span class="badge bg-danger">○ Opponent Misses ({{ opp_missed|length }})</span>
+                    {% if opp and opp.has_data %}
+                    <span class="badge bg-secondary">Located {{ opp.located }} / {{ opp.fga }} FGA</span>
+                    {% endif %}
+                </div>
+                {% else %}
+                <div class="alert alert-light border small mb-0 mx-auto" style="max-width: 620px;">
+                    No located opponent shots tracked for this game &mdash; efficiency and zone metrics below still reflect tracked opponent events.
+                </div>
+                {% endif %}
+            </div>
+
+            {% if opp and opp.has_data %}
+            <div class="stat-card mt-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-baseline mb-3 gap-2">
+                    <h6 class="text-uppercase text-muted mb-0 fw-bold letter-spacing-1">Opponent Shooting Efficiency</h6>
+                    <span class="small text-muted">Tracked from opponent shot &amp; FT events &middot; {{ opp.points }} of {{ game.opponent_score }} final points tracked</span>
+                </div>
+                <div class="row g-3 text-center">
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value text-warning">{{ opp.points }}</div>
+                            <div class="label">Tracked PTS</div>
+                            <div class="sub">of {{ game.opponent_score }} final</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ "%.1f"|format(opp.fg_pct) }}%</div>
+                            <div class="label">FG%</div>
+                            <div class="sub">{{ opp.fgm }}-{{ opp.fga }}</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ "%.1f"|format(opp.two_pct) }}%</div>
+                            <div class="label">2PT%</div>
+                            <div class="sub">{{ opp.two_made }}-{{ opp.two_att }}</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ "%.1f"|format(opp.tp_pct) }}%</div>
+                            <div class="label">3PT%</div>
+                            <div class="sub">{{ opp.tpm }}-{{ opp.tpa }}</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ "%.1f"|format(opp.ft_pct) }}%</div>
+                            <div class="label">FT%</div>
+                            <div class="sub">{{ opp.ftm }}-{{ opp.fta }}</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ "%.1f"|format(opp.efg_pct) }}%</div>
+                            <div class="label">eFG%</div>
+                            <div class="sub">(FGM + 0.5&times;3PM)/FGA</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ "%.1f"|format(opp.ts_pct) }}%</div>
+                            <div class="label">TS%</div>
+                            <div class="sub">PTS / 2(FGA + 0.44 FTA)</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ "%.2f"|format(opp.pps) }}</div>
+                            <div class="label">PPS</div>
+                            <div class="sub">points / FGA</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ "%.1f"|format(opp.three_pt_rate_pct) }}%</div>
+                            <div class="label">3PA Rate</div>
+                            <div class="sub">3PA / FGA</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ "%.1f"|format(opp.ft_rate_pct) }}%</div>
+                            <div class="label">FTA Rate</div>
+                            <div class="sub">FTA / FGA</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ opp.located }}</div>
+                            <div class="label">Located FGA</div>
+                            <div class="sub">of {{ opp.fga }} tracked FGA</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="opp-kpi">
+                            <div class="value">{{ "%.1f"|format(team_prof.ts_pct if team_prof else 0) }}%</div>
+                            <div class="label">Our TS%</div>
+                            <div class="sub">side-by-side check</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="small text-muted mt-3">
+                    eFG% = (FGM + 0.5 &times; 3PM) / FGA &middot; TS% = PTS / (2 &times; (FGA + 0.44 &times; FTA)) &middot; PPS = PTS / FGA.
+                    Unlocated attempts count in efficiency metrics but not in the zone rows below.
+                </div>
+            </div>
+
+            <div class="row g-4 mt-1">
+                <div class="col-lg-7">
+                    <div class="stat-card">
+                        <h6 class="text-uppercase text-muted mb-3 fw-bold letter-spacing-1">Shot Zones &mdash; Us vs {{ game.opponent }}</h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm zone-compare-table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Zone</th>
+                                        <th class="text-center">Our M/A</th>
+                                        <th class="text-center">Our FG%</th>
+                                        <th class="text-center">Opp M/A</th>
+                                        <th class="text-center">Opp FG%</th>
+                                        <th class="text-center">Opp PPS</th>
+                                        <th class="text-center">Edge</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for zone in ['paint', 'mid', '3pt'] %}
+                                    {% set uz = team_prof.zones[zone] if team_prof and team_prof.zones else {'made': 0, 'att': 0, 'fg_pct': 0} %}
+                                    {% set tz = opp.zones[zone] %}
+                                    <tr>
+                                        <td class="fw-bold">{{ tz.label }}</td>
+                                        <td class="text-center">{{ uz.made }}/{{ uz.att }}</td>
+                                        <td class="text-center">{{ "%.1f"|format(uz.fg_pct) }}%</td>
+                                        <td class="text-center fw-bold">{{ tz.made }}/{{ tz.att }}</td>
+                                        <td class="text-center fw-bold">{{ "%.1f"|format(tz.fg_pct) }}%</td>
+                                        <td class="text-center">{{ "%.2f"|format(tz.pps) }}</td>
+                                        <td class="text-center">
+                                            {% if uz.att and tz.att %}
+                                                {% if uz.fg_pct > tz.fg_pct %}
+                                                <span class="text-success fw-bold">▲ +{{ (uz.fg_pct - tz.fg_pct)|round(0)|int }}% us</span>
+                                                {% elif uz.fg_pct < tz.fg_pct %}
+                                                <span class="text-danger fw-bold">▼ +{{ (tz.fg_pct - uz.fg_pct)|round(0)|int }}% them</span>
+                                                {% else %}
+                                                <span class="text-muted">— even</span>
+                                                {% endif %}
+                                            {% else %}
+                                            <span class="text-muted">—</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="small text-muted mt-2">
+                            Located attempts only (paint = key, mid-range = inside arc, 3PT = outside arc).
+                            {% if team_prof and not team_prof.has_located %}Our located shot data is unavailable for this game.{% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="stat-card">
+                        <h6 class="text-uppercase text-muted mb-3 fw-bold letter-spacing-1">Opponent Shot Diet</h6>
+                        <div class="opp-diet-track">
+                            {% for zone, color, txt in [('paint', '#2c3e50', '#ffffff'), ('mid', '#f59e0b', '#1a202c'), ('3pt', '#cbd5e0', '#1a202c')] %}
+                            {% set z = opp.zones[zone] %}
+                            {% if z.share > 0 %}
+                            <div class="opp-diet-seg" style="width: {{ z.share }}%; background: {{ color }}; color: {{ txt }};">{{ z.share|round(0)|int }}%</div>
+                            {% endif %}
+                            {% endfor %}
+                        </div>
+                        <div class="opp-diet-legend">
+                            {% for zone, color in [('paint', '#2c3e50'), ('mid', '#f59e0b'), ('3pt', '#cbd5e0')] %}
+                            {% set z = opp.zones[zone] %}
+                            <span>
+                                <span class="opp-diet-swatch" style="background: {{ color }};"></span>
+                                {{ z.label }} {{ z.made }}/{{ z.att }} ({{ "%.1f"|format(z.fg_pct) }}%)
+                            </span>
+                            {% endfor %}
+                        </div>
+                        {% if opp.located < opp.fga %}
+                        <div class="small text-muted mt-2">{{ opp.fga - opp.located }} unlocated FGA are not shown in the bar.</div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
 
             <div class="stat-card mt-4">
-                <h6 class="text-uppercase text-muted mb-3 fw-bold letter-spacing-1">Opponent Shot Summary</h6>
-                {% set opp_made = opponent_shots|selectattr('result', 'equalto', 'made')|list %}
-                {% set opp_missed = opponent_shots|selectattr('result', 'equalto', 'missed')|list %}
-                {% set opp_total_pts = opponent_shots|sum(attribute='points')|default(0) %}
-                {% set opp_located = opponent_shots|length %}
-                <div class="row text-center">
-                    <div class="col-md-2">
-                        <div class="h3 mb-0 fw-bold text-warning">{{ opp_made|length }}</div>
-                        <div class="small text-muted">Makes</div>
-                    </div>
-                    <div class="col-md-2">
-                        <div class="h3 mb-0 fw-bold text-danger">{{ opp_missed|length }}</div>
-                        <div class="small text-muted">Misses</div>
-                    </div>
-                    <div class="col-md-2">
-                        <div class="h3 mb-0 fw-bold">{{ opp_located }}</div>
-                        <div class="small text-muted">Located Shots</div>
-                    </div>
-                    <div class="col-md-2">
-                        <div class="h3 mb-0 fw-bold text-warning">{{ opp_total_pts }}</div>
-                        <div class="small text-muted">Points</div>
-                    </div>
-                    {% set q1_shots = opponent_shots|selectattr('quarter', 'equalto', 1)|list %}
-                    {% set q2_shots = opponent_shots|selectattr('quarter', 'equalto', 2)|list %}
-                    {% set q3_shots = opponent_shots|selectattr('quarter', 'equalto', 3)|list %}
-                    {% set q4_shots = opponent_shots|selectattr('quarter', 'equalto', 4)|list %}
-                    <div class="col-md-2">
-                        <div class="h4 mb-0 fw-bold">{{ q1_shots|length }}</div>
-                        <div class="small text-muted">Q1</div>
-                    </div>
-                    <div class="col-md-2">
-                        <div class="h4 mb-0 fw-bold">{{ q2_shots|length }}</div>
-                        <div class="small text-muted">Q2</div>
-                    </div>
-                    <div class="col-md-2">
-                        <div class="h4 mb-0 fw-bold">{{ q3_shots|length }}</div>
-                        <div class="small text-muted">Q3</div>
-                    </div>
-                    <div class="col-md-2">
-                        <div class="h4 mb-0 fw-bold">{{ q4_shots|length }}</div>
-                        <div class="small text-muted">Q4</div>
-                    </div>
+                <h6 class="text-uppercase text-muted mb-3 fw-bold letter-spacing-1">Opponent Quarter Breakdown</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Quarter</th>
+                                <th class="text-center">PTS</th>
+                                <th class="text-center">FG</th>
+                                <th class="text-center">FG%</th>
+                                <th class="text-center">2PT</th>
+                                <th class="text-center">3PT</th>
+                                <th class="text-center">3PT%</th>
+                                <th class="text-center">FT</th>
+                                <th class="text-center">FT%</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for q in opp.quarter_rows %}
+                            {% set two_m = q.fgm - q.tpm %}
+                            {% set two_a = q.fga - q.tpa %}
+                            <tr>
+                                <td class="fw-bold">{{ q.label }}</td>
+                                <td class="text-center fw-bold">{{ q.points }}</td>
+                                <td class="text-center">{{ q.fgm }}-{{ q.fga }}</td>
+                                <td class="text-center">{{ "%.1f"|format(q.fg_pct) }}%</td>
+                                <td class="text-center">{{ two_m }}-{{ two_a }}</td>
+                                <td class="text-center">{{ q.tpm }}-{{ q.tpa }}</td>
+                                <td class="text-center">{{ "%.1f"|format(q.tp_pct) }}%</td>
+                                <td class="text-center">{{ q.ftm }}-{{ q.fta }}</td>
+                                <td class="text-center">{{ "%.1f"|format(q.ft_pct) }}%</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
+                <div class="small text-muted mt-2">Quarter shooting and points are derived from tracked opponent shot/FT events.</div>
             </div>
+            {% endif %}
         </div>
         {% endif %}
 

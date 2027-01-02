@@ -400,6 +400,25 @@
             .chart-container { text-align: center; margin-bottom: 10px; }
             .chart-container img { max-width: 100%; height: auto; }
             .small-note { color: #718096; font-size: 9px; margin-top: 4px; }
+            .shot-col-label {
+                font-size: 11px; font-weight: 700; color: #2c3e50;
+                margin-bottom: 4px; padding-bottom: 2px; border-bottom: 1px solid #cbd5e0;
+            }
+            .shot-col-label.opp { color: #c05621; border-color: #f6ad55; }
+            .diet-row { display: flex; align-items: center; margin-bottom: 5px; }
+            .diet-label {
+                flex: 0 0 50px; width: 50px; font-size: 9px;
+                font-weight: 700; color: #4a5568;
+            }
+            .diet-track {
+                flex: 1; display: flex; height: 14px;
+                background: #f1f5f9; border-radius: 3px; overflow: hidden;
+            }
+            .diet-seg {
+                height: 14px; line-height: 14px; text-align: center;
+                font-size: 8px; font-weight: 700; overflow: hidden; white-space: nowrap;
+            }
+            .diet-legend { font-size: 8px; color: #718096; margin-top: 2px; }
 
             /* Glossary */
             .glossary-item {
@@ -1143,16 +1162,152 @@
             <div class="header-right">Page 2/5</div>
         </div>
 
-        <div class="section-title">Shot Chart</div>
-        {% if shot_chart %}
-        <div class="chart-container">
-            <img
-                src="data:image/jpeg;base64,{{ shot_chart }}"
-                alt="Team shot chart"
-            />
+        <div class="section-title">Shot Charts</div>
+        <div class="row">
+            <div class="col">
+                <div class="shot-col-label">Team</div>
+                {% if shot_chart %}
+                <div class="chart-container">
+                    <img src="data:image/jpeg;base64,{{ shot_chart }}" alt="Team shot chart" />
+                </div>
+                {% else %}
+                <div class="small-note">No team shot chart data available.</div>
+                {% endif %}
+            </div>
+            <div class="col">
+                <div class="shot-col-label opp">Opponent &mdash; {{ game.opponent }}</div>
+                {% if opponent_shot_chart %}
+                <div class="chart-container">
+                    <img src="data:image/jpeg;base64,{{ opponent_shot_chart }}" alt="Opponent shot chart" />
+                </div>
+                {% else %}
+                <div class="small-note">No located opponent shot chart data available.</div>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if opponent_shooting and opponent_shooting.has_data %}
+        <div class="section-title">Opponent Shot Profile</div>
+        <div class="row">
+            <div class="col">
+                <table style="margin: 0">
+                    <thead>
+                        <tr>
+                            <th class="text-left">Shooting</th>
+                            <th>Team</th>
+                            <th>Opponent</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="text-left">FG</td>
+                            <td>{{ team_shooting.fgm }}/{{ team_shooting.fga }} ({{ "%.1f"|format(team_shooting.fg_pct) }}%)</td>
+                            <td>{{ opponent_shooting.fgm }}/{{ opponent_shooting.fga }} ({{ "%.1f"|format(opponent_shooting.fg_pct) }}%)</td>
+                        </tr>
+                        <tr>
+                            <td class="text-left">2PT</td>
+                            <td>{{ team_shooting.two_made }}/{{ team_shooting.two_att }} ({{ "%.1f"|format(team_shooting.two_pct) }}%)</td>
+                            <td>{{ opponent_shooting.two_made }}/{{ opponent_shooting.two_att }} ({{ "%.1f"|format(opponent_shooting.two_pct) }}%)</td>
+                        </tr>
+                        <tr>
+                            <td class="text-left">3PT</td>
+                            <td>{{ team_shooting.tpm }}/{{ team_shooting.tpa }} ({{ "%.1f"|format(team_shooting.tp_pct) }}%)</td>
+                            <td>{{ opponent_shooting.tpm }}/{{ opponent_shooting.tpa }} ({{ "%.1f"|format(opponent_shooting.tp_pct) }}%)</td>
+                        </tr>
+                        <tr>
+                            <td class="text-left">FT</td>
+                            <td>{{ team_shooting.ftm }}/{{ team_shooting.fta }} ({{ "%.1f"|format(team_shooting.ft_pct) }}%)</td>
+                            <td>{{ opponent_shooting.ftm }}/{{ opponent_shooting.fta }} ({{ "%.1f"|format(opponent_shooting.ft_pct) }}%)</td>
+                        </tr>
+                        <tr>
+                            <td class="text-left">eFG%</td>
+                            <td><strong>{{ "%.1f"|format(team_shooting.efg_pct) }}%</strong></td>
+                            <td><strong>{{ "%.1f"|format(opponent_shooting.efg_pct) }}%</strong></td>
+                        </tr>
+                        <tr>
+                            <td class="text-left">TS%</td>
+                            <td><strong>{{ "%.1f"|format(team_shooting.ts_pct) }}%</strong></td>
+                            <td><strong>{{ "%.1f"|format(opponent_shooting.ts_pct) }}%</strong></td>
+                        </tr>
+                        <tr>
+                            <td class="text-left">PPS</td>
+                            <td>{{ "%.2f"|format(team_shooting.pps) }}</td>
+                            <td>{{ "%.2f"|format(opponent_shooting.pps) }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-left">Tracked points</td>
+                            <td>{{ team_stats.points }}</td>
+                            <td>{{ opponent_shooting.points }} <span style="color:#718096;font-size:8px">({{ game.opponent_score }} final)</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="col">
+                <table style="margin: 0">
+                    <thead>
+                        <tr>
+                            <th class="text-left">Zone</th>
+                            <th>Team M/A</th>
+                            <th>Team%</th>
+                            <th>Opp M/A</th>
+                            <th>Opp%</th>
+                            <th>Opp PPS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for zone in opponent_shooting.zone_rows %}
+                        {% set uz = team_shooting.zones[zone.zone] %}
+                        <tr>
+                            <td class="text-left">{{ zone.label }}</td>
+                            <td>{{ uz.made }}/{{ uz.att }}</td>
+                            <td>{{ "%.1f"|format(uz.fg_pct) }}%</td>
+                            <td>{{ zone.made }}/{{ zone.att }}</td>
+                            <td>{{ "%.1f"|format(zone.fg_pct) }}%</td>
+                            <td>{{ "%.2f"|format(zone.pps) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <div class="small-note">Located attempts only (paint = key, mid-range = inside arc, 3PT = outside arc).</div>
+                <div style="margin-top: 6px">
+                    <div style="font-size: 9px; font-weight: 700; color: #4a5568; margin-bottom: 3px;">Shot diet — share of attempts</div>
+                    <table style="margin: 0; font-size: 8px;">
+                        <thead>
+                            <tr>
+                                <th class="text-left">Team</th>
+                                <th>Paint</th>
+                                <th>Mid-range</th>
+                                <th>3PT</th>
+                                <th>Unlocated</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for label, line in [('Team', team_shooting), ('Opponent', opponent_shooting)] %}
+                            {% set located_share = line.zones.paint.share + line.zones.mid.share + line.zones['3pt'].share %}
+                            {% set unlocated_share = [100 - located_share, 0]|max %}
+                            <tr>
+                                <td class="text-left">{{ label }}</td>
+                                <td style="background: #2c3e50; color: #fff;">{{ line.zones.paint.share|round(1) }}%</td>
+                                <td style="background: #f59e0b; color: #1a202c;">{{ line.zones.mid.share|round(1) }}%</td>
+                                <td style="background: #cbd5e0; color: #1a202c;">{{ line.zones['3pt'].share|round(1) }}%</td>
+                                <td style="background: #f1f5f9; color: #64748b;">{{ unlocated_share|round(1) }}%</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    <div class="diet-legend">
+                        Shares are of tracked FGA; unlocated attempts have no zone.
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="small-note">
+            Opponent metrics are computed from tracked opponent shot/FT events
+            ({{ opponent_shooting.located }} located of {{ opponent_shooting.fga }} FGA; {{ opponent_shooting.fta }} FTA).
+            eFG% = (FGM + 0.5 &times; 3PM) / FGA; TS% = PTS / (2 &times; (FGA + 0.44 &times; FTA)); PPS = PTS / FGA.
         </div>
         {% else %}
-        <div class="small-note">No shot chart data available.</div>
+        <div class="small-note">No tracked opponent shot events for this game.</div>
         {% endif %}
         
         <div class="table-container">
