@@ -55,6 +55,21 @@ class TestPostEvent:
         assert shots[0].shot_type == "2pt"
         assert shots[0].result == "made"
         assert shots[0].points == 2
+        assert shots[0].team == "HOME"
+
+    @pytest.mark.integration
+    def test_away_shot_records_team_side(self, auth_client, sample_game):
+        resp = auth_client.post(
+            "/api/live-v2/events",
+            json=_shot_payload(
+                sample_game.id,
+                team="away",
+                client_event_id="v2-test-away",
+            ),
+        )
+        assert resp.status_code == 201
+        shot = ShotEvent.query.filter_by(game_id=sample_game.id).one()
+        assert shot.team == "AWAY"
 
     @pytest.mark.integration
     def test_non_shot_persists_game_event_only(self, auth_client, sample_game):

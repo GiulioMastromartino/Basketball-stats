@@ -693,10 +693,16 @@
                 {% endfor %}
             </tbody>
         </table>
-        {% else %}
+        {% elif opponent_tracked.zone_profile.has_data %}
         <div class="team-note">
             <strong>Team-level tracking only</strong> &mdash; opponent attempts were logged without player names,
             so the team zone profile and shot map are available, but individual opponent player flags need
+            v2 AWAY player events or a named <code>OPP_SCORE</code>.
+        </div>
+        {% else %}
+        <div class="team-note">
+            <strong>Team-level tracking only</strong> &mdash; opponent events were logged without player names or
+            located shots, so no team zone profile or shot map is available; individual opponent player flags need
             v2 AWAY player events or a named <code>OPP_SCORE</code>.
         </div>
         {% endif %}
@@ -947,7 +953,7 @@
                 </div>
                 <div class="header-right">
                     <div>Generated: {{ generated_at }}</div>
-                    <div>Local DB shot coordinates · last {{ limit }} team game{% if limit != 1 %}s{% endif %}</div>
+                    <div>Local DB shot coordinates · our: last {{ limit }} team game{% if limit != 1 %}s{% endif %} · opponent: last {{ limit }} game{% if limit != 1 %}s{% endif %} vs {{ opponent }}</div>
                 </div>
             </div>
             <div class="map-legend">

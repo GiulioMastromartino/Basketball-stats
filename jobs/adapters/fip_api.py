@@ -67,7 +67,13 @@ def fetch_standings(comitato: str, campionato: str, fase: str = "1",
     except Exception as exc:
         raise RuntimeError(f"FIP standings fetch failed: {exc}") from exc
     if not isinstance(payload, list):
-        return []
+        # An error object / changed response shape is not an empty table.
+        # Raise so callers keep the last good standings snapshot instead of
+        # replacing it with nothing.
+        raise RuntimeError(
+            "FIP standings response was not a list: "
+            f"{type(payload).__name__}"
+        )
     rows = []
     for index, row in enumerate(payload, start=1):
         if not isinstance(row, dict):

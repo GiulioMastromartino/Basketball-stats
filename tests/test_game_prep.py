@@ -3,6 +3,7 @@
 import json
 from urllib.parse import quote
 
+import pytest
 from flask import render_template
 
 from core import external_store
@@ -140,6 +141,21 @@ def _seed_our_roster(db_session, team_id):
             x_loc=250.0,
             y_loc=430.0,
             quarter=1,
+        )
+    )
+    # Same-name opponent shot must be excluded by side, not just player name.
+    db_session.add(
+        ShotEvent(
+            game_id=games[0].id,
+            player_name="Complete Guard",
+            shot_type="3pt",
+            result="made",
+            points=3,
+            x_loc=100.0,
+            y_loc=210.0,
+            zone="Corner_3",
+            quarter=1,
+            team="AWAY",
         )
     )
     # Free throws never belong in field-goal attempts/zone maps even if a
@@ -434,6 +450,8 @@ def test_shot_maps_opponent_only_layout(app, db_session, default_team,
     assert "Opponent Player Shot Maps" in html
     assert "Our Player Shot Maps" not in html
     assert 'class="shot-maps-page"' in html
+    assert "our: last 10 team games" in html
+    assert "opponent: last 10 games vs Opp Only" in html
 
 
 def test_shot_maps_opponent_team_level_only_layout(app, db_session,
@@ -516,6 +534,59 @@ def test_legacy_numeric_detail_counts_as_made_attempt(db_session, default_team,
     assert zone["attempts"] == 1
     assert zone["makes"] == 1
     assert zone["rows"][0]["zone"] == "Rim"
+
+
+def test_legacy_python_repr_detail_counts_as_made_attempt(
+        db_session, default_team, tmp_path, monkeypatch):
+    monkeypatch.setenv("EXT_CACHE_PATH", str(tmp_path / "missing.db"))
+    game = _make_game(db_session, default_team.id, opponent="Legacy Repr")
+    db_session.add_all([
+        GameEvent(
+            game_id=game.id, event_type="OPP_SCORE",
+            detail=(
+                "{'points': 2, 'shot_type': '2pt', 'result': 'made', "
+                "'x_loc': 250, 'y_loc': 50}"
+            ),
+            quarter=1, x_loc=250, y_loc=50,
+        ),
+        # Malformed/non-JSON legacy detail must be ignored, not crash.
+        GameEvent(
+            game_id=game.id, event_type="OPP_SCORE",
+            detail="{not valid python or json",
+            quarter=1, x_loc=None, y_loc=None,
+        ),
+    ])
+    db_session.commit()
+
+    ctx = build_game_prep("Legacy Repr", default_team.id, limit=10)
+    zone = ctx["opponent_tracked"]["zone_profile"]
+    assert zone["attempts"] == 1
+    assert zone["makes"] == 1
+    assert zone["rows"][0]["zone"] == "Rim"
+
+
+def test_team_level_note_gated_on_located_shots(
+        app, db_session, default_team, tmp_path, monkeypatch):
+    monkeypatch.setenv("EXT_CACHE_PATH", str(tmp_path / "missing.db"))
+    game = _make_game(db_session, default_team.id, opponent="No Coords")
+    db_session.add(GameEvent(
+        game_id=game.id, event_type="OPP_SCORE",
+        detail=json.dumps({"points": 2, "shot_type": "2pt", "result": "made"}),
+        quarter=1, x_loc=None, y_loc=None,
+    ))
+    db_session.commit()
+
+    ctx = build_game_prep("No Coords", default_team.id, limit=10)
+    tracked = ctx["opponent_tracked"]
+    assert tracked["has_data"] is True
+    assert tracked["has_player_data"] is False
+    assert tracked["zone_profile"]["has_data"] is False
+
+    with app.test_request_context():
+        html = render_template("game_prep_pdf.html", **ctx)
+    assert "insufficient data" in html
+    assert "team zone profile and shot map are available" not in html
+    assert "no team zone profile or shot map is available" in html
 
 
 def test_shot_map_skips_free_throws():
@@ -697,3 +768,70 @@ def test_fip_fetch_standings_maps_official_rows(monkeypatch):
         {"pos": 2, "team": "Team B", "pts": 16, "g": 11, "w": 8,
          "l": 3, "pf": 830, "ps": 758},
     ]
+
+
+def test_fip_fetch_standings_rejects_non_list_payload(monkeypatch):
+    from jobs.adapters import fip_api
+
+    monkeypatch.setattr(
+        fip_api, "_get_url",
+        lambda url, timeout=25: {"errore": "payload changed"},
+    )
+    with pytest.raises(RuntimeError, match="not a list"):
+        fip_api.fetch_standings("RLO", "1DM", "1", "85405", sesso="M")
+
+
+def test_fip_fetch_standings_allows_explicit_empty_list(monkeypatch):
+    from jobs.adapters import fip_api
+
+    monkeypatch.setattr(fip_api, "_get_url", lambda url, timeout=25: [])
+    assert fip_api.fetch_standings("RLO", "1DM", "1", "85405", sesso="M") == []
+
+
+def test_fip_sync_keeps_standings_on_malformed_payload(
+        app, db_session, default_team, tmp_path, monkeypatch):
+    from core.models import TrackedChampionship
+    from jobs import championship_sync
+    from jobs.adapters import fip_api
+    import web
+
+    cache = tmp_path / "ext.db"
+    monkeypatch.setenv("EXT_CACHE_PATH", str(cache))
+    monkeypatch.setattr(web, "create_app", lambda *a, **k: app)
+    conn = external_store.connect(str(cache))
+    try:
+        champ_id = external_store.upsert_championship(
+            conn, provider="fip_api", comitato="RLO",
+            campionato="1DM", fase="1", girone="85405",
+            season="2026/2027", display_name="FIP DR3 H",
+        )
+        external_store.replace_standings(conn, champ_id, [
+            {"pos": 1, "team": "Team A", "pts": 2, "g": 1, "w": 1,
+             "l": 0, "pf": 70, "ps": 60},
+        ])
+    finally:
+        conn.close()
+
+    db_session.add(TrackedChampionship(
+        team_id=default_team.id, provider="fip_api", comitato_codice="RLO",
+        codice_campionato="1DM", codice_fase="1", codice_girone="85405",
+        season_label="2026/2027", display_name="FIP DR3 H", active=True,
+    ))
+    db_session.commit()
+
+    monkeypatch.setattr(fip_api, "fetch_games", lambda *a, **k: [])
+    monkeypatch.setattr(
+        fip_api, "fetch_standings",
+        lambda *a, **k: (_ for _ in ()).throw(
+            RuntimeError("FIP standings response was not a list: dict")
+        ),
+    )
+    summary = championship_sync.sync_once()
+    assert summary["championships"] == 1
+
+    conn = external_store.connect(str(cache))
+    try:
+        standings = external_store.get_standings(conn, champ_id)
+    finally:
+        conn.close()
+    assert [row["team"] for row in standings] == ["Team A"]

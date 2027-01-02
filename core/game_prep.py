@@ -364,8 +364,12 @@ def _collect_our_profiles(team_id, limit):
     )
     for shot in shots:
         player_name = (shot.player_name or "").strip()
-        # ShotEvent has no team column; only count shots of our profiled
-        # players so tracked opponent shots cannot leak into our profile.
+        # live-v2 stores both sides as ShotEvent rows with an explicit team;
+        # exclude opponent-side shots even if an opponent shares a name with
+        # one of our players. NULL team = legacy our-team shot.
+        shot_team = (getattr(shot, "team", "") or "").strip().upper()
+        if shot_team in _OPP_TEAM_TAGS:
+            continue
         if player_name not in our_names:
             continue
         if (shot.shot_type or "").strip().lower() == "ft":

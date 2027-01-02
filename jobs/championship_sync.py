@@ -73,6 +73,11 @@ def sync_once() -> dict:
                                 item.codice_campionato,
                                 item.codice_fase, item.codice_girone,
                                 sesso=getattr(item, "sesso", None) or "M")
+                            # FIP's JSON classifica endpoint is authoritative:
+                            # an explicit empty list means the girone has no
+                            # standings (clear the snapshot). Malformed shapes
+                            # raise in fetch_standings and leave the previous
+                            # snapshot untouched.
                             refresh_standings = True
                         except Exception as exc:
                             logger.warning(
@@ -87,6 +92,9 @@ def sync_once() -> dict:
                         championship=item.codice_campionato or "DR4",
                         season=season_year or "2026",
                         girone=item.codice_girone or "M")
+                    # Unlike FIP's JSON endpoint, Playbasket standings come
+                    # from an HTML scrape where an empty table can mean a
+                    # transient/missing page; only replace when rows parse.
                     refresh_standings = bool(standings)
                 champ_id = store.upsert_championship(
                     conn, provider=item.provider,
