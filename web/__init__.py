@@ -175,7 +175,13 @@ def create_app(config_name: str = None) -> Flask:
         # far more often than the per-IP default (50/hour). Exempt them so
         # container healthchecks and Prometheus scrapes never get a 429.
         if not disable_auth:
-            limiter.exempt(app.view_functions["prometheus_metrics"])
+            # prometheus_flask_exporter intentionally skips registering this
+            # endpoint under Flask's reloader (DEBUG) unless DEBUG_METRICS is
+            # set, so the view function may not exist. Only exempt it when
+            # the endpoint was actually registered.
+            metrics_view = app.view_functions.get("prometheus_metrics")
+            if metrics_view is not None:
+                limiter.exempt(metrics_view)
 
     # Request diagnostics middleware
     @app.before_request
