@@ -1271,21 +1271,32 @@
                 <div class="small-note">Located attempts only (paint = key, mid-range = inside arc, 3PT = outside arc).</div>
                 <div style="margin-top: 6px">
                     <div style="font-size: 9px; font-weight: 700; color: #4a5568; margin-bottom: 3px;">Shot diet — share of attempts</div>
-                    {% for label, line in [('Team', team_shooting), ('Opp', opponent_shooting)] %}
-                    <div class="diet-row">
-                        <span class="diet-label">{{ label }}</span>
-                        <span class="diet-track">
-                            {% for zone, color, txt in [('paint', '#2c3e50', '#ffffff'), ('mid', '#f59e0b', '#1a202c'), ('3pt', '#cbd5e0', '#1a202c')] %}
-                            {% set z = line.zones[zone] %}
-                            {% if z.share > 0 %}
-                            <span class="diet-seg" style="width: {{ z.share }}%; background: {{ color }}; color: {{ txt }};">{{ z.share|round(0)|int }}%</span>
-                            {% endif %}
+                    <table style="margin: 0; font-size: 8px;">
+                        <thead>
+                            <tr>
+                                <th class="text-left">Team</th>
+                                <th>Paint</th>
+                                <th>Mid-range</th>
+                                <th>3PT</th>
+                                <th>Unlocated</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for label, line in [('Team', team_shooting), ('Opponent', opponent_shooting)] %}
+                            {% set located_share = line.zones.paint.share + line.zones.mid.share + line.zones['3pt'].share %}
+                            {% set unlocated_share = [100 - located_share, 0]|max %}
+                            <tr>
+                                <td class="text-left">{{ label }}</td>
+                                <td style="background: #2c3e50; color: #fff;">{{ line.zones.paint.share|round(1) }}%</td>
+                                <td style="background: #f59e0b; color: #1a202c;">{{ line.zones.mid.share|round(1) }}%</td>
+                                <td style="background: #cbd5e0; color: #1a202c;">{{ line.zones['3pt'].share|round(1) }}%</td>
+                                <td style="background: #f1f5f9; color: #64748b;">{{ unlocated_share|round(1) }}%</td>
+                            </tr>
                             {% endfor %}
-                        </span>
-                    </div>
-                    {% endfor %}
+                        </tbody>
+                    </table>
                     <div class="diet-legend">
-                        Paint (dark) &middot; Mid-range (amber) &middot; 3PT (grey) &middot; blank = unlocated attempts
+                        Shares are of tracked FGA; unlocated attempts have no zone.
                     </div>
                 </div>
             </div>
