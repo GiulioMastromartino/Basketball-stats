@@ -465,7 +465,7 @@
             <div class="row">
                 <div class="col-md-7 mb-4">
                     <h4>Seasons</h4>
-                    <p class="text-muted small">Scope games, stats and reports to a season. Games are auto-assigned by date; new games default to the active season.</p>
+                    <p class="text-muted small">Scope games, stats and reports to a season by date range (separate from the per-game “Season / Friendly / Playoff” type filter). Games are auto-assigned by date; new games default to the active season.</p>
                     <div class="table-responsive">
                     <table class="table table-striped">
                         <thead>
@@ -505,7 +505,7 @@
                     <form method="POST" action="{{ url_for('main.create_season') }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                         <div class="mb-2">
-                            <label class="form-label">Name (e.g. 2025/26)</label>
+                            <label class="form-label">Name (e.g. 2025/2026)</label>
                             <input type="text" class="form-control" name="name" required maxlength="50"/>
                         </div>
                         <div class="row">

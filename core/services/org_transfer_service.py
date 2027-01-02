@@ -549,6 +549,16 @@ def _import_team(org, raw_team, warnings):
             },
         )
         season_map[_old_id(row, "season")] = season
+    imported_seasons = list(season_map.values())
+    if imported_seasons:
+        active = [s for s in imported_seasons if s.is_active]
+        keep = (
+            max(active, key=lambda s: (s.start_date or "", s.id or 0))
+            if active else
+            max(imported_seasons, key=lambda s: (s.start_date or "", s.id or 0))
+        )
+        for s in imported_seasons:
+            s.is_active = s is keep
     db.session.flush()
 
     # Players. Player.name is globally unique, so clashes get a suffix.

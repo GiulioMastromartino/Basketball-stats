@@ -582,7 +582,8 @@ class AdvancedPDFReports:
 
     @staticmethod
     def generate_player_scouting_card(
-        player_name: str, game_type: str = "ALL", team_id: Optional[int] = None
+        player_name: str, game_type: str = "ALL", team_id: Optional[int] = None,
+        season_id=None,
     ) -> tuple:
         """
         Generate a player scouting card with:
@@ -590,14 +591,21 @@ class AdvancedPDFReports:
         - Hot Zones color-coded
         - Advanced metrics
 
-        When ``team_id`` is provided only that team's games are included.
+        When ``team_id`` / ``season_id`` are provided only that scope's
+        games are included.
 
         Returns:
             Tuple of (filename, pdf_bytes)
         """
+        season_scoped = season_id not in (None, "ALL")
+        if season_scoped:
+            try:
+                season_id = int(season_id)
+            except (TypeError, ValueError):
+                season_scoped = False
         # Get player stats
         stats = AnalyticsEngine.get_player_season_stats(
-            player_name, game_type, team_id=team_id
+            player_name, game_type, team_id=team_id, season_id=season_id
         )
 
         if not stats:
@@ -606,13 +614,15 @@ class AdvancedPDFReports:
         game_query = Game.query.order_by(Game.sort_date.asc())
         if team_id is not None:
             game_query = game_query.filter(Game.team_id == team_id)
+        if season_scoped:
+            game_query = game_query.filter(Game.season_id == season_id)
         game_query = AdvancedPDFReports._filter_games_by_type(game_query, game_type)
         games = game_query.all()
         game_ids = [g.id for g in games]
 
         # Get shot data
         shots_query = ShotEvent.query.filter(ShotEvent.player_name == player_name)
-        if team_id is not None:
+        if team_id is not None or season_scoped:
             shots_query = shots_query.filter(ShotEvent.game_id.in_(game_ids))
         elif game_ids:
             shots_query = shots_query.filter(ShotEvent.game_id.in_(game_ids))
@@ -631,7 +641,11 @@ class AdvancedPDFReports:
         # Calculate shot quality
         shot_quality = AdvancedPlayerStats.calculate_shot_quality_score(shot_data)
 
-        scoped_game_ids = game_ids if (game_ids or team_id is not None) else None
+        scoped_game_ids = (
+            game_ids
+            if (game_ids or team_id is not None or season_scoped)
+            else None
+        )
 
         # Get zone heatmap
         heatmap = ShotChartAnalytics.get_heatmap_data(
@@ -648,6 +662,8 @@ class AdvancedPDFReports:
         query = query.join(Game)
         if team_id is not None:
             query = query.filter(Game.team_id == team_id)
+        if season_scoped:
+            query = query.filter(Game.season_id == season_id)
         query = AdvancedPDFReports._filter_games_by_type(query, game_type)
 
         player_stats = [
@@ -691,6 +707,7 @@ class AdvancedPDFReports:
         player_name: str = None,
         game_type: str = "Season",
         team_id: Optional[int] = None,
+        season_id=None,
     ) -> tuple:
         """
         Generate season trend report with:
@@ -698,7 +715,8 @@ class AdvancedPDFReports:
         - Consistency index
         - Performance variance visualization
 
-        When ``team_id`` is provided only that team's games are included.
+        When ``team_id`` / ``season_id`` are provided only that scope's
+        games are included.
 
         Returns:
             Tuple of (filename, pdf_bytes)
@@ -707,6 +725,11 @@ class AdvancedPDFReports:
         query = Game.query.order_by(Game.sort_date.asc())
         if team_id is not None:
             query = query.filter(Game.team_id == team_id)
+        if season_id not in (None, "ALL"):
+            try:
+                query = query.filter(Game.season_id == int(season_id))
+            except (TypeError, ValueError):
+                pass
         query = AdvancedPDFReports._filter_games_by_type(query, game_type)
 
         games = query.all()
@@ -814,12 +837,14 @@ class AdvancedPDFReports:
 
     @staticmethod
     def generate_clutch_report(
-        game_type: str = "Season", team_id: Optional[int] = None
+        game_type: str = "Season", team_id: Optional[int] = None,
+        season_id=None,
     ) -> tuple:
         """
         Generate clutch time performance report.
 
-        When ``team_id`` is provided only that team's games are included.
+        When ``team_id`` / ``season_id`` are provided only that scope's
+        games are included.
 
         Returns:
             Tuple of (filename, pdf_bytes)
@@ -828,6 +853,11 @@ class AdvancedPDFReports:
         query = Game.query
         if team_id is not None:
             query = query.filter(Game.team_id == team_id)
+        if season_id not in (None, "ALL"):
+            try:
+                query = query.filter(Game.season_id == int(season_id))
+            except (TypeError, ValueError):
+                pass
         query = AdvancedPDFReports._filter_games_by_type(query, game_type)
 
         games = query.all()
@@ -937,11 +967,12 @@ def generate_lineup_report_bytes(
 
 
 def generate_player_scouting_card_bytes(
-    player_name: str, game_type: str = "ALL", team_id: Optional[int] = None
+    player_name: str, game_type: str = "ALL", team_id: Optional[int] = None,
+    season_id=None,
 ):
     """Wrapper for player scouting card generation."""
     return AdvancedPDFReports.generate_player_scouting_card(
-        player_name, game_type, team_id=team_id
+        player_name, game_type, team_id=team_id, season_id=season_id
     )
 
 
@@ -949,15 +980,19 @@ def generate_season_trend_report_bytes(
     player_name: str = None,
     game_type: str = "Season",
     team_id: Optional[int] = None,
+    season_id=None,
 ):
     """Wrapper for season trend report generation."""
     return AdvancedPDFReports.generate_season_trend_report(
-        player_name, game_type, team_id=team_id
+        player_name, game_type, team_id=team_id, season_id=season_id
     )
 
 
 def generate_clutch_report_bytes(
-    game_type: str = "Season", team_id: Optional[int] = None
+    game_type: str = "Season", team_id: Optional[int] = None,
+    season_id=None,
 ):
     """Wrapper for clutch report generation."""
-    return AdvancedPDFReports.generate_clutch_report(game_type, team_id=team_id)
+    return AdvancedPDFReports.generate_clutch_report(
+        game_type, team_id=team_id, season_id=season_id
+    )

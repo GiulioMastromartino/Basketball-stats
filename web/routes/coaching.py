@@ -61,25 +61,49 @@ def _default_season():
     return active.id if active else "ALL"
 
 
+def _scope_season(raw=None, *, supplied=False):
+    """Resolve a coaching endpoint's season scope.
+
+    Precedence: explicit ``season_id`` param > session season selector >
+    active season > ALL. This keeps the sidebar selector working while
+    preserving the active-season default when the user has not chosen.
+    """
+    if supplied:
+        return _parse_season_id(raw)
+    session_raw = session.get("current_season_id")
+    if session_raw is not None:
+        value, err = _parse_season_id(session_raw)
+        if not err:
+            return value, None
+        # Stale/deleted season in session: fall back to active scope.
+    return _default_season(), None
+
+
 @coaching_bp.route("/season-plan", methods=["GET"])
 @login_required
 @team_access_required
 def season_plan():
-    """Sept–June calendar with load flags for the session team.
+    """Season calendar with load flags for the session team.
 
-    Defaults to the active season (explicit ``?season_id=ALL`` still
-    available) so months from different years are never merged.
+    Defaults to the session season scope, then the active season (explicit
+    ``?season_id=ALL`` still available) so months from different years are
+    never merged.
     """
     from core.season_plan import build_season_plan, games_per_month
+    from core.services.season_service import team_season_convention
 
-    if "season_id" in request.args:
-        season, err = _parse_season_id(request.args.get("season_id"))
-        if err:
-            return err
-    else:
-        season = _default_season()
-    counts = games_per_month(_team_id(), season)
-    plan = build_season_plan(counts, season_label=str(season))
+    explicit = "season_id" in request.args
+    season, err = _scope_season(
+        request.args.get("season_id"), supplied=explicit
+    )
+    if err:
+        return err
+    team_id = _team_id()
+    convention = team_season_convention(team_id)
+    counts = games_per_month(team_id, season, convention=convention)
+    plan = build_season_plan(
+        counts, season_label=str(season), convention=convention
+    )
     plan["season_id"] = season
     return jsonify(plan), 200
 
@@ -103,7 +127,10 @@ def drill_suggestions():
     query = Game.query.filter_by(team_id=_team_id())
     if game_type and game_type != "ALL":
         query = query.filter(Game.game_type == game_type)
-    season, err = _parse_season_id(request.args.get("season_id", "ALL"))
+    season, err = _scope_season(
+        request.args.get("season_id"),
+        supplied="season_id" in request.args,
+    )
     if err:
         return err
     if season != "ALL":
@@ -126,7 +153,10 @@ def play_effectiveness_view():
     """PPP by play × quarter, with cold-play verdicts."""
     from core.play_effectiveness import play_effectiveness
 
-    season, err = _parse_season_id(request.args.get("season_id", "ALL"))
+    season, err = _scope_season(
+        request.args.get("season_id"),
+        supplied="season_id" in request.args,
+    )
     if err:
         return err
     rows = play_effectiveness(
@@ -158,7 +188,15 @@ def nl_query():
                 "Invalid game_type. Use one of: " + ", ".join(GAME_TYPES)
             )
         }), 400
-    return jsonify(answer_query(query, _team_id(), game_type)), 200
+    supplied = "season_id" in data
+    season, err = _scope_season(
+        data.get("season_id"), supplied=supplied
+    )
+    if err:
+        return err
+    return jsonify(
+        answer_query(query, _team_id(), game_type, season_id=season)
+    ), 200
 
 
 @coaching_bp.route("/play-suggestions", methods=["GET"])
@@ -179,12 +217,19 @@ def play_suggestions():
         limit = int(request.args.get("limit", 5))
     except (TypeError, ValueError):
         return jsonify({"error": "limit must be an integer"}), 400
+    season, err = _scope_season(
+        request.args.get("season_id"),
+        supplied="season_id" in request.args,
+    )
+    if err:
+        return err
     result = suggest_plays(
         _team_id(),
         situation=request.args.get("situation", ""),
         quarter=quarter,
         limit=max(1, min(limit, 20)),
         game_type=request.args.get("game_type", "ALL"),
+        season_id=season,
     )
     return jsonify(result), 200
 

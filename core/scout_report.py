@@ -100,28 +100,38 @@ def _classify_zone(x_loc, y_loc, shot_type):
         return "Midrange"
 
 
-def build_scout(opponent, team_id, limit_n_games=DEFAULT_LIMIT):
+def build_scout(opponent, team_id, limit_n_games=DEFAULT_LIMIT,
+                season_id=None):
     """Build the template context for the opponent scout one-pager.
 
     Args:
         opponent: Opponent name (matched case-insensitively, exact).
         team_id: Owning team id; all queries are scoped to it.
         limit_n_games: How many recent meetings to include (1..20).
+        season_id: Optional season scope (int id; None/'ALL' = all seasons).
 
     Returns:
         Dict ready to unpack into ``game_scout_pdf.html``.
     """
     limit = _clamp_limit(limit_n_games)
     name = (opponent or "").strip()
+    season_scoped = season_id not in (None, "ALL")
+    if season_scoped:
+        try:
+            season_id = int(season_id)
+        except (TypeError, ValueError):
+            season_scoped = False
 
     games = []
     if name and team_id is not None:
+        query = Game.query.filter(
+            Game.team_id == team_id,
+            func.lower(Game.opponent) == name.lower(),
+        )
+        if season_scoped:
+            query = query.filter(Game.season_id == season_id)
         games = (
-            Game.query.filter(
-                Game.team_id == team_id,
-                func.lower(Game.opponent) == name.lower(),
-            )
-            .order_by(Game.sort_date.desc())
+            query.order_by(Game.sort_date.desc())
             .limit(limit)
             .all()
         )

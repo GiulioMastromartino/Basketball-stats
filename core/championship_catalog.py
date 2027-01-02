@@ -186,25 +186,31 @@ PLAYBASKET_COMITATI_CODES = {c for c, _ in PLAYBASKET_COMITATI}
 _SEASON_RE = re.compile(r"^20\d{2}/20\d{2}$")
 
 
-def current_season_label(today: date | None = None) -> str:
-    """Season the FIP backend currently serves (September–June convention).
+def current_season_label(today: date | None = None,
+                         convention: str = "sept-june") -> str:
+    """Current season label for the org's season convention.
 
+    Sept–June (default): the season the FIP backend currently serves.
+    Calendar: the Jan–Dec year currently in progress.
     ``fip_api.fetch_games`` has no season parameter, so FIP tracking must
     not accept a different ``season_label`` than the one the endpoint is
-    actually publishing.
+    actually publishing under the selected convention.
     """
     today = today or date.today()
+    if (convention or "sept-june").strip().lower() == "calendar":
+        return f"{today.year}/{today.year + 1}"
     start = today.year if today.month >= 9 else today.year - 1
     return f"{start}/{start + 1}"
 
 
-def _season_options(today: date | None = None) -> tuple[tuple[str, str], ...]:
+def _season_options(today: date | None = None,
+                    convention: str = "sept-june") -> tuple[tuple[str, str], ...]:
     """Offered seasons: 2023/2024 through the current season + 1.
 
-    Derived (not hard-coded) so a September rollover does not leave the
+    Derived (not hard-coded) so a rollover does not leave the
     dropdown stuck on last season and validation rejecting the new one.
     """
-    current_start = int(current_season_label(today).split("/")[0])
+    current_start = int(current_season_label(today, convention).split("/")[0])
     return tuple(
         (f"{year}/{year + 1}", f"{year}/{year + 1}")
         for year in range(2023, current_start + 2)
@@ -226,9 +232,10 @@ def season_year(season_label: str) -> str:
     return label
 
 
-def catalog() -> dict:
+def catalog(convention: str = "sept-june") -> dict:
     """Full dropdown catalog for the GM dashboard + JSON endpoint."""
-    seasons = _season_options()
+    seasons = _season_options(convention=convention)
+    current_label = current_season_label(convention=convention)
     return {
         "providers": [{"code": c, "label": l} for c, l in PROVIDERS],
         "fip": {
@@ -242,7 +249,7 @@ def catalog() -> dict:
             "defaults": {
                 "comitato": "RLO", "campionato": "1DM",
                 "fase": "1", "sesso": "M", "girone": "85405",
-                "season": current_season_label(),
+                "season": current_label,
             },
         },
         "playbasket": {
@@ -269,7 +276,8 @@ def catalog() -> dict:
     }
 
 
-def validate(provider: str, data: dict) -> tuple[bool, str | None, dict]:
+def validate(provider: str, data: dict,
+             convention: str = "sept-june") -> tuple[bool, str | None, dict]:
     """Validate dropdown selections; returns (ok, error, normalized).
 
     ``data`` keys: comitato_codice, province_codice, codice_campionato,
@@ -280,7 +288,7 @@ def validate(provider: str, data: dict) -> tuple[bool, str | None, dict]:
     if provider not in PROVIDER_CODES:
         return False, f"Provider sconosciuto: {provider!r}.", {}
 
-    seasons = _season_options()
+    seasons = _season_options(convention=convention)
     season = str(data.get("season_label") or "").strip()
     if season not in {c for c, _ in seasons} or not _SEASON_RE.match(season):
         return False, (

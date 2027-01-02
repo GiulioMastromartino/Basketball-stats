@@ -255,12 +255,13 @@ class PlaysBasedPDFGenerator:
         
         return pdf_buffer
 
-    def generate_team_report_pdf(self, team_id=None):
+    def generate_team_report_pdf(self, team_id=None, season_id=None):
         """Generate comprehensive team report with plays-based analysis.
 
         Args:
             team_id: Optional team scope. When provided, only games/shots
                 belonging to this team are aggregated.
+            season_id: Optional season scope (int id; None/'ALL' = all).
 
         Returns:
             BytesIO: PDF document in memory
@@ -292,20 +293,28 @@ class PlaysBasedPDFGenerator:
 
         # Season Overview
         story.append(Paragraph("Season Overview", self.styles['SectionHeading']))
-        team_stats = self._calculate_team_stats(team_id=team_id)
+        team_stats = self._calculate_team_stats(
+            team_id=team_id, season_id=season_id
+        )
         story.append(self._create_team_summary_table(team_stats))
         story.append(Spacer(1, 0.2 * self.inch))
 
         # Plays-Based Team Analysis
-        story.extend(self._generate_team_plays_analysis(team_id=team_id))
+        story.extend(self._generate_team_plays_analysis(
+            team_id=team_id, season_id=season_id
+        ))
         story.append(Spacer(1, 0.2 * self.inch))
 
         # Player Performance Summary
-        story.extend(self._generate_team_player_summary(team_id=team_id))
+        story.extend(self._generate_team_player_summary(
+            team_id=team_id, season_id=season_id
+        ))
         story.append(Spacer(1, 0.2 * self.inch))
 
         # Plays Effectiveness
-        story.extend(self._generate_plays_effectiveness(team_id=team_id))
+        story.extend(self._generate_plays_effectiveness(
+            team_id=team_id, season_id=season_id
+        ))
 
         # Build PDF
         doc.build(story)
@@ -763,11 +772,28 @@ class PlaysBasedPDFGenerator:
 
     # ============ Helper Methods for Team ============
 
-    def _calculate_team_stats(self, team_id=None):
-        """Calculate team statistics, optionally scoped to a single team."""
+    def _team_game_ids(self, team_id=None, season_id=None):
+        """Game ids for optional team/season scope ([] when scoped empty)."""
         query = Game.query
         if team_id is not None:
             query = query.filter(Game.team_id == team_id)
+        if season_id not in (None, "ALL"):
+            try:
+                query = query.filter(Game.season_id == int(season_id))
+            except (TypeError, ValueError):
+                pass
+        return [g.id for g in query.all()]
+
+    def _calculate_team_stats(self, team_id=None, season_id=None):
+        """Calculate team statistics, optionally scoped to a team/season."""
+        query = Game.query
+        if team_id is not None:
+            query = query.filter(Game.team_id == team_id)
+        if season_id not in (None, "ALL"):
+            try:
+                query = query.filter(Game.season_id == int(season_id))
+            except (TypeError, ValueError):
+                pass
         games = query.all()
         total_games = len(games)
         wins = sum(1 for g in games if g.team_score > g.opponent_score)
@@ -811,8 +837,8 @@ class PlaysBasedPDFGenerator:
         ]))
         return table
 
-    def _generate_team_plays_analysis(self, team_id=None):
-        """Generate team-wide plays analysis, optionally scoped to a team."""
+    def _generate_team_plays_analysis(self, team_id=None, season_id=None):
+        """Generate team-wide plays analysis, optionally team/season-scoped."""
         from reportlab.platypus import Table, TableStyle, Paragraph
         
         story = []
@@ -820,10 +846,8 @@ class PlaysBasedPDFGenerator:
 
         # Get all plays used
         shots_query = ShotEvent.query
-        if team_id is not None:
-            team_game_ids = [
-                g.id for g in Game.query.filter(Game.team_id == team_id).all()
-            ]
+        if team_id is not None or season_id not in (None, "ALL"):
+            team_game_ids = self._team_game_ids(team_id, season_id)
             shots_query = shots_query.filter(ShotEvent.game_id.in_(team_game_ids))
         shots = shots_query.all()
         plays_stats = {}
@@ -868,18 +892,16 @@ class PlaysBasedPDFGenerator:
         story.append(plays_table)
         return story
 
-    def _generate_team_player_summary(self, team_id=None):
-        """Generate team player performance summary, optionally team-scoped."""
+    def _generate_team_player_summary(self, team_id=None, season_id=None):
+        """Generate team player performance summary, optionally scoped."""
         from reportlab.platypus import Table, TableStyle, Paragraph
         
         story = []
         story.append(Paragraph("Top Performers", self.styles['SectionHeading']))
 
         shots_query = ShotEvent.query
-        if team_id is not None:
-            team_game_ids = [
-                g.id for g in Game.query.filter(Game.team_id == team_id).all()
-            ]
+        if team_id is not None or season_id not in (None, "ALL"):
+            team_game_ids = self._team_game_ids(team_id, season_id)
             shots_query = shots_query.filter(ShotEvent.game_id.in_(team_game_ids))
         shots = shots_query.all()
         player_stats = {}
@@ -921,18 +943,16 @@ class PlaysBasedPDFGenerator:
         story.append(players_table)
         return story
 
-    def _generate_plays_effectiveness(self, team_id=None):
-        """Generate plays effectiveness analysis, optionally team-scoped."""
+    def _generate_plays_effectiveness(self, team_id=None, season_id=None):
+        """Generate plays effectiveness analysis, optionally scoped."""
         from reportlab.platypus import Table, TableStyle, Paragraph
         
         story = []
         story.append(Paragraph("Plays Effectiveness Ranking", self.styles['SectionHeading']))
 
         shots_query = ShotEvent.query
-        if team_id is not None:
-            team_game_ids = [
-                g.id for g in Game.query.filter(Game.team_id == team_id).all()
-            ]
+        if team_id is not None or season_id not in (None, "ALL"):
+            team_game_ids = self._team_game_ids(team_id, season_id)
             shots_query = shots_query.filter(ShotEvent.game_id.in_(team_game_ids))
         shots = shots_query.all()
         plays_effectiveness = {}
