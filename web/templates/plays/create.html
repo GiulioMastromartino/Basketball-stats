@@ -879,10 +879,39 @@
         builderTutorialLastFocus = null;
     }
 
+    function builderTutorialFocusableElements() {
+        const modal = document.getElementById('builderTutorialModal');
+        if (!modal) return [];
+        return Array.prototype.slice.call(modal.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        ));
+    }
+
     document.addEventListener('keydown', function (event) {
+        const modal = document.getElementById('builderTutorialModal');
+        if (!modal || !modal.classList.contains('open')) return;
         if (event.key === 'Escape') {
-            const modal = document.getElementById('builderTutorialModal');
-            if (modal && modal.classList.contains('open')) closeBuilderTutorial();
+            event.preventDefault();
+            closeBuilderTutorial();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        const focusable = builderTutorialFocusableElements();
+        if (!focusable.length) {
+            event.preventDefault();
+            return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey) {
+            if (active === first || !modal.contains(active)) {
+                event.preventDefault();
+                last.focus();
+            }
+        } else if (active === last || !modal.contains(active)) {
+            event.preventDefault();
+            first.focus();
         }
     });
 
@@ -894,20 +923,13 @@
             return typeof CourtBackdrop !== 'undefined' && CourtBackdrop.isBackdrop(obj);
         };
         const existing = canvas.getObjects().filter(function (obj) { return !isBackdrop(obj); });
-        if (existing.length && !window.confirm('Replace the current drawing with an example play?')) return;
-
-        app.isHistoryLocked = true;
-        existing.forEach(function (obj) { canvas.remove(obj); });
-
-        const nameInput = document.getElementById('meta-name');
-        if (nameInput) nameInput.value = 'Example: Pick and Roll';
-        const typeInput = document.getElementById('meta-type');
-        if (typeInput) typeInput.value = 'Offense';
-        const descInput = document.getElementById('meta-description');
-        if (descInput) descInput.value = 'Example play loaded from the Play Builder sidebar.';
+        if (existing.length && !window.confirm(
+            'Load the example play? This replaces the current drawing, overwrites the play name, type and description, and resets the timeline to a single frame.'
+        )) return;
 
         const playerTool = app.tools && app.tools.player;
         const arrowTool = app.tools && app.tools.arrow;
+        const previousArrowType = arrowTool ? arrowTool.currentType : undefined;
         const addObject = function (obj) {
             if (!obj) return null;
             canvas.add(obj);
@@ -930,45 +952,78 @@
             { label: '5', x: 265, y: 105 }
         ];
 
-        if (playerTool && playerTool.createToken) {
-            offense.forEach(function (p) {
-                addObject(playerTool.createToken(
-                    { label: p.label, team: 'offense', style: 'circle' }, p.x, p.y
+        let loadError = null;
+        app.isHistoryLocked = true;
+        try {
+            existing.forEach(function (obj) { canvas.remove(obj); });
+
+            const nameInput = document.getElementById('meta-name');
+            if (nameInput) nameInput.value = 'Example: Pick and Roll';
+            const typeInput = document.getElementById('meta-type');
+            if (typeInput) typeInput.value = 'Offense';
+            const descInput = document.getElementById('meta-description');
+            if (descInput) descInput.value = 'Example play loaded from the Play Builder sidebar.';
+
+            if (playerTool && playerTool.createToken) {
+                offense.forEach(function (p) {
+                    addObject(playerTool.createToken(
+                        { label: p.label, team: 'offense', style: 'circle' }, p.x, p.y
+                    ));
+                });
+                defense.forEach(function (p) {
+                    addObject(playerTool.createToken(
+                        { label: p.label, team: 'defense', style: 'dark-circle' }, p.x, p.y
+                    ));
+                });
+            }
+
+            if (arrowTool && arrowTool.createArrowGroup) {
+                arrowTool.currentType = 'pass';
+                addObject(arrowTool.createArrowGroup(
+                    { x: offense[0].x, y: offense[0].y },
+                    { x: offense[1].x, y: offense[1].y },
+                    { x: 448, y: 355 }
                 ));
-            });
-            defense.forEach(function (p) {
-                addObject(playerTool.createToken(
-                    { label: p.label, team: 'defense', style: 'dark-circle' }, p.x, p.y
+                arrowTool.currentType = 'cut';
+                addObject(arrowTool.createArrowGroup(
+                    { x: offense[1].x, y: offense[1].y },
+                    { x: 430, y: 130 },
+                    { x: 490, y: 220 }
                 ));
-            });
+            }
+
+            if (app.ensureCourtBackdrop) app.ensureCourtBackdrop();
+            canvas.discardActiveObject();
+            canvas.requestRenderAll();
+
+            // Replace any pre-existing timeline so it matches the loaded
+            // example instead of keeping stale frames from the old drawing.
+            if (app.sequence) {
+                if (app.sequence.stopAnimation) app.sequence.stopAnimation();
+                app.sequence.frames = [];
+                app.sequence.currentIndex = -1;
+                if (app.sequence.captureCurrentAsFrame) {
+                    app.sequence.captureCurrentAsFrame('Start');
+                } else if (app.sequence.renderTimeline) {
+                    app.sequence.renderTimeline();
+                }
+            }
+            if (app.layers) app.layers.refresh();
+            if (app.selectTool) app.selectTool('select');
+        } catch (error) {
+            loadError = error;
+        } finally {
+            if (arrowTool) arrowTool.currentType = previousArrowType;
+            app.isHistoryLocked = false;
         }
 
-        if (arrowTool && arrowTool.createArrowGroup) {
-            const previousType = arrowTool.currentType;
-            arrowTool.currentType = 'pass';
-            addObject(arrowTool.createArrowGroup(
-                { x: offense[0].x, y: offense[0].y },
-                { x: offense[1].x, y: offense[1].y },
-                { x: 448, y: 355 }
-            ));
-            arrowTool.currentType = 'cut';
-            addObject(arrowTool.createArrowGroup(
-                { x: offense[1].x, y: offense[1].y },
-                { x: 430, y: 130 },
-                { x: 490, y: 220 }
-            ));
-            arrowTool.currentType = previousType;
-        }
-
-        if (app.ensureCourtBackdrop) app.ensureCourtBackdrop();
-        canvas.discardActiveObject();
-        canvas.requestRenderAll();
-        app.isHistoryLocked = false;
-        if (app.saveStateToHistory) app.saveStateToHistory();
-        if (app.layers) app.layers.refresh();
-        if (app.sequence && app.sequence.updateCurrentFrameData) app.sequence.updateCurrentFrameData();
-        if (app.selectTool) app.selectTool('select');
         const status = document.getElementById('status-bar');
+        if (loadError) {
+            console.error('Failed to load example play:', loadError);
+            if (status) status.innerText = 'Example failed to load';
+            return;
+        }
+        if (app.saveStateToHistory) app.saveStateToHistory();
         if (status) status.innerText = 'Example loaded';
     }
 </script>

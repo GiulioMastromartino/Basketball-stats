@@ -86,12 +86,43 @@ def test_play_builder_sidebar_controls_are_wired_not_dead():
 
     close_body = _function_body(html, "closeBuilderTutorial")
     assert "classList.remove('open')" in close_body
+    assert "builderTutorialLastFocus.focus()" in close_body
+
+    # Focus trap: Tab / Shift+Tab cycle inside the open dialog.
+    trap_body = _function_body(html, "builderTutorialFocusableElements")
+    assert "builderTutorialModal" in trap_body
+    assert "querySelectorAll" in trap_body
+    assert "event.key !== 'Tab'" in html
+    assert "event.shiftKey" in html
+    assert "builderTutorialFocusableElements()" in html
+    assert "!modal.contains(active)" in html
 
     example_body = _function_body(html, "loadBuilderExample")
     assert "createToken" in example_body
     assert "createArrowGroup" in example_body
     assert "ensureCourtBackdrop" in example_body
     assert "saveStateToHistory" in example_body
+
+    # History lock and arrow tool type are always restored in finally.
+    assert "try {" in example_body
+    assert "} catch (error) {" in example_body
+    assert "} finally {" in example_body
+    finally_branch = example_body.split("} finally {", 1)[1]
+    assert "arrowTool.currentType = previousArrowType" in finally_branch
+    assert "app.isHistoryLocked = false" in finally_branch
+    assert "loadError" in example_body
+    assert "console.error" in example_body
+    assert "'Example failed to load'" in example_body
+
+    # Timeline is replaced with the example drawing's initial frame.
+    assert "app.sequence.frames = []" in example_body
+    assert "app.sequence.currentIndex = -1" in example_body
+    assert "captureCurrentAsFrame('Start')" in example_body
+    assert "updateCurrentFrameData()" not in example_body
+
+    # Confirm text warns about metadata overwrite and timeline reset.
+    assert "overwrites the play name, type and description" in example_body
+    assert "resets the timeline" in example_body
 
     assert 'id="builderTutorialModal"' in html
     assert 'aria-modal="true"' in html
