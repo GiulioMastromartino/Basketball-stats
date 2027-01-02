@@ -529,10 +529,10 @@ def import_session_file():
     db.session.add(ts)
     db.session.flush()
     plays_by_name = {p.name: p for p in Play.query.filter_by(team_id=team_id).all()}
-    _, _, skipped_roster_names = _resolve_team_roster(
+    active_roster, _, skipped_roster_names = _resolve_team_roster(
         team_id, create_missing=True)
     players_by_name = {}
-    for p in Player.query.filter_by(team_id=team_id).order_by(Player.id).all():
+    for p in sorted(active_roster, key=lambda row: row.id):
         key = (p.name or "").strip().casefold()
         if key:
             players_by_name.setdefault(key, p)
