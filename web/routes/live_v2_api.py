@@ -202,17 +202,54 @@ def _parse_points(value, errors):
     return points
 
 
-def _detail_payload(client_event_id, team, number, action):
+def _detail_payload(client_event_id, team, number, action, shot_event_id=None):
     # GameEvent.detail is String(255): cap each field so the JSON envelope
-    # always fits, keeping it parseable for idempotency lookups.
-    return json.dumps(
-        {
-            "client_event_id": (client_event_id or "")[:64] or None,
-            "team": (str(team)[:16] if team is not None else None),
-            "number": (str(number)[:16] if number is not None else None),
-            "action": (str(action)[:64] if action is not None else None),
-        }
-    )
+    # always fits, keeping it parseable for idempotency lookups. Use compact
+    # separators to leave room for the stable shot_event_id link. Preserve the
+    # full client_event_id and shot_event_id; only trim descriptive fields
+    # (action/team/number) if escaping pushes the final JSON past 255 chars.
+    payload = {
+        "client_event_id": (client_event_id or "")[:64] or None,
+        "team": (str(team)[:16] if team is not None else None),
+        "number": (str(number)[:16] if number is not None else None),
+        "action": (str(action)[:64] if action is not None else None),
+    }
+    if shot_event_id is not None:
+        payload["shot_event_id"] = int(shot_event_id)
+
+    def _serialized(data):
+        return json.dumps(data, separators=(",", ":"))
+
+    text = _serialized(payload)
+    if len(text) <= 255:
+        return text
+    for key in ("action", "team", "number"):
+        value = payload.get(key)
+        if value is None:
+            continue
+        while len(text) > 255 and value:
+            value = value[:-1]
+            payload[key] = value or None
+            text = _serialized(payload)
+        if len(text) <= 255:
+            return text
+    return text
+
+
+def _shot_event_id_from_detail(raw):
+    try:
+        detail = json.loads(raw) if raw else {}
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(detail, dict):
+        return None
+    value = detail.get("shot_event_id")
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _find_duplicate(game_id, client_event_id):
@@ -386,6 +423,14 @@ def post_event():
                 quarter=period,
             )
             db.session.add(shot)
+            db.session.flush()
+            # Stable link from this GameEvent to the exact ShotEvent row it
+            # created, so targeted undo never has to guess among identical
+            # shots. Still fits GameEvent.detail String(255).
+            event.detail = _detail_payload(
+                client_event_id, team, number, raw_action,
+                shot_event_id=shot.id,
+            )
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -446,29 +491,80 @@ def undo_event():
     if denied is not None:
         return denied
 
-    event = (
-        GameEvent.query.filter_by(game_id=game.id)
-        .order_by(GameEvent.id.desc())
-        .first()
-    )
-    if event is None:
-        return _error("No events to undo", 404)
+    client_event_id = data.get("client_event_id", data.get("clientEventId"))
+    if isinstance(client_event_id, str):
+        client_event_id = client_event_id.strip()[:64] or None
+    else:
+        client_event_id = None
+
+    if client_event_id:
+        # Explicit identity: delete exactly the event this console action
+        # created, even if newer events arrived concurrently or replay order
+        # differed. Never fall back to "latest" for an explicit id.
+        event = _find_duplicate(game.id, client_event_id)
+        if event is None:
+            return _error("Event not found", 404)
+    else:
+        # Legacy fallback: delete the most recent event for the game.
+        event = (
+            GameEvent.query.filter_by(game_id=game.id)
+            .order_by(GameEvent.id.desc())
+            .first()
+        )
+        if event is None:
+            return _error("No events to undo", 404)
 
     undone_id = event.id
+    targeted = bool(client_event_id)
     try:
         if event.event_type in _SHOT_TYPES:
-            # ShotEvent rows carry no event FK: remove the most recent shot
-            # matching this event's type AND result — one quarter can hold a
-            # 2PT made and a 3PT missed by the same player.
-            shot_query = ShotEvent.query.filter_by(
-                game_id=game.id,
-                player_name=event.player_name,
-                quarter=event.quarter,
-                shot_type=_SHOT_TYPE_MAP[event.event_type],
-            )
-            if event.shot_attempt in ("made", "missed"):
-                shot_query = shot_query.filter_by(result=event.shot_attempt)
-            shot = shot_query.order_by(ShotEvent.id.desc()).first()
+            linked_shot_id = _shot_event_id_from_detail(event.detail)
+            shot = None
+            if linked_shot_id is not None:
+                # Stable link created with the event: remove that exact shot,
+                # even if an identical newer shot exists.
+                shot = ShotEvent.query.filter_by(
+                    id=linked_shot_id, game_id=game.id
+                ).first()
+            elif targeted:
+                # Explicit undo of a legacy event (no stable link): only delete
+                # a uniquely matching shot. If multiple candidates remain,
+                # refuse rather than risk deleting an unrelated shot.
+                shot_query = ShotEvent.query.filter_by(
+                    game_id=game.id,
+                    player_name=event.player_name,
+                    quarter=event.quarter,
+                    shot_type=_SHOT_TYPE_MAP[event.event_type],
+                )
+                if event.shot_attempt in ("made", "missed"):
+                    shot_query = shot_query.filter_by(result=event.shot_attempt)
+                if event.x_loc is not None:
+                    shot_query = shot_query.filter_by(x_loc=event.x_loc)
+                if event.y_loc is not None:
+                    shot_query = shot_query.filter_by(y_loc=event.y_loc)
+                if event.zone is not None:
+                    shot_query = shot_query.filter_by(zone=event.zone)
+                candidates = shot_query.limit(2).all()
+                if len(candidates) > 1:
+                    db.session.rollback()
+                    return _error(
+                        "Multiple legacy shots match this event; cannot undo safely",
+                        409,
+                    )
+                if candidates:
+                    shot = candidates[0]
+            else:
+                # Legacy untargeted undo: keep the historical "latest matching
+                # shot" heuristic for backwards compatibility.
+                shot_query = ShotEvent.query.filter_by(
+                    game_id=game.id,
+                    player_name=event.player_name,
+                    quarter=event.quarter,
+                    shot_type=_SHOT_TYPE_MAP[event.event_type],
+                )
+                if event.shot_attempt in ("made", "missed"):
+                    shot_query = shot_query.filter_by(result=event.shot_attempt)
+                shot = shot_query.order_by(ShotEvent.id.desc()).first()
             if shot is not None:
                 db.session.delete(shot)
         db.session.delete(event)

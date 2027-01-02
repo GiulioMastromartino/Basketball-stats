@@ -539,6 +539,41 @@
         padding: 5px 15px;
         border-radius: 4px;
     }
+
+    /* Play Builder tutorial dialog (opened from the sidebar) */
+    .builder-tutorial-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 2000;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(15, 20, 32, 0.6);
+    }
+    .builder-tutorial-backdrop.open {
+        display: flex;
+    }
+    .builder-tutorial-dialog {
+        width: 100%;
+        max-width: 520px;
+        max-height: 85vh;
+        overflow-y: auto;
+        padding: 24px;
+        border-radius: 10px;
+        background: #fff;
+        color: var(--text-dark);
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+    }
+    .builder-tutorial-dialog h2 {
+        margin-bottom: 12px;
+        font-size: 1.1rem;
+    }
+    .builder-tutorial-dialog ol {
+        margin-bottom: 16px;
+        padding-left: 20px;
+        line-height: 1.5;
+    }
 </style>
 
 <!-- Top Navigation -->
@@ -764,17 +799,32 @@
         <div class="mt-auto text-center pt-4 border-top">
             <div class="section-title justify-content-center">LET'S GET STARTED!</div>
             <div class="d-flex justify-content-around mt-2">
-                <div class="text-center small cursor-pointer" style="color: var(--text-dark);">
+                <div class="text-center small cursor-pointer" style="color: var(--text-dark);" role="button" tabindex="0" aria-label="Open the Play Builder tutorial" onclick="openBuilderTutorial()" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openBuilderTutorial(); }">
                     <div class="p-2 bg-light rounded mb-1"><i class="fas fa-film text-success"></i></div>
                     Watch Tutorial
                 </div>
-                <div class="text-center small cursor-pointer" style="color: var(--text-dark);">
+                <div class="text-center small cursor-pointer" style="color: var(--text-dark);" role="button" tabindex="0" aria-label="Load an example play onto the court" onclick="loadBuilderExample()" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); loadBuilderExample(); }">
                     <div class="p-2 bg-light rounded mb-1"><i class="fas fa-laptop text-primary"></i></div>
                     Load Example
                 </div>
             </div>
         </div>
 
+    </div>
+</div>
+
+<!-- Play Builder tutorial dialog -->
+<div id="builderTutorialModal" class="builder-tutorial-backdrop" role="dialog" aria-modal="true" aria-labelledby="builderTutorialTitle" aria-hidden="true" onclick="if (event.target === this) { closeBuilderTutorial(); }">
+    <div class="builder-tutorial-dialog">
+        <h2 id="builderTutorialTitle">Play Builder tutorial</h2>
+        <ol>
+            <li>Pick a player token from <strong>Add Players</strong> and click the court to place it. You can drag tokens from the grid too.</li>
+            <li>Choose an action such as <strong>Pass</strong>, <strong>Cut</strong> or <strong>Screen</strong> and drag from one player to another. The tokens move into position on the next frame.</li>
+            <li>Use <strong>Next</strong> or <strong>Clone</strong> in the frame bar to build the animation, then press <strong>Save Play</strong>.</li>
+        </ol>
+        <div class="text-end">
+            <button type="button" id="builderTutorialClose" class="btn btn-sm btn-primary" onclick="closeBuilderTutorial()">Got it</button>
+        </div>
     </div>
 </div>
 
@@ -803,4 +853,215 @@
 <script src="{{ static_url('js/playbuilder/court_backdrop.js') }}"></script>
 <script src="{{ static_url('js/playbuilder/frame_snapshots.js') }}"></script>
 <script src="{{ static_url('js/playbuilder/app.js') }}"></script>
+<script>
+    // Sidebar "LET'S GET STARTED!" actions. Both controls are wired to real
+    // behavior so nothing in the sidebar is a dead click target.
+    let builderTutorialLastFocus = null;
+
+    function openBuilderTutorial() {
+        const modal = document.getElementById('builderTutorialModal');
+        if (!modal) return;
+        builderTutorialLastFocus = document.activeElement;
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden', 'false');
+        const closeButton = document.getElementById('builderTutorialClose');
+        if (closeButton) closeButton.focus();
+    }
+
+    function closeBuilderTutorial() {
+        const modal = document.getElementById('builderTutorialModal');
+        if (!modal) return;
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden', 'true');
+        if (builderTutorialLastFocus && typeof builderTutorialLastFocus.focus === 'function') {
+            builderTutorialLastFocus.focus();
+        }
+        builderTutorialLastFocus = null;
+    }
+
+    function builderTutorialFocusableElements() {
+        const modal = document.getElementById('builderTutorialModal');
+        if (!modal) return [];
+        return Array.prototype.slice.call(modal.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        ));
+    }
+
+    document.addEventListener('keydown', function (event) {
+        const modal = document.getElementById('builderTutorialModal');
+        if (!modal || !modal.classList.contains('open')) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeBuilderTutorial();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        const focusable = builderTutorialFocusableElements();
+        if (!focusable.length) {
+            event.preventDefault();
+            return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey) {
+            if (active === first || !modal.contains(active)) {
+                event.preventDefault();
+                last.focus();
+            }
+        } else if (active === last || !modal.contains(active)) {
+            event.preventDefault();
+            first.focus();
+        }
+    });
+
+    function frameHasContent(frame) {
+        if (!frame) return false;
+        var data = frame.data;
+        if (typeof data === 'string') {
+            try {
+                data = JSON.parse(data);
+            } catch (e) {
+                return true;
+            }
+        }
+        if (!data || typeof data !== 'object') return false;
+        if (data.backgroundImage) return true;
+        var objects = Array.isArray(data.objects) ? data.objects : [];
+        for (var i = 0; i < objects.length; i++) {
+            var custom = objects[i] && objects[i].custom;
+            if (!custom || custom.kind !== 'court-backdrop') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function timelineHasContent() {
+        var seq = window.app && window.app.sequence;
+        if (!seq || !Array.isArray(seq.frames)) return false;
+        if (seq.frames.length > 1) return true;
+        for (var i = 0; i < seq.frames.length; i++) {
+            if (frameHasContent(seq.frames[i])) return true;
+        }
+        return false;
+    }
+
+    function loadBuilderExample() {
+        const app = window.app;
+        if (!app || !app.canvas || typeof fabric === 'undefined') return;
+        if (app.isPlayLoaded === false) {
+            const loadingStatus = document.getElementById('status-bar');
+            if (loadingStatus) loadingStatus.innerText = 'Loading play — try again in a moment';
+            return;
+        }
+        const canvas = app.canvas;
+        const isBackdrop = function (obj) {
+            return typeof CourtBackdrop !== 'undefined' && CourtBackdrop.isBackdrop(obj);
+        };
+        const existing = canvas.getObjects().filter(function (obj) { return !isBackdrop(obj); });
+        if ((existing.length || timelineHasContent()) && !window.confirm(
+            'Load the example play? This replaces the current drawing, overwrites the play name, type and description, and resets the timeline to a single frame.'
+        )) return;
+
+        const playerTool = app.tools && app.tools.player;
+        const arrowTool = app.tools && app.tools.arrow;
+        const previousArrowType = arrowTool ? arrowTool.currentType : undefined;
+        const addObject = function (obj) {
+            if (!obj) return null;
+            canvas.add(obj);
+            if (obj.setCoords) obj.setCoords();
+            return obj;
+        };
+
+        const offense = [
+            { label: '1', x: 390, y: 390 },
+            { label: '2', x: 505, y: 320 },
+            { label: '3', x: 270, y: 320 },
+            { label: '4', x: 500, y: 150 },
+            { label: '5', x: 280, y: 150 }
+        ];
+        const defense = [
+            { label: '1', x: 410, y: 320 },
+            { label: '2', x: 520, y: 250 },
+            { label: '3', x: 255, y: 250 },
+            { label: '4', x: 515, y: 105 },
+            { label: '5', x: 265, y: 105 }
+        ];
+
+        let loadError = null;
+        app.isHistoryLocked = true;
+        try {
+            existing.forEach(function (obj) { canvas.remove(obj); });
+
+            const nameInput = document.getElementById('meta-name');
+            if (nameInput) nameInput.value = 'Example: Pick and Roll';
+            const typeInput = document.getElementById('meta-type');
+            if (typeInput) typeInput.value = 'Offense';
+            const descInput = document.getElementById('meta-description');
+            if (descInput) descInput.value = 'Example play loaded from the Play Builder sidebar.';
+
+            if (playerTool && playerTool.createToken) {
+                offense.forEach(function (p) {
+                    addObject(playerTool.createToken(
+                        { label: p.label, team: 'offense', style: 'circle' }, p.x, p.y
+                    ));
+                });
+                defense.forEach(function (p) {
+                    addObject(playerTool.createToken(
+                        { label: p.label, team: 'defense', style: 'dark-circle' }, p.x, p.y
+                    ));
+                });
+            }
+
+            if (arrowTool && arrowTool.createArrowGroup) {
+                arrowTool.currentType = 'pass';
+                addObject(arrowTool.createArrowGroup(
+                    { x: offense[0].x, y: offense[0].y },
+                    { x: offense[1].x, y: offense[1].y },
+                    { x: 448, y: 355 }
+                ));
+                arrowTool.currentType = 'cut';
+                addObject(arrowTool.createArrowGroup(
+                    { x: offense[1].x, y: offense[1].y },
+                    { x: 430, y: 130 },
+                    { x: 490, y: 220 }
+                ));
+            }
+
+            if (app.ensureCourtBackdrop) app.ensureCourtBackdrop();
+            canvas.discardActiveObject();
+            canvas.requestRenderAll();
+
+            // Replace any pre-existing timeline so it matches the loaded
+            // example instead of keeping stale frames from the old drawing.
+            if (app.sequence) {
+                if (app.sequence.stopAnimation) app.sequence.stopAnimation();
+                app.sequence.frames = [];
+                app.sequence.currentIndex = -1;
+                if (app.sequence.captureCurrentAsFrame) {
+                    app.sequence.captureCurrentAsFrame('Start');
+                } else if (app.sequence.renderTimeline) {
+                    app.sequence.renderTimeline();
+                }
+            }
+            if (app.layers) app.layers.refresh();
+            if (app.selectTool) app.selectTool('select');
+        } catch (error) {
+            loadError = error;
+        } finally {
+            if (arrowTool) arrowTool.currentType = previousArrowType;
+            app.isHistoryLocked = false;
+        }
+
+        const status = document.getElementById('status-bar');
+        if (loadError) {
+            console.error('Failed to load example play:', loadError);
+            if (status) status.innerText = 'Example failed to load';
+            return;
+        }
+        if (app.saveStateToHistory) app.saveStateToHistory();
+        if (status) status.innerText = 'Example loaded';
+    }
+</script>
 {% endblock %}

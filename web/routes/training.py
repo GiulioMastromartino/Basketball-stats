@@ -18,9 +18,10 @@ from flask import (
     send_file,
 )
 from flask_login import login_required, current_user
+from sqlalchemy.exc import IntegrityError
 from core.models import (
-    db, Play, Player, TrainingSession, TrainingSegment, TrainingAttendance,
-    TrainingSegmentTemplate,
+    db, Game, Play, Player, PlayerStat, TrainingSession, TrainingSegment,
+    TrainingAttendance, TrainingSegmentTemplate,
 )
 from web.decorators import admin_required, team_access_required
 from core.services import drive_service
@@ -52,6 +53,104 @@ def _deny_auditor_form(endpoint="training.list_sessions", **values):
         return None
     flash("Auditors have read-only access.", "danger")
     return redirect(url_for(endpoint, **values))
+
+
+def _resolve_team_roster(team_id, create_missing=False):
+    """Resolve the active training roster for a team.
+
+    Union of active Player rows for the team and distinct PlayerStat.player_name
+    values joined to that team's games, deduped case-insensitively (existing
+    Player spelling wins). Stat-imported names with no Player row are only
+    materialized as Player rows when ``create_missing`` is True, which callers
+    need before creating TrainingAttendance rows (player_id FK).
+
+    Returns ``(players, pending_names, skipped_names)``:
+      - players: active Player rows, sorted case-insensitively by name
+      - pending_names: stat-imported names that would be created (only when
+        create_missing is False)
+      - skipped_names: stat names that cannot be used because the name already
+        belongs to a Player on another team (or an inactive Player on this
+        team). Never hijack a cross-team Player.
+    """
+    team_players = Player.query.filter_by(team_id=team_id).all()
+    active_by_key = {}
+    inactive_by_key = {}
+    for p in sorted(team_players, key=lambda row: (row.name or "").casefold()):
+        key = (p.name or "").strip().casefold()
+        if not key:
+            continue
+        if p.active:
+            active_by_key.setdefault(key, p)
+        else:
+            inactive_by_key.setdefault(key, p)
+
+    # Global name index: Player.name is globally unique, so any existing row
+    # (even on another team) blocks creating a same-named Player.
+    global_keys = set()
+    for p in Player.query.all():
+        key = (p.name or "").strip().casefold()
+        if key:
+            global_keys.add(key)
+
+    roster = list(active_by_key.values())
+    pending_names = []
+    skipped_names = []
+    stat_rows = (
+        db.session.query(PlayerStat.player_name)
+        .join(Game, PlayerStat.game_id == Game.id)
+        .filter(Game.team_id == team_id)
+        .order_by(PlayerStat.player_name)
+        .distinct()
+        .all()
+    )
+    seen_stat_keys = set()
+    for (raw_name,) in stat_rows:
+        name = (raw_name or "").strip()
+        if not name:
+            continue
+        key = name.casefold()
+        if key in seen_stat_keys:
+            continue
+        seen_stat_keys.add(key)
+        if key in active_by_key:
+            # Existing team Player spelling wins.
+            continue
+        if key in inactive_by_key or key in global_keys:
+            # Name is owned by another team or an inactive player: skip safely.
+            skipped_names.append(name)
+            continue
+        if not create_missing:
+            pending_names.append(name)
+            continue
+        player = None
+        try:
+            with db.session.begin_nested():
+                player = Player(
+                    team_id=team_id, name=name, active=True, email=None)
+                db.session.add(player)
+                db.session.flush()
+        except IntegrityError:
+            player = None
+        if player is None:
+            # Concurrent insert or legacy unique constraint conflict: never
+            # attach to a row owned by another team.
+            existing = Player.query.filter_by(team_id=team_id).all()
+            match = next(
+                (p for p in existing
+                 if (p.name or "").strip().casefold() == key and p.active),
+                None,
+            )
+            if match is not None:
+                active_by_key[key] = match
+                roster.append(match)
+            else:
+                skipped_names.append(name)
+            continue
+        active_by_key[key] = player
+        roster.append(player)
+
+    roster.sort(key=lambda p: (p.name or "").casefold())
+    return roster, pending_names, skipped_names
 
 
 @training_bp.route("/trainings/")
@@ -119,12 +218,21 @@ def view_session(session_id):
         drive_service.is_enabled()
         and drive_service.is_connected(int(current_user.id))
     )
+    roster_players, pending_stat_names, _ = _resolve_team_roster(
+        _team_id(), create_missing=False)
+    has_roster_players = bool(roster_players or pending_stat_names)
+    # Only GMs (and not read-only auditors) can add players in Admin -> Players.
+    can_add_players = bool(
+        getattr(current_user, "is_gm", False)
+        and not getattr(current_user, "is_auditor", False)
+    )
     return render_template(
         "trainings/detail.html", ts=ts, plays=plays, total_min=total_min,
         statuses=ATTENDANCE_STATUSES, templates=templates,
         template_categories=template_categories,
         template_category_by_title=template_category_by_title,
-        drive_ready=drive_ready,
+        drive_ready=drive_ready, has_roster_players=has_roster_players,
+        can_add_players=can_add_players,
     )
 
 
@@ -421,7 +529,14 @@ def import_session_file():
     db.session.add(ts)
     db.session.flush()
     plays_by_name = {p.name: p for p in Play.query.filter_by(team_id=team_id).all()}
-    players_by_name = {p.name: p for p in Player.query.filter_by(team_id=team_id).all()}
+    active_roster, _, skipped_roster_names = _resolve_team_roster(
+        team_id, create_missing=True)
+    players_by_name = {}
+    for p in sorted(active_roster, key=lambda row: row.id):
+        key = (p.name or "").strip().casefold()
+        if key:
+            players_by_name.setdefault(key, p)
+    skipped_roster_keys = {n.casefold() for n in skipped_roster_names}
     unlinked_plays = set()
     for position, seg in enumerate(session_dict["segments"], start=1):
         play = plays_by_name.get(seg["play"]) if seg["play"] else None
@@ -432,13 +547,17 @@ def import_session_file():
             duration_min=seg["duration_min"], play_id=play.id if play else None,
             notes=seg["notes"],
         ))
-    linked, skipped_players = 0, set()
+    linked, skipped_players, skipped_collisions = 0, set(), set()
     seen_player_ids = set()
     for att in session_dict["attendance"]:
-        player = players_by_name.get(att["player"])
+        name = (att["player"] or "").strip()
+        player = players_by_name.get(name.casefold())
         if player is None or player.id in seen_player_ids:
             if player is None:
-                skipped_players.add(att["player"])
+                if name.casefold() in skipped_roster_keys:
+                    skipped_collisions.add(name)
+                else:
+                    skipped_players.add(name)
             continue
         seen_player_ids.add(player.id)
         db.session.add(TrainingAttendance(
@@ -450,6 +569,11 @@ def import_session_file():
         summary += f" Plays not found: {', '.join(sorted(unlinked_plays))}."
     if skipped_players:
         summary += f" Players not found: {', '.join(sorted(skipped_players))}."
+    if skipped_collisions:
+        summary += (
+            " Players skipped (already on another team or inactive): "
+            f"{', '.join(sorted(skipped_collisions))}."
+        )
     flash(summary, "success")
     return redirect(url_for("training.view_session", session_id=ts.id))
 
@@ -783,15 +907,46 @@ def seed_attendance(session_id):
     ts = TrainingSession.query.filter_by(id=session_id, team_id=_team_id()).first()
     if not ts:
         abort(404)
+    team_id = _team_id()
     existing = {a.player_id for a in ts.attendance}
-    players = Player.query.filter_by(team_id=_team_id(), active=True).order_by(Player.name).all()
+    players, _, skipped_names = _resolve_team_roster(
+        team_id, create_missing=True)
     added = 0
     for p in players:
         if p.id not in existing:
-            db.session.add(TrainingAttendance(session_id=session_id, player_id=p.id, status="present"))
+            db.session.add(TrainingAttendance(
+                session_id=session_id, player_id=p.id, status="present"))
+            existing.add(p.id)
             added += 1
-    db.session.commit()
-    flash(f"Roster loaded ({added} added).", "success")
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash(
+            "Could not load the roster because of conflicting player records. "
+            "Please try again.",
+            "danger",
+        )
+        return redirect(url_for("training.view_session", session_id=session_id))
+    if not players:
+        msg = (
+            "No active roster players were found for this team. "
+            "Add players in Admin -> Players or import game stats, then try again."
+        )
+        if skipped_names:
+            msg += (
+                " Skipped players already on another team or inactive: "
+                f"{', '.join(skipped_names)}."
+            )
+        flash(msg, "warning")
+    else:
+        msg = f"Roster loaded ({added} added)."
+        if skipped_names:
+            msg += (
+                " Skipped players already on another team or inactive: "
+                f"{', '.join(skipped_names)}."
+            )
+        flash(msg, "success")
     return redirect(url_for("training.view_session", session_id=session_id))
 
 
