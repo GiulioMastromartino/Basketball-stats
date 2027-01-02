@@ -108,6 +108,38 @@
     cursor: pointer;
   }
   .v2-btn:active { border-color: var(--accent); }
+  /* ---- Game context bar ---- */
+  #v2-game-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    padding: 8px 12px;
+    min-width: 0;
+  }
+  #v2-game-bar label { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+  #v2-game-select {
+    flex: 1 1 220px;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  #v2-sync-target {
+    flex: 1 1 200px;
+    min-width: 0;
+    font-size: 0.82rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  #v2-sync-target.v2-sync-active { color: #4ade80; }
   /* ---- Main grid ---- */
   #v2-main {
     flex: 1 1 auto;
@@ -314,6 +346,20 @@
     </div>
   </header>
 
+  <!-- Game context selector / sync target -->
+  <div id="v2-game-bar" role="region" aria-label="Game context">
+    <label for="v2-game-select">Game</label>
+    <select id="v2-game-select" aria-label="Select game to sync events to">
+      <option value=""{% if not selected_game %} selected{% endif %}>No game selected — events stay on this device</option>
+      {% for g in games %}
+      <option value="{{ g.id }}"{% if selected_game and selected_game.id == g.id %} selected{% endif %}>{{ g.opponent }} — {{ g.date }}</option>
+      {% endfor %}
+    </select>
+    <span id="v2-sync-target" role="status" aria-live="polite"{% if selected_game %} class="v2-sync-active"{% endif %}>
+      {% if selected_game %}Syncing to vs {{ selected_game.opponent }} — {{ selected_game.date }}{% else %}No game selected — events stay on this device{% endif %}
+    </span>
+  </div>
+
   <main id="v2-main">
     <!-- Left: roster rails -->
     <section class="v2-rail" aria-label="Rosters">
@@ -386,7 +432,9 @@
     nowDate: {{ now_date | tojson }},
     userId: {{ v2_user_id | tojson }},
     teamId: {{ v2_team_id | tojson }},
-    sessionId: {{ v2_session_id | tojson }}
+    sessionId: {{ v2_session_id | tojson }},
+    gameId: {{ game_id | tojson }},
+    selectedGame: {{ selected_game | tojson }}
   };
 </script>
 <script src="{{ static_url('js/live_game_v2.js') }}"></script>

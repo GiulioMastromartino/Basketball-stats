@@ -42,22 +42,33 @@
     return document.getElementById(id);
   }
 
-  // ---------- persistence (scoped to user + team + session) ----------
+  // ---------- persistence (scoped to user + team + session + game) ----------
   // The storage key and every snapshot carry the bootstrap identity
-  // (userId/teamId/sessionId from /live-v2). A different login, team, or day
-  // never restores another session's roster/score/log.
+  // (userId/teamId/sessionId/gameId from /live-v2). A different login, team,
+  // day, or selected game never restores another bucket's roster/score/log.
+  // No-game work lives in its own "none" bucket and is never auto-flushed
+  // into a game when the user later selects one.
   function bootIds() {
     var boot = window.V2_BOOTSTRAP || {};
     return {
       userId: boot.userId === undefined ? null : boot.userId,
       teamId: boot.teamId === undefined ? null : boot.teamId,
       sessionId: boot.sessionId === undefined ? null : boot.sessionId,
+      gameId: getGameId(),
     };
   }
 
   function storageKey() {
     var ids = bootIds();
-    return STORAGE_BASE + ":" + ids.userId + ":" + ids.teamId;
+    return (
+      STORAGE_BASE +
+      ":" +
+      ids.userId +
+      ":" +
+      ids.teamId +
+      ":" +
+      (ids.gameId == null ? "none" : ids.gameId)
+    );
   }
 
   function persist() {
@@ -69,6 +80,7 @@
           userId: ids.userId,
           teamId: ids.teamId,
           sessionId: ids.sessionId,
+          gameId: ids.gameId,
           home: state.home,
           away: state.away,
           selectedId: state.selectedId,
@@ -102,7 +114,7 @@
     }
     try {
       var s = JSON.parse(raw);
-      // Reject snapshots from another user/team/session (or legacy
+      // Reject snapshots from another user/team/session/game (or legacy
       // snapshots without identity) — start fresh instead of leaking
       // the previous session's roster, score, and log.
       var ids = bootIds();
@@ -110,9 +122,11 @@
         s.userId === undefined ||
         s.teamId === undefined ||
         s.sessionId === undefined ||
+        s.gameId === undefined ||
         s.userId !== ids.userId ||
         s.teamId !== ids.teamId ||
-        s.sessionId !== ids.sessionId
+        s.sessionId !== ids.sessionId ||
+        s.gameId !== ids.gameId
       ) {
         try {
           localStorage.removeItem(storageKey());
@@ -253,7 +267,7 @@
     if (!players.length) {
       var d = document.createElement("div");
       d.className = "v2-stub";
-      d.textContent = "No players — TODO(v2): empty roster state.";
+      d.textContent = "No players on the roster yet.";
       box.appendChild(d);
       return;
     }
@@ -358,9 +372,18 @@
     main.textContent =
       entry.team + " · #" + entry.num + " " + entry.name + " · " + entry.action + " · P" + entry.period + " · " + entry.clock;
     var sync = document.createElement("span");
+    var hasGame = getGameId() != null;
     sync.className = entry.synced ? "v2-sync-ok" : "v2-sync-pending";
-    sync.textContent = entry.synced ? "✓" : "pending";
-    sync.title = entry.synced ? "synced" : "pending sync";
+    if (entry.synced) {
+      sync.textContent = "✓";
+      sync.title = "synced";
+    } else if (!hasGame) {
+      sync.textContent = "local only";
+      sync.title = "Not syncing — no game selected; events stay on this device";
+    } else {
+      sync.textContent = "pending";
+      sync.title = "pending sync";
+    }
     row.appendChild(main);
     row.appendChild(sync);
     log.appendChild(row);
@@ -1293,6 +1316,21 @@
     }
   }
 
+  function initGameSelector() {
+    var sel = getEl("v2-game-select");
+    if (!sel) {
+      return;
+    }
+    sel.addEventListener("change", function () {
+      var val = String(sel.value || "").trim();
+      if (/^\d+$/.test(val)) {
+        window.location.assign("/live-v2?game_id=" + encodeURIComponent(val));
+      } else {
+        window.location.assign("/live-v2");
+      }
+    });
+  }
+
   function initLiveGameV2() {
     restore();
     buildRosters();
@@ -1304,6 +1342,10 @@
     renderRosters();
     initCourtTap();
     initActionPad();
+    initGameSelector();
+    // Returning to the page with a selected game should resync queued events
+    // even if the user has not recorded a new action yet.
+    flushPending();
     persist();
   }
 
