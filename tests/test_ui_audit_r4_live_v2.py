@@ -120,3 +120,33 @@ class TestLiveV2JsAuditFixes:
         assert "flushPending();" in init_match.group(1)
         assert "No players — TODO(v2)" not in js
         assert "No players on the roster yet." in js
+
+    @pytest.mark.integration
+    def test_persisted_state_is_scoped_per_game_bucket(self, auth_client):
+        response = auth_client.get("/static/js/live_game_v2.js")
+        assert response.status_code == 200
+        js = response.data.decode("utf-8")
+
+        boot_match = re.search(r"function bootIds\(\) \{(.*?)\n  \}", js, re.S)
+        assert boot_match, "bootIds not found"
+        assert "getGameId()" in boot_match.group(1)
+
+        key_match = re.search(r"function storageKey\(\) \{(.*?)\n  \}", js, re.S)
+        assert key_match, "storageKey not found"
+        key_body = key_match.group(1)
+        assert "ids.gameId" in key_body
+        assert '"none"' in key_body
+
+        persist_match = re.search(r"function persist\(\) \{(.*?)\n  \}", js, re.S)
+        assert persist_match, "persist not found"
+        assert "gameId: ids.gameId" in persist_match.group(1)
+
+        restore_match = re.search(r"function restore\(\) \{(.*?)\n  \}\n", js, re.S)
+        assert restore_match, "restore not found"
+        restore_body = restore_match.group(1)
+        assert "s.gameId === undefined" in restore_body
+        assert "s.gameId !== ids.gameId" in restore_body
+
+        # Same-game restored entries are still flushed on init.
+        init_match = re.search(r"function initLiveGameV2\(\) \{(.*?)\n  \}", js, re.S)
+        assert init_match and "flushPending();" in init_match.group(1)

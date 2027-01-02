@@ -42,22 +42,33 @@
     return document.getElementById(id);
   }
 
-  // ---------- persistence (scoped to user + team + session) ----------
+  // ---------- persistence (scoped to user + team + session + game) ----------
   // The storage key and every snapshot carry the bootstrap identity
-  // (userId/teamId/sessionId from /live-v2). A different login, team, or day
-  // never restores another session's roster/score/log.
+  // (userId/teamId/sessionId/gameId from /live-v2). A different login, team,
+  // day, or selected game never restores another bucket's roster/score/log.
+  // No-game work lives in its own "none" bucket and is never auto-flushed
+  // into a game when the user later selects one.
   function bootIds() {
     var boot = window.V2_BOOTSTRAP || {};
     return {
       userId: boot.userId === undefined ? null : boot.userId,
       teamId: boot.teamId === undefined ? null : boot.teamId,
       sessionId: boot.sessionId === undefined ? null : boot.sessionId,
+      gameId: getGameId(),
     };
   }
 
   function storageKey() {
     var ids = bootIds();
-    return STORAGE_BASE + ":" + ids.userId + ":" + ids.teamId;
+    return (
+      STORAGE_BASE +
+      ":" +
+      ids.userId +
+      ":" +
+      ids.teamId +
+      ":" +
+      (ids.gameId == null ? "none" : ids.gameId)
+    );
   }
 
   function persist() {
@@ -69,6 +80,7 @@
           userId: ids.userId,
           teamId: ids.teamId,
           sessionId: ids.sessionId,
+          gameId: ids.gameId,
           home: state.home,
           away: state.away,
           selectedId: state.selectedId,
@@ -102,7 +114,7 @@
     }
     try {
       var s = JSON.parse(raw);
-      // Reject snapshots from another user/team/session (or legacy
+      // Reject snapshots from another user/team/session/game (or legacy
       // snapshots without identity) — start fresh instead of leaking
       // the previous session's roster, score, and log.
       var ids = bootIds();
@@ -110,9 +122,11 @@
         s.userId === undefined ||
         s.teamId === undefined ||
         s.sessionId === undefined ||
+        s.gameId === undefined ||
         s.userId !== ids.userId ||
         s.teamId !== ids.teamId ||
-        s.sessionId !== ids.sessionId
+        s.sessionId !== ids.sessionId ||
+        s.gameId !== ids.gameId
       ) {
         try {
           localStorage.removeItem(storageKey());
