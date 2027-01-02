@@ -100,6 +100,60 @@ def test_explicit_client_event_undo_removes_matching_shot(auth_client, sample_ga
     assert shots[0].result == "made"
 
 
+@pytest.mark.integration
+def test_explicit_undo_removes_linked_shot_among_identical_shots(
+    auth_client, sample_game
+):
+    older = auth_client.post(
+        "/api/live-v2/events",
+        json=_event_payload(
+            sample_game.id,
+            event_type="2PT MADE",
+            client_event_id="v2-review-identical-old",
+            x=250,
+            y=100,
+            zone="PAINT",
+            points=2,
+        ),
+    )
+    newer = auth_client.post(
+        "/api/live-v2/events",
+        json=_event_payload(
+            sample_game.id,
+            event_type="2PT MADE",
+            client_event_id="v2-review-identical-new",
+            x=120,
+            y=180,
+            zone="MIDRANGE",
+            points=2,
+        ),
+    )
+    assert older.status_code == 201
+    assert newer.status_code == 201
+    older_event = GameEvent.query.get(older.get_json()["id"])
+    newer_event = GameEvent.query.get(newer.get_json()["id"])
+    assert older_event.detail != newer_event.detail
+    assert '"shot_event_id"' in older_event.detail
+    assert '"shot_event_id"' in newer_event.detail
+    assert len(older_event.detail) <= 255
+
+    resp = auth_client.post(
+        "/api/live-v2/undo",
+        json={
+            "game_id": sample_game.id,
+            "client_event_id": "v2-review-identical-old",
+        },
+    )
+    assert resp.status_code == 200
+    assert [e.id for e in GameEvent.query.filter_by(game_id=sample_game.id).all()] == [
+        newer_event.id
+    ]
+    shots = ShotEvent.query.filter_by(game_id=sample_game.id).all()
+    assert len(shots) == 1
+    assert shots[0].x_loc == 120
+    assert shots[0].y_loc == 180
+
+
 def test_live_v2_js_uses_explicit_event_identity_and_reconciles_inflight_undo():
     js = (REPO / "web/static/js/live_game_v2.js").read_text(encoding="utf-8")
     assert "function requestUndo(entry)" in js
