@@ -58,6 +58,7 @@ def sync_once() -> dict:
                 adapter = adapters.get(item.provider)
                 if adapter is None:
                     raise ValueError(f"Unknown provider {item.provider}")
+                refresh_standings = False
                 if item.provider == "fip_api":
                     games = adapter.fetch_games(
                         item.comitato_codice, item.codice_campionato,
@@ -72,6 +73,7 @@ def sync_once() -> dict:
                                 item.codice_campionato,
                                 item.codice_fase, item.codice_girone,
                                 sesso=getattr(item, "sesso", None) or "M")
+                            refresh_standings = True
                         except Exception as exc:
                             logger.warning(
                                 "Standings fetch failed for %s (games still "
@@ -85,6 +87,7 @@ def sync_once() -> dict:
                         championship=item.codice_campionato or "DR4",
                         season=season_year or "2026",
                         girone=item.codice_girone or "M")
+                    refresh_standings = bool(standings)
                 champ_id = store.upsert_championship(
                     conn, provider=item.provider,
                     comitato=item.comitato_codice,
@@ -98,7 +101,7 @@ def sync_once() -> dict:
                         added += 1
                     elif outcome == "updated":
                         updated += 1
-                if standings:
+                if refresh_standings:
                     store.replace_standings(conn, champ_id, standings)
                 store.touch_checked(conn, champ_id)
                 store.log_sync(conn, champ_id, fetched=len(games),

@@ -1037,11 +1037,16 @@
             {% endif %}
             {% endif %}
 
-            {% if shot_maps.opponent_team and not shot_maps.opponent_players %}
+            {% if shot_maps.opponent_team and not opponent_tracked.has_player_data %}
             <div class="map-section-sub">
                 Opponent shot data is team-level only (no named AWAY or <code>OPP_SCORE</code> player rows):
                 the team map and zone breakdown above are shown; individual opponent shot maps will appear once
                 opponent players are attributed.
+            </div>
+            {% elif shot_maps.opponent_team and not shot_maps.opponent_players %}
+            <div class="map-section-sub">
+                Opponent players were attributed by name, but none of their attempts carry located coordinates;
+                the team map and zone breakdown above are shown.
             </div>
             {% endif %}
 

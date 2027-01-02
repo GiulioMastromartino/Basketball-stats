@@ -3549,10 +3549,11 @@ def verify_championship(team_id):
                                 "stagione non ancora iniziata."),
                 }), 400
             try:
+                remaining = max(1.0, min(8.0, deadline - time.monotonic()))
                 standings_count = len(fip_api.fetch_standings(
                     norm["comitato_codice"], norm["codice_campionato"],
                     norm["codice_fase"], norm["codice_girone"],
-                    sesso=norm.get("sesso") or "M"))
+                    sesso=norm.get("sesso") or "M", timeout=remaining))
             except Exception:
                 standings_count = 0
             return jsonify({

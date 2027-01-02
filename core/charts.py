@@ -210,6 +210,8 @@ def generate_shot_map(shots, theme="light", figsize=(4.0, 3.85),
     """
     normalized = []
     for shot in shots or []:
+        if len(normalized) >= MAX_SHOTS_PER_CHART:
+            break
         x_loc = _shot_value(shot, "x", "x_loc")
         y_loc = _shot_value(shot, "y", "y_loc")
         if x_loc is None or y_loc is None:
@@ -218,6 +220,8 @@ def generate_shot_map(shots, theme="light", figsize=(4.0, 3.85),
         if made is None:
             made = str(_shot_value(shot, "result", default="") or "").lower() == "made"
         shot_type = str(_shot_value(shot, "shot_type", default="2pt") or "2pt").lower()
+        if shot_type == "ft":
+            continue
         try:
             normalized.append({
                 "x": float(x_loc),

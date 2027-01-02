@@ -87,10 +87,15 @@ def _seed_our_roster(db_session, team_id):
             points=9, fgm=4, fga=8, tpm=0, tpa=0, ftm=1, fta=2,
             oreb=3, dreb=5, reb=8, ast=1, stl=0, blk=2,
         )
-        # DNP row must be ignored.
+        # DNP rows must be ignored (legacy zeros + legacy DNP spellings).
         _make_stat(
             db_session, game.id, "Bench DNP",
             minutes="00:00", points=0, fgm=0, fga=0, tpm=0, tpa=0,
+            ftm=0, fta=0, reb=0, ast=0, stl=0, blk=0,
+        )
+        _make_stat(
+            db_session, game.id, "Bench Garbage",
+            minutes="DNP", points=0, fgm=0, fga=0, tpm=0, tpa=0,
             ftm=0, fta=0, reb=0, ast=0, stl=0, blk=0,
         )
 
@@ -135,6 +140,20 @@ def _seed_our_roster(db_session, team_id):
             x_loc=250.0,
             y_loc=430.0,
             quarter=1,
+        )
+    )
+    # Free throws never belong in field-goal attempts/zone maps even if a
+    # legacy row carries coordinates.
+    db_session.add(
+        ShotEvent(
+            game_id=games[0].id,
+            player_name="Complete Guard",
+            shot_type="ft",
+            result="made",
+            points=1,
+            x_loc=250.0,
+            y_loc=50.0,
+            quarter=2,
         )
     )
     db_session.commit()
@@ -304,6 +323,7 @@ def test_our_roster_profiles_and_zone_reads(db_session, default_team, tmp_path,
     names = {p["player_name"] for p in our["players"]}
     assert names == {"Complete Guard", "Pure Shooter", "Big Man"}
     assert "Bench DNP" not in names
+    assert "Bench Garbage" not in names
 
     by_name = {p["player_name"]: p for p in our["players"]}
     guard = by_name["Complete Guard"]
@@ -481,6 +501,36 @@ def test_shot_maps_opponent_team_level_only_layout(app, db_session,
     assert "Our Player Shot Maps" not in html
 
 
+def test_legacy_numeric_detail_counts_as_made_attempt(db_session, default_team,
+                                                       tmp_path, monkeypatch):
+    monkeypatch.setenv("EXT_CACHE_PATH", str(tmp_path / "missing.db"))
+    game = _make_game(db_session, default_team.id, opponent="Legacy Numeric")
+    db_session.add(GameEvent(
+        game_id=game.id, event_type="OPP_SCORE", detail="2",
+        quarter=1, x_loc=250, y_loc=50,
+    ))
+    db_session.commit()
+
+    ctx = build_game_prep("Legacy Numeric", default_team.id, limit=10)
+    zone = ctx["opponent_tracked"]["zone_profile"]
+    assert zone["attempts"] == 1
+    assert zone["makes"] == 1
+    assert zone["rows"][0]["zone"] == "Rim"
+
+
+def test_shot_map_skips_free_throws():
+    from core.charts import generate_shot_map
+
+    assert generate_shot_map([{
+        "x": 250, "y": 50, "shot_type": "ft", "made": True,
+    }]) == ""
+    mixed = generate_shot_map([
+        {"x": 250, "y": 50, "shot_type": "ft", "made": True},
+        {"x": 250, "y": 50, "shot_type": "2pt", "made": True},
+    ])
+    assert mixed
+
+
 def test_external_fip_and_playbasket_context(db_session, default_team, tmp_path,
                                               monkeypatch):
     _seed_sidecar(tmp_path, monkeypatch)
@@ -626,7 +676,7 @@ def test_fip_fetch_standings_maps_official_rows(monkeypatch):
 
     seen = {}
 
-    def fake_get_url(url):
+    def fake_get_url(url, timeout=25):
         seen["url"] = url
         return [
             {"posizione": 1, "nome_squadra": "Team A",

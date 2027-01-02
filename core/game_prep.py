@@ -17,6 +17,7 @@ source rows are missing; external lookups are best effort and never raise.
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -28,6 +29,7 @@ from sqlalchemy import func
 
 from core.advanced_analytics import DEFAULT_ZONE_VALUES, classify_shot_zone
 from core.models import Game, GameEvent, PlayerStat, ShotEvent
+from core.nl_queries import is_played_minutes
 from core.scout_report import build_scout
 from core.utils import calculate_game_score, safe_percentage
 
@@ -100,11 +102,6 @@ def _team_key(name):
     text = re.sub(r"[.,'’`]", " ", text)
     text = re.sub(r"\s+", " ", text)
     return text.strip()
-
-
-def _is_dnp(stat):
-    minutes = (stat.minutes or "").strip()
-    return minutes in ("", "0", "00:00", "0:00")
 
 
 def _safe_avg(total, count):
@@ -319,7 +316,7 @@ def _collect_our_profiles(team_id, limit):
         }
     )
     for stat in stats:
-        if _is_dnp(stat):
+        if not is_played_minutes(stat.minutes):
             continue
         name = (stat.player_name or "").strip()
         if not name:
@@ -370,6 +367,8 @@ def _collect_our_profiles(team_id, limit):
         # ShotEvent has no team column; only count shots of our profiled
         # players so tracked opponent shots cannot leak into our profile.
         if player_name not in our_names:
+            continue
+        if (shot.shot_type or "").strip().lower() == "ft":
             continue
         item = {
             "x": shot.x_loc,
@@ -457,26 +456,49 @@ def _minutes_value(minutes):
 
 
 def _parse_detail(raw):
-    if not raw:
-        return {}
+    """Parse legacy/export detail shapes (dict, JSON, Python repr, number)."""
     if isinstance(raw, dict):
         return raw
-    try:
-        parsed = json.loads(raw)
-    except (TypeError, ValueError):
+    if raw is None or isinstance(raw, bool):
         return {}
-    return parsed if isinstance(parsed, dict) else {}
+    if isinstance(raw, (int, float)):
+        return {"points": int(raw)}
+    if not isinstance(raw, str):
+        return {}
+    text = raw.strip()
+    if not text or len(text) > 4000:
+        return {}
+    if text.isdigit():
+        return {"points": int(text)}
+    parsed = None
+    try:
+        parsed = json.loads(text)
+    except (TypeError, ValueError):
+        try:
+            parsed = ast.literal_eval(text)
+        except (ValueError, SyntaxError):
+            return {}
+    if isinstance(parsed, dict):
+        return parsed
+    if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
+        return {"points": int(parsed)}
+    return {}
+
+
+def _num_or_zero(value):
+    if value is None or isinstance(value, bool):
+        return 0
+    try:
+        return int(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _is_opponent_event(event, detail):
     if event.event_type in _OPP_SHOT_EVENT_TYPES or event.event_type == "OPP_OREB":
         return True
     team = str(detail.get("team") or "").strip().upper()
-    if team in _OPP_TEAM_TAGS:
-        return True
-    if team in {"HOME", "A", "1", "US"}:
-        return False
-    return False
+    return team in _OPP_TEAM_TAGS
 
 
 def _event_source_player(event, detail):
@@ -503,11 +525,7 @@ def _event_is_made(event, detail):
     attempt = str(event.shot_attempt or "").strip().lower()
     if attempt in ("made", "missed"):
         return attempt == "made"
-    points = detail.get("points")
-    try:
-        return int(points or 0) > 0
-    except (TypeError, ValueError):
-        return False
+    return _num_or_zero(detail.get("points")) > 0
 
 
 def _event_shot_type(event, detail):
@@ -521,12 +539,8 @@ def _event_shot_type(event, detail):
     if event.event_type in _FT_EVENT_TYPES:
         return "ft"
     if event.event_type in ("OPP_SCORE", "OPP_MISS", "OPP_SHOT"):
-        points = detail.get("points")
-        try:
-            if int(points or 0) >= 3:
-                return "3pt"
-        except (TypeError, ValueError):
-            pass
+        if _num_or_zero(detail.get("points")) >= 3:
+            return "3pt"
         return "2pt"
     return "2pt"
 

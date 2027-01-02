@@ -27,9 +27,9 @@ MAX_GIORNATE = 30
 EMPTY_LIMIT = 2
 
 
-def _get_url(url: str):
+def _get_url(url: str, timeout: float = 25):
     request = urllib.request.Request(url, headers=USER_AGENT)
-    with urllib.request.urlopen(request, timeout=25) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.load(response)
 
 
@@ -45,7 +45,8 @@ def _safe_int(value) -> int:
 
 
 def fetch_standings(comitato: str, campionato: str, fase: str = "1",
-                    girone: str = "", sesso: str = "M") -> list[dict]:
+                    girone: str = "", sesso: str = "M",
+                    timeout: float = 25) -> list[dict]:
     """Fetch the official FIP standings for one girone.
 
     Returns rows compatible with ``core.external_store.replace_standings``
@@ -61,7 +62,8 @@ def fetch_standings(comitato: str, campionato: str, fase: str = "1",
     }
     try:
         payload = _get_url(
-            CLASSIFICA_BASE + "?" + urllib.parse.urlencode(params))
+            CLASSIFICA_BASE + "?" + urllib.parse.urlencode(params),
+            timeout=timeout)
     except Exception as exc:
         raise RuntimeError(f"FIP standings fetch failed: {exc}") from exc
     if not isinstance(payload, list):
