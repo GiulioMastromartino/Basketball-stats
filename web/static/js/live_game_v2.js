@@ -462,6 +462,36 @@
     }
   }
 
+  function requestUndo(entry) {
+    var gameId = getGameId();
+    if (gameId == null || !window.fetch) {
+      return;
+    }
+    var payload = { game_id: gameId };
+    if (entry && entry.clientEventId) {
+      // Explicit event identity: never rely on "latest event" ordering when
+      // replay/undo requests can overlap.
+      payload.client_event_id = entry.clientEventId;
+    }
+    try {
+      window
+        .fetch("/api/live-v2/undo", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCsrfToken(),
+          },
+          body: JSON.stringify(payload),
+        })
+        .catch(function () {
+          /* keep local revert; server reconcile can be retried */
+        });
+    } catch (e) {
+      /* never break the page */
+    }
+  }
+
   function postEntry(entry) {
     var gameId = getGameId();
     if (gameId == null || !window.fetch) {
@@ -504,6 +534,12 @@
               /* storage may be unavailable */
             }
             markRowSynced(entry.id);
+            // The user may have undone this entry while the POST was in
+            // flight (synced was still false then). Reconcile the backend
+            // now against this exact event id so it stays undone remotely.
+            if (entry.undone) {
+              requestUndo(entry);
+            }
           }
           // Non-2xx: keep "pending" — retried on the next action.
         })
@@ -651,29 +687,12 @@
       renderRosters();
       persist();
       appendUndoNotice(entry);
-      // Propagate to backend for synced entries: the GameEvent/ShotEvent
-      // rows stay in the DB otherwise, so win-probability/analytics keep
-      // counting the undone action and resync resurfaces it. Local revert
-      // above is the fallback when the request fails. Same CSRF/JSON shape
-      // as postEntry().
+      // Propagate to backend for synced entries using this exact event id
+      // (in-flight entries are reconciled by postEntry() on success). Local
+      // revert above is the fallback when the request fails.
       try {
-        if (entry.synced && window.fetch) {
-          var gameId = getGameId();
-          if (gameId != null) {
-            window
-              .fetch("/api/live-v2/undo", {
-                method: "POST",
-                credentials: "same-origin",
-                headers: {
-                  "Content-Type": "application/json",
-                  "X-CSRFToken": getCsrfToken(),
-                },
-                body: JSON.stringify({ game_id: gameId }),
-              })
-              .catch(function () {
-                /* keep local revert; stays pending-reconcile */
-              });
-          }
+        if (entry.synced) {
+          requestUndo(entry);
         }
       } catch (e) {
         /* never break the page */

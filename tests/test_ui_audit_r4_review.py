@@ -1,0 +1,165 @@
+"""Regression tests for the CodeRabbit review findings on fix/ui-ux-audit-r4."""
+
+from pathlib import Path
+
+import pytest
+
+from core.models import GameEvent, ShotEvent, TrainingSession
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _event_payload(game_id, **overrides):
+    payload = {
+        "game_id": game_id,
+        "player_name": "John Doe",
+        "team": "HOME",
+        "number": 7,
+        "period": 1,
+        "clock": "09:30",
+    }
+    payload.update(overrides)
+    return payload
+
+
+@pytest.mark.integration
+def test_explicit_client_event_undo_targets_named_event(auth_client, sample_game):
+    first = auth_client.post(
+        "/api/live-v2/events",
+        json=_event_payload(
+            sample_game.id, event_type="ASSIST", client_event_id="v2-review-a"
+        ),
+    )
+    second = auth_client.post(
+        "/api/live-v2/events",
+        json=_event_payload(
+            sample_game.id, event_type="STEAL", client_event_id="v2-review-b"
+        ),
+    )
+    assert first.status_code == 201
+    assert second.status_code == 201
+    first_id = first.get_json()["id"]
+    second_id = second.get_json()["id"]
+
+    # Explicit identity removes the named older event, not the newest one.
+    resp = auth_client.post(
+        "/api/live-v2/undo",
+        json={"game_id": sample_game.id, "client_event_id": "v2-review-a"},
+    )
+    assert resp.status_code == 200
+    assert resp.get_json()["undone_id"] == first_id
+    remaining = [e.id for e in GameEvent.query.filter_by(game_id=sample_game.id).all()]
+    assert remaining == [second_id]
+
+    missing = auth_client.post(
+        "/api/live-v2/undo",
+        json={"game_id": sample_game.id, "client_event_id": "v2-review-missing"},
+    )
+    assert missing.status_code == 404
+
+
+@pytest.mark.integration
+def test_explicit_client_event_undo_removes_matching_shot(auth_client, sample_game):
+    shot_a = auth_client.post(
+        "/api/live-v2/events",
+        json=_event_payload(
+            sample_game.id,
+            event_type="2PT MADE",
+            client_event_id="v2-review-shot-a",
+            x=250,
+            y=100,
+            zone="PAINT",
+            points=2,
+        ),
+    )
+    shot_b = auth_client.post(
+        "/api/live-v2/events",
+        json=_event_payload(
+            sample_game.id,
+            event_type="3PT MADE",
+            client_event_id="v2-review-shot-b",
+            x=100,
+            y=300,
+            zone="3PT",
+            points=3,
+        ),
+    )
+    assert shot_a.status_code == 201
+    assert shot_b.status_code == 201
+    assert ShotEvent.query.filter_by(game_id=sample_game.id).count() == 2
+
+    resp = auth_client.post(
+        "/api/live-v2/undo",
+        json={"game_id": sample_game.id, "client_event_id": "v2-review-shot-a"},
+    )
+    assert resp.status_code == 200
+    assert GameEvent.query.filter_by(game_id=sample_game.id).count() == 1
+    shots = ShotEvent.query.filter_by(game_id=sample_game.id).all()
+    assert len(shots) == 1
+    assert shots[0].shot_type == "3pt"
+    assert shots[0].result == "made"
+
+
+def test_live_v2_js_uses_explicit_event_identity_and_reconciles_inflight_undo():
+    js = (REPO / "web/static/js/live_game_v2.js").read_text(encoding="utf-8")
+    assert "function requestUndo(entry)" in js
+    assert "payload.client_event_id = entry.clientEventId" in js
+
+    post_body = js[
+        js.index("function postEntry(entry)") : js.index("function flushPending()")
+    ]
+    assert "if (entry.undone)" in post_body
+    assert "requestUndo(entry)" in post_body
+
+    undo_body = js[
+        js.index("function undoLast()") : js.index("function findPlayerByNameNum(entry)")
+    ]
+    assert "requestUndo(entry)" in undo_body
+    assert "JSON.stringify({ game_id: gameId })" not in undo_body
+
+
+def test_play_builder_example_guards_loading_and_whole_timeline():
+    html = (REPO / "web/templates/plays/create.html").read_text(encoding="utf-8")
+    assert "function frameHasContent(frame)" in html
+    assert "function timelineHasContent()" in html
+    example_body = html[html.index("function loadBuilderExample()") :]
+    assert "app.isPlayLoaded === false" in example_body
+    assert "Loading play" in example_body
+    assert "existing.length || timelineHasContent()" in example_body
+    assert "resets the timeline to a single frame" in example_body
+
+
+def test_play_builder_tutorial_blocks_canvas_shortcuts_while_open():
+    app_js = (REPO / "web/static/js/playbuilder/app.js").read_text(encoding="utf-8")
+    assert "isTutorialOpen()" in app_js
+    assert "builderTutorialModal" in app_js
+    assert app_js.count("if (this.isTutorialOpen()) return;") >= 2
+
+
+@pytest.mark.integration
+def test_training_empty_roster_shows_admin_link_for_gm(
+    admin_client, db_session, default_team
+):
+    ts = TrainingSession(
+        team_id=default_team.id, title="GM Perm", session_date="2026-10-01"
+    )
+    db_session.add(ts)
+    db_session.commit()
+    resp = admin_client.get(f"/trainings/{ts.id}")
+    assert resp.status_code == 200
+    assert b"/admin/players" in resp.data
+
+
+@pytest.mark.integration
+def test_training_empty_roster_asks_gm_but_hides_link_for_non_gm(
+    auth_client, db_session, default_team
+):
+    ts = TrainingSession(
+        team_id=default_team.id, title="Coach Perm", session_date="2026-10-01"
+    )
+    db_session.add(ts)
+    db_session.commit()
+    resp = auth_client.get(f"/trainings/{ts.id}")
+    assert resp.status_code == 200
+    assert b"/admin/players" not in resp.data
+    assert b"Ask a GM" in resp.data

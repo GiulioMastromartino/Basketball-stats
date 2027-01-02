@@ -163,9 +163,13 @@
                     {% else %}
                     No attendance tracked yet, and no active roster or stat-imported players were found for this team.
                     <div class="mt-2">
+                        {% if can_add_players %}
                         <a href="{{ url_for('main.admin_panel', section='players') }}" class="btn btn-sm btn-outline-primary">
                             <i class="fas fa-user-plus" aria-hidden="true"></i> Add players in Admin &rarr; Players
                         </a>
+                        {% else %}
+                        <span class="small">Ask a GM to add players in Admin &rarr; Players.</span>
+                        {% endif %}
                     </div>
                     {% endif %}
                 </div>

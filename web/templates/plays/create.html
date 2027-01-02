@@ -915,15 +915,52 @@
         }
     });
 
+    function frameHasContent(frame) {
+        if (!frame) return false;
+        var data = frame.data;
+        if (typeof data === 'string') {
+            try {
+                data = JSON.parse(data);
+            } catch (e) {
+                return true;
+            }
+        }
+        if (!data || typeof data !== 'object') return false;
+        if (data.backgroundImage) return true;
+        var objects = Array.isArray(data.objects) ? data.objects : [];
+        for (var i = 0; i < objects.length; i++) {
+            var custom = objects[i] && objects[i].custom;
+            if (!custom || custom.kind !== 'court-backdrop') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function timelineHasContent() {
+        var seq = window.app && window.app.sequence;
+        if (!seq || !Array.isArray(seq.frames)) return false;
+        if (seq.frames.length > 1) return true;
+        for (var i = 0; i < seq.frames.length; i++) {
+            if (frameHasContent(seq.frames[i])) return true;
+        }
+        return false;
+    }
+
     function loadBuilderExample() {
         const app = window.app;
         if (!app || !app.canvas || typeof fabric === 'undefined') return;
+        if (app.isPlayLoaded === false) {
+            const loadingStatus = document.getElementById('status-bar');
+            if (loadingStatus) loadingStatus.innerText = 'Loading play — try again in a moment';
+            return;
+        }
         const canvas = app.canvas;
         const isBackdrop = function (obj) {
             return typeof CourtBackdrop !== 'undefined' && CourtBackdrop.isBackdrop(obj);
         };
         const existing = canvas.getObjects().filter(function (obj) { return !isBackdrop(obj); });
-        if (existing.length && !window.confirm(
+        if ((existing.length || timelineHasContent()) && !window.confirm(
             'Load the example play? This replaces the current drawing, overwrites the play name, type and description, and resets the timeline to a single frame.'
         )) return;
 

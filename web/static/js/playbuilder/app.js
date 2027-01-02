@@ -98,6 +98,11 @@ class PlayBuilder {
         }
     }
 
+    isTutorialOpen() {
+        const modal = document.getElementById('builderTutorialModal');
+        return !!(modal && modal.classList.contains('open'));
+    }
+
     initEvents() {
         // Save Button
         const saveBtn = document.getElementById("save-btn");
@@ -110,9 +115,10 @@ class PlayBuilder {
         
         // Delete key handling
         document.addEventListener('keydown', (e) => {
+            if (this.isTutorialOpen()) return;
             if ((e.key === 'Delete' || e.key === 'Backspace') && this.canvas.getActiveObject()) {
                 // Prevent backspace from navigating back if not in an input
-                const tag = e.target.tagName.toLowerCase();
+                const tag = (e.target && e.target.tagName || '').toLowerCase();
                 if (tag !== 'input' && tag !== 'textarea') {
                     this.deleteSelected();
                 }
@@ -823,6 +829,7 @@ class PlayBuilder {
         // Single-key shortcuts (V/D/P/C/T/S/H), ignored while typing.
         // Mirrors the tactics-board convention of one key per action.
         document.addEventListener('keydown', (e) => {
+            if (this.isTutorialOpen()) return;
             if (e.metaKey || e.ctrlKey || e.altKey) return;
             const tag = (e.target && e.target.tagName || '').toLowerCase();
             if (tag === 'input' || tag === 'textarea' || tag === 'select'

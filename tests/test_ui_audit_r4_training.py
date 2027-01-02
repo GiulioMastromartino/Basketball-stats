@@ -132,7 +132,9 @@ class TestTrainingRosterAuditR4(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIn(b'Admin', resp.data)
         self.assertIn(b'Players', resp.data)
-        self.assertIn(b'/admin/players', resp.data)
+        # Non-GM users cannot add players, so no Admin link; they are told to ask a GM.
+        self.assertNotIn(b'/admin/players', resp.data)
+        self.assertIn(b'Ask a GM', resp.data)
 
     def test_seed_attendance_detail_shows_load_roster_guidance_when_stats_exist(self):
         ts = self._create_session()

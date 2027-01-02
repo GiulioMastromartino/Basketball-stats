@@ -442,13 +442,28 @@ def undo_event():
     if denied is not None:
         return denied
 
-    event = (
-        GameEvent.query.filter_by(game_id=game.id)
-        .order_by(GameEvent.id.desc())
-        .first()
-    )
-    if event is None:
-        return _error("No events to undo", 404)
+    client_event_id = data.get("client_event_id", data.get("clientEventId"))
+    if isinstance(client_event_id, str):
+        client_event_id = client_event_id.strip()[:64] or None
+    else:
+        client_event_id = None
+
+    if client_event_id:
+        # Explicit identity: delete exactly the event this console action
+        # created, even if newer events arrived concurrently or replay order
+        # differed. Never fall back to "latest" for an explicit id.
+        event = _find_duplicate(game.id, client_event_id)
+        if event is None:
+            return _error("Event not found", 404)
+    else:
+        # Legacy fallback: delete the most recent event for the game.
+        event = (
+            GameEvent.query.filter_by(game_id=game.id)
+            .order_by(GameEvent.id.desc())
+            .first()
+        )
+        if event is None:
+            return _error("No events to undo", 404)
 
     undone_id = event.id
     try:

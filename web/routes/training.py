@@ -221,12 +221,18 @@ def view_session(session_id):
     roster_players, pending_stat_names, _ = _resolve_team_roster(
         _team_id(), create_missing=False)
     has_roster_players = bool(roster_players or pending_stat_names)
+    # Only GMs (and not read-only auditors) can add players in Admin -> Players.
+    can_add_players = bool(
+        getattr(current_user, "is_gm", False)
+        and not getattr(current_user, "is_auditor", False)
+    )
     return render_template(
         "trainings/detail.html", ts=ts, plays=plays, total_min=total_min,
         statuses=ATTENDANCE_STATUSES, templates=templates,
         template_categories=template_categories,
         template_category_by_title=template_category_by_title,
         drive_ready=drive_ready, has_roster_players=has_roster_players,
+        can_add_players=can_add_players,
     )
 
 
