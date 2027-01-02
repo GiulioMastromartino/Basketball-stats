@@ -99,6 +99,101 @@ def _get_owned_lineup(lineup_id, team_id):
     return Lineup.query.filter_by(id=lineup_id, team_id=team_id).first()
 
 
+def _report_finite_points(value):
+    """Coerce a finite numeric value or digit string to int; None otherwise."""
+    import math
+
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return None
+        return int(value)
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
+
+
+def _report_detail_payload(detail):
+    """Parse a GameEvent detail into (dict_payload, scalar_payload)."""
+    if isinstance(detail, dict):
+        return detail, None
+    if isinstance(detail, bool) or detail is None:
+        return None, None
+    if isinstance(detail, (int, float)):
+        return None, detail
+    if isinstance(detail, str):
+        text = detail.strip()
+        if not text:
+            return None, None
+        if text.isdigit():
+            return None, int(text)
+        import ast
+        import json
+
+        for parser in (json.loads, ast.literal_eval):
+            try:
+                parsed = parser(text)
+            except (ValueError, TypeError, SyntaxError):
+                continue
+            if isinstance(parsed, dict):
+                return parsed, None
+            return None, parsed
+    return None, None
+
+
+def _report_opponent_points(detail):
+    """Opponent points from an OPP_SCORE detail (JSON/dict/legacy numeric).
+
+    Malformed, empty or unrecognized detail payloads intentionally fall back
+    to 0 points instead of raising, so one bad legacy row cannot break the
+    whole game report.
+    """
+    parsed, scalar = _report_detail_payload(detail)
+    if parsed is not None:
+        value = _report_finite_points(
+            parsed.get("points", parsed.get("ftm"))
+        )
+        return max(0, value) if value is not None else 0
+    value = _report_finite_points(scalar)
+    return max(0, value) if value is not None else 0
+
+
+def _report_team_event_points(event):
+    """Tracked-team points scored by a single GameEvent."""
+    event_type = event.event_type
+    if event_type == "SHOT_2PT":
+        return 2 if event.shot_attempt == "made" else 0
+    if event_type == "SHOT_3PT":
+        return 3 if event.shot_attempt == "made" else 0
+    if event_type == "FT_MADE":
+        return 1
+    if event_type == "FT":
+        parsed, scalar = _report_detail_payload(event.detail)
+        if parsed is not None and "ftm" in parsed:
+            value = _report_finite_points(parsed.get("ftm"))
+            return max(0, value) if value is not None else 0
+        value = _report_finite_points(scalar)
+        if value is not None:
+            return max(0, value)
+        return 1 if event.shot_attempt == "made" else 0
+    return 0
+
+
+def _report_quarter_number(value):
+    try:
+        quarter = int(value)
+    except (TypeError, ValueError):
+        return None
+    return quarter if quarter >= 1 else None
+
+
+def _report_player_key(name):
+    return (name or "").strip().lower()
+
+
 # =============================================================================
 # PLAYER ADVANCED STATISTICS
 # =============================================================================
@@ -1050,7 +1145,9 @@ def get_advanced_game_report(game_id):
     stats = PlayerStat.query.filter_by(game_id=game_id).all()
     shots = ShotEvent.query.filter_by(game_id=game_id).all()
     events = (
-        GameEvent.query.filter_by(game_id=game_id).order_by(GameEvent.timestamp).all()
+        GameEvent.query.filter_by(game_id=game_id)
+        .order_by(GameEvent.timestamp, GameEvent.id)
+        .all()
     )
 
     if not stats:
@@ -1196,45 +1293,129 @@ def get_advanced_game_report(game_id):
             else 0
         )
 
-    # Quarterly scoring breakdown
+    # Quarterly scoring breakdown and chronological score progression.
+    # GameEvents are authoritative; made ShotEvents are added only when they
+    # are not already represented by a matching GameEvent (schema4 logs both
+    # for the same shot), so nothing is double counted.
     quarters = {
         1: {"team": 0, "opp": 0},
         2: {"team": 0, "opp": 0},
         3: {"team": 0, "opp": 0},
         4: {"team": 0, "opp": 0},
     }
-    for s in shots:
-        q = s.quarter or 1
-        if q in quarters and s.result == "made":
-            quarters[q]["team"] += s.points or 0
-
-    # Score progression from events
     score_progression = []
     cumulative_team = 0
-    cumulative_opp = game.opponent_score  # Start with final opponent score
+    cumulative_opp = 0
+    fg_event_counts = {}
+    ft_event_counts = {}
+    saw_opp_score = False
 
     for e in events:
-        if e.event_type in ["SHOT_2PT", "SHOT_3PT", "FT"] and e.shot_attempt == "made":
-            pts = (
-                2
-                if e.event_type == "SHOT_2PT"
-                else (3 if e.event_type == "SHOT_3PT" else 1)
-            )
-            cumulative_team += pts
+        quarter = _report_quarter_number(e.quarter)
+        team_pts = _report_team_event_points(e)
+        opp_pts = (
+            _report_opponent_points(e.detail) if e.event_type == "OPP_SCORE" else 0
+        )
+        if opp_pts > 0:
+            saw_opp_score = True
+        if e.event_type in ("SHOT_2PT", "SHOT_3PT") and e.shot_attempt == "made":
+            family = 3 if e.event_type == "SHOT_3PT" else 2
+            key = (_report_player_key(e.player_name), quarter or 1, family)
+            fg_event_counts[key] = fg_event_counts.get(key, 0) + 1
+        elif e.event_type in ("FT_MADE", "FT") and team_pts > 0:
+            # Match made FT ShotEvents against the number of made free throws
+            # this event represents (FT_MADE = 1, legacy FT detail ftm = N).
+            key = (_report_player_key(e.player_name), quarter or 1)
+            ft_event_counts[key] = ft_event_counts.get(key, 0) + team_pts
+
+        if quarter is not None:
+            entry = quarters.setdefault(quarter, {"team": 0, "opp": 0})
+            entry["team"] += team_pts
+            entry["opp"] += opp_pts
+
+        if team_pts or opp_pts:
+            cumulative_team += team_pts
+            cumulative_opp += opp_pts
             score_progression.append(
                 {
                     "timestamp": e.timestamp,
                     "quarter": e.quarter,
                     "team_score": cumulative_team,
-                    "opp_score": int(
-                        cumulative_opp * len(score_progression) / max(len(events), 1)
-                    ),  # Estimate
-                    "margin": cumulative_team
-                    - int(
-                        cumulative_opp * len(score_progression) / max(len(events), 1)
-                    ),
+                    "opp_score": cumulative_opp,
+                    "margin": cumulative_team - cumulative_opp,
                 }
             )
+
+    ft_shot_types = (
+        "ft",
+        "ftm",
+        "free_throw",
+        "free_throws",
+        "free-throw",
+        "free-throws",
+        "free throw",
+        "free throws",
+    )
+    made_shots = [s for s in shots if (s.result or "").lower() == "made"]
+    for s in made_shots:
+        quarter = _report_quarter_number(s.quarter) or 1
+        shot_type = (s.shot_type or "").strip().lower()
+        if shot_type in ft_shot_types:
+            key = (_report_player_key(s.player_name), quarter)
+            if ft_event_counts.get(key, 0) > 0:
+                ft_event_counts[key] -= 1
+                continue
+            team_pts = s.points if (s.points or 0) > 0 else 1
+        else:
+            if shot_type in ("3pt", "3", "three", "three_pointer"):
+                family = 3
+            elif shot_type in ("2pt", "2", "two"):
+                family = 2
+            else:
+                family = 3 if (s.points or 0) >= 3 else 2
+            key = (_report_player_key(s.player_name), quarter, family)
+            if fg_event_counts.get(key, 0) > 0:
+                fg_event_counts[key] -= 1
+                continue
+            team_pts = s.points if (s.points or 0) > 0 else family
+        entry = quarters.setdefault(quarter, {"team": 0, "opp": 0})
+        entry["team"] += int(team_pts or 0)
+
+    # No usable GameEvent scoring: fall back to made ShotEvents grouped by
+    # quarter (ShotEvents carry no timestamps/opponent score).
+    if not score_progression and made_shots:
+        for s in sorted(
+            made_shots,
+            key=lambda shot: (_report_quarter_number(shot.quarter) or 1, shot.id or 0),
+        ):
+            quarter = _report_quarter_number(s.quarter) or 1
+            shot_type = (s.shot_type or "").strip().lower()
+            if shot_type in ft_shot_types:
+                team_pts = s.points if (s.points or 0) > 0 else 1
+            elif shot_type in ("3pt", "3", "three", "three_pointer"):
+                team_pts = s.points if (s.points or 0) > 0 else 3
+            else:
+                team_pts = s.points if (s.points or 0) > 0 else 2
+            cumulative_team += int(team_pts or 0)
+            score_progression.append(
+                {
+                    "timestamp": s.id,
+                    "quarter": quarter,
+                    "team_score": cumulative_team,
+                    "opp_score": 0,
+                    "margin": cumulative_team,
+                }
+            )
+
+    # When no usable OPP_SCORE event exists (imported/legacy games), preserve
+    # the game's final opponent total on the last progression point instead of
+    # reporting an all-zero opponent timeline. Per-quarter opponent splits are
+    # left untouched because there is no event data to attribute them.
+    if not saw_opp_score and score_progression and (game.opponent_score or 0) > 0:
+        final_opp = int(game.opponent_score)
+        last = score_progression[-1]
+        last["opp_score"] = final_opp
+        last["margin"] = last["team_score"] - final_opp
 
     # Top performers
     top_performers = sorted(player_rows, key=lambda x: x["pts"], reverse=True)[:3]

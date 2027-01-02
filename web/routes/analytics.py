@@ -323,7 +323,7 @@ def championship_sync_health():
         team_name = ""
     score_check = cross_check_game_scores(
         team_name,
-        [{"date": g.date, "opponent": g.opponent,
+        [{"date": g.sort_date or g.date, "opponent": g.opponent,
           "team_score": g.team_score,
           "opponent_score": g.opponent_score} for g in internal_games],
         (snapshot or {}).get("games", []))

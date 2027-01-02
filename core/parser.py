@@ -111,13 +111,20 @@ def parse_game_pdf(pdf_path):
             if not row:
                 return None
 
-            # remove None and trim
-            row = [c.strip() if isinstance(c, str) else c for c in row]
-            row = [c for c in row if c not in (None, "")]
-            if not row:
+            # Preserve cell positions: blank cells are meaningful (a missing
+            # FG% or +/- must not shift later columns). Normalize None to ""
+            # and trim strings without dropping cells. Keep numeric cells as
+            # numbers so extractor floats (e.g. 18.0) don't become "18.0"
+            # strings that integer parsing would drop to 0.
+            row = [
+                c.strip() if isinstance(c, str)
+                else ("" if c is None else c)
+                for c in row
+            ]
+            if not any(row):
                 return None
 
-            if str(row[0]).strip().lower() in {"name", "total"}:
+            if not row[0] or str(row[0]).strip().lower() in {"name", "total"}:
                 return None
 
             if len(row) < 20:

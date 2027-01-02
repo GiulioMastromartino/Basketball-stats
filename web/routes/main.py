@@ -783,11 +783,17 @@ def upload_game():
                             )
                             continue
 
+                        # Parse the original basename (preserves spaces and
+                        # accents in opponent names); sanitize only the
+                        # on-disk temp path.
+                        original_filename = os.path.basename(
+                            (file.filename or "").replace("\\", "/")
+                        )
                         filename = secure_filename(file.filename)
                         filepath = os.path.join(upload_folder, filename)
                         file.save(filepath)
 
-                        info = CSVProcessor.parse_filename(filename)
+                        info = CSVProcessor.parse_filename(original_filename)
                         if not info:
                             errors.append(f"{file.filename}: Invalid filename format")
                             continue
@@ -806,6 +812,7 @@ def upload_game():
                             errors.append(f"{file.filename}: Failed to process content")
                             continue
 
+                        from core.services.season_service import resolve_season_id
                         game = Game(
                             date=game_data["date"],
                             opponent=game_data["opponent"],
@@ -816,6 +823,9 @@ def upload_game():
                             sort_date=game_data["sort_date"],
                             source="IMPORT",
                             team_id=team_id,
+                            season_id=resolve_season_id(
+                                team_id, None, game_data["sort_date"]
+                            ),
                         )
                         db.session.add(game)
                         db.session.flush()
@@ -987,6 +997,7 @@ def upload_game():
                         )
                         return redirect(request.url)
 
+                    from core.services.season_service import resolve_season_id
                     game = Game(
                         date=date_display,
                         opponent=opponent,
@@ -997,6 +1008,7 @@ def upload_game():
                         sort_date=sort_date,
                         source="IMPORT",
                         team_id=team_id,
+                        season_id=resolve_season_id(team_id, None, sort_date),
                     )
                     db.session.add(game)
                     db.session.flush()
@@ -1310,6 +1322,7 @@ def upload_game_commit():
             return jsonify({"valid": False, "fatal": str(e)}), 400
         players = CSVProcessor.frame_to_players(df)
 
+        from core.services.season_service import resolve_season_id
         game = Game(
             date=info["date"],
             opponent=info["opponent"],
@@ -1320,6 +1333,7 @@ def upload_game_commit():
             sort_date=info["sort_date"],
             source="IMPORT",
             team_id=team_id,
+            season_id=resolve_season_id(team_id, None, info["sort_date"]),
         )
         db.session.add(game)
         db.session.flush()
@@ -1579,6 +1593,7 @@ def upload_game_commit_pdf():
             return jsonify({"valid": False, "fatal": str(e)}), 400
         players = CSVProcessor.frame_to_players(df)
 
+        from core.services.season_service import resolve_season_id
         game = Game(
             date=info["date"],
             opponent=info["opponent"],
@@ -1589,6 +1604,7 @@ def upload_game_commit_pdf():
             sort_date=info["sort_date"],
             source="IMPORT",
             team_id=team_id,
+            season_id=resolve_season_id(team_id, None, info["sort_date"]),
         )
         db.session.add(game)
         db.session.flush()
@@ -1834,10 +1850,19 @@ def team_detail():
         game_type = "ALL"
     excluded_player = (request.args.get("exclude_player") or "").strip()
     season_id = resolve_request_season_id(session.get("current_team_id"))
-    context = AnalyticsService.build_team_detail_context(
-        game_type, excluded_player,
-        team_id=session.get("current_team_id"), season_id=season_id
-    )
+    try:
+        context = AnalyticsService.build_team_detail_context(
+            game_type, excluded_player,
+            team_id=session.get("current_team_id"), season_id=season_id
+        )
+    except ValueError:
+        flash("No team games available for this filter", "warning")
+        return redirect(url_for(
+            "main.players",
+            game_type=game_type,
+            season=season_id,
+            exclude_player=excluded_player or None,
+        ))
     report_params = {"game_type": game_type, "season": season_id}
     if excluded_player:
         report_params["exclude_player"] = excluded_player

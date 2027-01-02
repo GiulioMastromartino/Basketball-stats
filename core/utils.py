@@ -258,6 +258,24 @@ def normalize_shot_events(shot_events):
     """
     from types import SimpleNamespace
 
+    shot_events = list(shot_events)
+
+    # Decide the coordinate scale for the whole collection: raw court
+    # coordinates span 0-500 / 0-470, so any coordinate above 100 proves the
+    # list is raw. Deciding per-row misclassifies corner shots (x<=100, y<=100)
+    # as already-normalized percentages when mixed with raw rows.
+    use_raw_scale = False
+    for s in shot_events:
+        if s.x_loc is not None and s.y_loc is not None:
+            try:
+                sx = float(s.x_loc)
+                sy = float(s.y_loc)
+            except (TypeError, ValueError):
+                continue
+            if sx > 100 or sy > 100:
+                use_raw_scale = True
+                break
+
     normalized = []
     for s in shot_events:
         x = s.x_loc
@@ -265,7 +283,7 @@ def normalize_shot_events(shot_events):
         if s.x_loc is not None and s.y_loc is not None:
             x = float(s.x_loc)
             y = float(s.y_loc)
-            if x > 100 or y > 100:
+            if use_raw_scale:
                 x = (x / 500.0) * 100.0
                 y = (y / 470.0) * 100.0
             elif 0 <= x <= 1 and 0 <= y <= 1:
