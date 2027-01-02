@@ -110,7 +110,14 @@ def _safe_avg(total, count):
 
 def _ts_pct(points, fga, fta):
     denom = 2 * ((fga or 0) + 0.44 * (fta or 0))
-    return round(100.0 * (points or 0) / denom, 1) if denom > 0 else 0.0
+    return round(100.0 * (points or 0) / denom, 1) if denom > 0 else None
+
+
+def _pct_or_none(makes, attempts):
+    """Shooting percentage, or None when there were no attempts."""
+    if not attempts:
+        return None
+    return round(safe_percentage(makes, attempts), 1)
 
 
 def _zone_shot_breakdown(shots):
@@ -414,9 +421,9 @@ def _collect_our_profiles(team_id, limit):
             "tpm_pg": avg["tpm_pg"],
             "tpa_pg": avg["tpa_pg"],
             "three_pt_rate": avg["three_pt_rate"],
-            "fg_pct": round(safe_percentage(row["fgm"], row["fga"]), 1),
-            "tp_pct": round(safe_percentage(row["tpm"], row["tpa"]), 1),
-            "ft_pct": round(safe_percentage(row["ftm"], row["fta"]), 1),
+            "fg_pct": _pct_or_none(row["fgm"], row["fga"]),
+            "tp_pct": _pct_or_none(row["tpm"], row["tpa"]),
+            "ft_pct": _pct_or_none(row["ftm"], row["fta"]),
             "ts_pct": _ts_pct(row["pts"], row["fga"], row["fta"]),
             "gmsc_pg": _safe_avg(row["gmsc"], games_n),
             "zones": zone_profile,
@@ -706,9 +713,9 @@ def _collect_opponent_tracked(opponent, team_id, limit):
                 "tov_pg": _safe_avg(row["tov"], games_n),
                 "tpm_pg": avg["tpm_pg"],
                 "tpa_pg": avg["tpa_pg"],
-                "fg_pct": round(safe_percentage(row["fgm"], row["fga"]), 1),
-                "tp_pct": round(safe_percentage(row["tpm"], row["tpa"]), 1),
-                "ft_pct": round(safe_percentage(row["ftm"], row["fta"]), 1),
+                "fg_pct": _pct_or_none(row["fgm"], row["fga"]),
+                "tp_pct": _pct_or_none(row["tpm"], row["tpa"]),
+                "ft_pct": _pct_or_none(row["ftm"], row["fta"]),
                 "zones": player_zones,
                 "shots": shots_by_player.get(name, []),
                 "hot_line": _format_zone_line(player_zones["hot"]),

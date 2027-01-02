@@ -266,6 +266,7 @@
             .zone-cell .verdict { font-size: 6.2px; font-weight: 800; letter-spacing: 0.03em; }
             .zone-cell .pct { font-weight: 700; }
             .zone-cell .ma { font-size: 6.5px; }
+            .zone-cell .low-sample { color: #b45309; font-weight: 600; }
             .avg-strip { font-size: 7.8px; color: #334155; margin-bottom: 4px; line-height: 1.3; }
             .avg-strip strong { color: #0f4c5c; }
             .footer-note {
@@ -397,7 +398,7 @@
             </div>
             <div class="header-right">
                 <div>Generated: {{ generated_at }}</div>
-                <div>Last {{ limit }} team game{% if limit != 1 %}s{% endif %} · local DB + FIP / PlayBasket</div>
+                <div>Last {{ our.games_count }} team game{% if our.games_count != 1 %}s{% endif %} · local DB + FIP / PlayBasket</div>
             </div>
         </div>
 
@@ -455,7 +456,7 @@
                 <div class="sub">points allowed</div>
             </div>
             <div class="kpi">
-                <div class="label">Diff</div>
+                <div class="label">Diff (total)</div>
                 <div class="value">{% if ext.diff is not none %}{% if ext.diff > 0 %}+{% endif %}{{ ext.diff }}{% else %}—{% endif %}</div>
                 <div class="sub">{{ ext.points_for }} / {{ ext.points_against }}</div>
             </div>
@@ -673,8 +674,8 @@
                     <td>{{ player.reb_pg }}</td>
                     <td>{{ player.ast_pg }}</td>
                     <td>{{ player.tpm_pg }} - {{ player.tpa_pg }}</td>
-                    <td>{{ player.fg_pct }}%</td>
-                    <td>{{ player.tp_pct }}%</td>
+                    <td>{% if player.fg_pct is not none %}{{ player.fg_pct }}%{% else %}—{% endif %}</td>
+                    <td>{% if player.tp_pct is not none %}{{ player.tp_pct }}%{% else %}—{% endif %}</td>
                     <td class="left tag-cell">
                         {% for tag in player.tags %}
                         <span class="badge {{ 'badge-complete' if tag == 'Complete' else 'badge-shooter' }}">{{ tag }}</span>
@@ -711,7 +712,7 @@
         {% endif %}
 
         <div class="section-title">
-            Our Roster &mdash; Complete Players &amp; Shooters
+            Our Roster &mdash; All Players (flags)
             <span class="aside">Local DB · last {{ our.games_count }} game(s)</span>
         </div>
         {% if our.has_profiles %}
@@ -719,7 +720,7 @@
             {% if our.window.from_date %}Window: {{ our.window.from_date }} &rarr; {{ our.window.to_date }} · {% endif %}
             Complete = meets {{ methodology.complete_min_dimensions }} of {{ methodology.dimensions|length }} thresholds
             ({{ methodology.dimensions|map(attribute='label')|join(', ') }}).
-            Shooter = {{ methodology.shooter_min_3pa_pg }}+ 3PA/g at {{ (methodology.shooter_min_3pa_rate * 100)|int }}%+ or {{ methodology.shooter_min_3pm_pg }}+ 3PM/g.
+            Shooter = {{ methodology.shooter_min_3pa_pg }}+ 3PA/g with &ge;{{ (methodology.shooter_min_3pa_rate * 100)|int }}% of FGA from three, or {{ methodology.shooter_min_3pm_pg }}+ 3PM/g.
         </div>
         <table>
             <colgroup>
@@ -766,8 +767,8 @@
                     <td>{{ player.stl_pg }}</td>
                     <td>{{ player.blk_pg }}</td>
                     <td>{{ player.tpm_pg }} - {{ player.tpa_pg }}</td>
-                    <td>{{ player.tp_pct }}%</td>
-                    <td>{{ player.ts_pct }}%</td>
+                    <td>{% if player.tp_pct is not none %}{{ player.tp_pct }}%{% else %}—{% endif %}</td>
+                    <td>{% if player.ts_pct is not none %}{{ player.ts_pct }}%{% else %}—{% endif %}</td>
                     <td>{{ player.gmsc_pg }}</td>
                     <td class="left tag-cell">
                         {% for tag in player.tags %}
@@ -816,7 +817,7 @@
                     {% for cell in player.zone_matrix %}
                     <td class="zone-cell {% if cell.row and cell.row.status == 'hot' %}zone-hot{% elif cell.row and cell.row.status == 'cold' %}zone-cold{% else %}zone-neutral{% endif %}">
                         {% if cell.row %}
-                        {% if cell.row.status == 'hot' %}<span class="verdict">WELL</span> {% elif cell.row.status == 'cold' %}<span class="verdict">NOT</span> {% endif %}<span class="pct">{{ cell.row.fg_pct }}%</span> <span class="ma">({{ cell.row.makes }}/{{ cell.row.attempts }})</span>
+                        {% if cell.row.status == 'hot' %}<span class="verdict">WELL</span> {% elif cell.row.status == 'cold' %}<span class="verdict">NOT</span> {% endif %}<span class="pct">{{ cell.row.fg_pct }}%</span> <span class="ma">({{ cell.row.makes }}/{{ cell.row.attempts }})</span>{% if not cell.row.has_sample %}<span class="ma low-sample"> &lt;{{ methodology.min_zone_attempts }} att</span>{% endif %}
                         {% else %}
                         <span class="muted">—</span>
                         {% endif %}
@@ -831,6 +832,7 @@
             expected: Rim {{ methodology.zone_values.Rim }}, Paint {{ methodology.zone_values.Paint }},
             Midrange {{ methodology.zone_values.Midrange }}, Corner 3 {{ methodology.zone_values['Corner_3'] }},
             Above-break 3 {{ methodology.zone_values['Above_Break_3'] }}); requires {{ methodology.min_zone_attempts }}+ attempts.
+            Cells marked &lt;{{ methodology.min_zone_attempts }} att are below the hot/cold sample threshold.
         </div>
         {% else %}
         <div class="insufficient">insufficient data &mdash; no located ShotEvent rows for our players in the selected games (shot charting needed for zone breakdown).</div>

@@ -565,6 +565,53 @@ def test_legacy_python_repr_detail_counts_as_made_attempt(
     assert zone["rows"][0]["zone"] == "Rim"
 
 
+def test_zero_attempt_players_render_na_not_zero_pct(
+        app, db_session, default_team, tmp_path, monkeypatch):
+    monkeypatch.setenv("EXT_CACHE_PATH", str(tmp_path / "missing.db"))
+    game = _make_game(db_session, default_team.id, opponent="Zero Opp")
+    _make_stat(
+        db_session, game.id, "Zero Shooter",
+        points=0, fgm=0, fga=0, tpm=0, tpa=0, ftm=0, fta=0,
+    )
+    db_session.add_all([
+        GameEvent(
+            game_id=game.id, event_type="REBOUND",
+            player_name="Opp Glass",
+            detail=json.dumps({"team": "AWAY"}),
+            quarter=1,
+        ),
+        ShotEvent(
+            game_id=game.id, player_name="Zero Shooter",
+            shot_type="2pt", result="made", points=2,
+            x_loc=250.0, y_loc=50.0, zone="Rim", quarter=1,
+        ),
+    ])
+    db_session.commit()
+
+    ctx = build_game_prep("Zero Opp", default_team.id, limit=10)
+    our_zero = {p["player_name"]: p for p in ctx["our"]["players"]}[
+        "Zero Shooter"
+    ]
+    assert our_zero["fg_pct"] is None
+    assert our_zero["tp_pct"] is None
+    assert our_zero["ft_pct"] is None
+    assert our_zero["ts_pct"] is None
+
+    opp_zero = {p["player_name"]: p for p in ctx["opponent_tracked"]["players"]}[
+        "Opp Glass"
+    ]
+    assert opp_zero["fg_pct"] is None
+    assert opp_zero["tp_pct"] is None
+    assert opp_zero["ft_pct"] is None
+
+    with app.test_request_context():
+        html = render_template("game_prep_pdf.html", **ctx)
+    assert "Last 1 team game" in html
+    assert ">0.0%<" not in html
+    assert "low-sample" in html
+    assert "&lt;3 att" in html
+
+
 def test_team_level_note_gated_on_located_shots(
         app, db_session, default_team, tmp_path, monkeypatch):
     monkeypatch.setenv("EXT_CACHE_PATH", str(tmp_path / "missing.db"))
