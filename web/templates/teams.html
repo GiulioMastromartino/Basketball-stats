@@ -84,12 +84,12 @@
                 <!-- Search -->
                 <div style="flex: 1; min-width: 250px; position: relative;">
                     <i class="fas fa-search" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted);"></i>
-                    <input type="text" placeholder="Search opponents..." aria-label="Search opponents" style="padding-left: 36px; width: 100%; border-radius: var(--border-radius);" onkeyup="searchTeams(this.value)">
+                    <input type="text" id="team-search" placeholder="Search opponents..." aria-label="Search opponents" style="padding-left: 36px; width: 100%; border-radius: var(--border-radius);" onkeyup="applyTeamsFilters()">
                 </div>
 
-                <!-- Sort/Filter (Visual only for now matching players page style) -->
+                <!-- Record filter -->
                 <div class="d-flex gap-2">
-                    <select class="form-select" style="width: auto;" onchange="filterTeams(this.value)">
+                    <select id="team-record-filter" class="form-select" style="width: auto;" onchange="applyTeamsFilters()">
                         <option value="all">All Records</option>
                         <option value="winning">Winning Record</option>
                         <option value="losing">Losing Record</option>
@@ -138,40 +138,35 @@
         </div>
         {% endfor %}
     </div>
+
+    <div id="team-empty-state" class="text-center text-muted py-4" hidden>
+        No opponents match your filters
+    </div>
 </div>
 
 <script>
-    function searchTeams(query) {
+    function applyTeamsFilters() {
+        const searchEl = document.getElementById('team-search');
+        const recordEl = document.getElementById('team-record-filter');
+        const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
+        const recordFilter = recordEl ? recordEl.value : 'all';
         const cards = document.querySelectorAll('.team-card');
-        const lowerQuery = query.toLowerCase();
-        
+        let visibleCount = 0;
+
         cards.forEach(card => {
-            const name = card.getAttribute('data-name');
-            if (name.includes(lowerQuery)) {
-                card.style.display = 'flex';
-            } else {
-                card.style.display = 'none';
-            }
+            const name = (card.getAttribute('data-name') || '').toLowerCase();
+            const record = card.getAttribute('data-record');
+            const matchesSearch = !query || name.includes(query);
+            const matchesRecord = recordFilter === 'all' || record === recordFilter;
+            const show = matchesSearch && matchesRecord;
+            card.style.display = show ? 'flex' : 'none';
+            if (show) visibleCount++;
         });
+
+        const emptyState = document.getElementById('team-empty-state');
+        if (emptyState) emptyState.hidden = visibleCount !== 0;
     }
 
-    function filterTeams(type) {
-        const cards = document.querySelectorAll('.team-card');
-        cards.forEach(card => {
-            if (type === 'all') {
-                card.style.display = 'flex';
-            } else {
-                const recordType = card.getAttribute('data-record'); // 'winning' or 'losing' logic needs to be robust, using simplified logic here
-                // Note: Logic in template determines attribute. 
-                // Since this is a visual update, we just check if it matches roughly.
-                // For exact filtering, strictly check the attribute.
-                 if (card.getAttribute('data-record') === type || (type === 'losing' && card.getAttribute('data-record') !== 'winning')) { // Simplified
-                     card.style.display = 'flex';
-                 } else {
-                     card.style.display = 'none';
-                 }
-            }
-        });
-    }
+    document.addEventListener('DOMContentLoaded', applyTeamsFilters);
 </script>
 {% endblock %}
