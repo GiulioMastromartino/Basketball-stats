@@ -158,7 +158,16 @@
                 </div>
                 {% else %}
                 <div class="list-group-item text-muted text-center py-4">
+                    {% if has_roster_players %}
                     No attendance tracked — load the roster to start.
+                    {% else %}
+                    No attendance tracked yet, and no active roster or stat-imported players were found for this team.
+                    <div class="mt-2">
+                        <a href="{{ url_for('main.admin_panel', section='players') }}" class="btn btn-sm btn-outline-primary">
+                            <i class="fas fa-user-plus" aria-hidden="true"></i> Add players in Admin &rarr; Players
+                        </a>
+                    </div>
+                    {% endif %}
                 </div>
                 {% endfor %}
             </div>
