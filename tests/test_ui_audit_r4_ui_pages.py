@@ -191,11 +191,23 @@ def test_players_export_too_large_renders_structured_feedback():
     assert "document.createElement('a')" in body
     assert "appendFormattedHint(item, hint)" in body
     assert "plan.message" in body
-    assert "plan.suggested_url" in body
-    assert "link.href = plan.suggested_url" in body
-    assert "Try the suggested export" in body
-    assert "plan.suggested_limit" in body
-    assert "download individual reports from the Players page" in body
+    # The link is rendered only when the server provides a genuinely narrowed
+    # suggestion (suggested_limit). suggested_url alone is always present and
+    # can point back to the same failing request.
+    assert "if (plan.suggested_url && plan.suggested_limit) {" in body
+    assert "} else {" in body
+    link_branch, guidance_branch = body.split("} else {", 1)
+    assert "plan.suggested_url" in link_branch
+    assert "plan.suggested_limit" in link_branch
+    assert "document.createElement('a')" in link_branch
+    assert "link.href = plan.suggested_url" in link_branch
+    assert "Try the suggested export" in link_branch
+    assert "document.createElement('a')" not in guidance_branch
+    assert "plan.suggested_url" not in guidance_branch
+    assert "plan.suggested_limit" not in guidance_branch
+    assert (
+        "download individual reports from the Players page" in guidance_branch
+    )
     # Server-provided strings must be inserted as text, never raw HTML.
     assert "textContent" in body
     assert "innerHTML" not in body
@@ -216,4 +228,5 @@ def test_players_page_renders_structured_export_renderer(auth_client):
     html = resp.get_data(as_text=True)
     assert 'id="playersPagesZipStatus"' in html
     assert "renderExportTooLarge(plan)" in html
+    assert "if (plan.suggested_url && plan.suggested_limit)" in html
     assert "Try the suggested export" in html

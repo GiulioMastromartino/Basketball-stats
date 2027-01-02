@@ -581,14 +581,17 @@
                 status.appendChild(list);
             }
 
-            if (plan.suggested_url) {
+            // The server always supplies suggested_url, even when no smaller
+            // selection fits (suggested_limit is null and the URL is the same
+            // failing request). Only offer the link when a narrowed limit is
+            // actually available.
+            if (plan.suggested_url && plan.suggested_limit) {
                 const link = document.createElement('a');
                 link.href = plan.suggested_url;
                 link.className = 'btn btn-sm btn-outline-primary mt-1';
                 link.dataset.suggestedExport = 'true';
-                link.textContent = plan.suggested_limit
-                    ? 'Try the suggested export (last ' + plan.suggested_limit + ' game(s))'
-                    : 'Try the suggested export';
+                link.textContent =
+                    'Try the suggested export (last ' + plan.suggested_limit + ' game(s))';
                 status.appendChild(link);
             } else {
                 const guidance = document.createElement('p');
