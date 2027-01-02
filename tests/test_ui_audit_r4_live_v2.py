@@ -74,6 +74,10 @@ class TestLiveV2GameContext:
         html = response.data.decode("utf-8")
         assert _bootstrap_game_id(html) == "null"
         assert "No game selected — events stay on this device" in html
+        # Standalone live-v2 page does not render flashes; ensure no stale
+        # warning is queued for the next base-template page.
+        with auth_client.session_transaction() as sess:
+            assert not sess.get("_flashes")
 
     @pytest.mark.integration
     def test_games_list_contains_team_games_recent_first(self, auth_client, db_session, default_team):

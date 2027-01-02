@@ -610,8 +610,9 @@ def live_game_v2():
             selected_game = next(
                 (g for g in games_list if g["id"] == requested_game_id), None
             )
-        if selected_game is None:
-            flash("Selected game was not found for this team.", "warning")
+        # Invalid/cross-team ids simply fall back to "no game selected" in the
+        # standalone live-v2 page; do not flash (it would surface later on an
+        # unrelated base-template page).
 
     now_date = datetime.now().strftime("%Y-%m-%d")
     team_name = session.get("current_team_name") or "Team A"
