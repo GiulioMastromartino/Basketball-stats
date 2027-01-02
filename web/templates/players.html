@@ -229,7 +229,7 @@
             </button>
             {% endif %}
         </div>
-        <p id="playersPagesZipStatus" class="mt-2 mb-0 small" role="status" aria-live="polite"></p>
+        <div id="playersPagesZipStatus" class="mt-2 mb-0 small" role="status" aria-live="polite"></div>
     </div>
 
     {% if current_user.is_gm %}
@@ -531,8 +531,75 @@
         }
 
         function setStatus(text, tone) {
-            status.textContent = text;
+            status.replaceChildren(document.createTextNode(text));
             status.className = 'mt-2 mb-0 small ' + (tone || 'text-muted');
+        }
+
+        function appendFormattedHint(listItem, hint) {
+            // Render parameter tokens such as "&limit=10" as inline code
+            // instead of dumping the raw query-string fragments as prose.
+            const parts = String(hint || '').split(/(&[a-zA-Z_]+=[^\s,.:;]+)/g);
+            parts.forEach(function (part) {
+                if (!part) { return; }
+                if (part.charAt(0) === '&' && part.indexOf('=') > 1) {
+                    const code = document.createElement('code');
+                    code.textContent = part.slice(1);
+                    listItem.appendChild(code);
+                } else {
+                    listItem.appendChild(document.createTextNode(part));
+                }
+            });
+        }
+
+        function renderExportTooLarge(plan) {
+            // Build structured, escaped DOM instead of one concatenated wall
+            // of text. The live region announces the message, hints list and
+            // the actionable suggestion/guidance as they are inserted.
+            status.replaceChildren();
+            status.className = 'mt-2 mb-0 small text-danger';
+
+            const message = document.createElement('p');
+            message.className = 'mb-2';
+            message.textContent = plan.message || 'This export is too large for a single request.';
+            status.appendChild(message);
+
+            const hints = Array.isArray(plan.hints) ? plan.hints : [];
+            if (hints.length) {
+                const heading = document.createElement('p');
+                heading.className = 'mb-1 fw-semibold';
+                heading.textContent = 'Narrow the selection:';
+                status.appendChild(heading);
+
+                const list = document.createElement('ul');
+                list.className = 'mb-2 ps-3';
+                list.dataset.exportHints = 'true';
+                hints.forEach(function (hint) {
+                    const item = document.createElement('li');
+                    appendFormattedHint(item, hint);
+                    list.appendChild(item);
+                });
+                status.appendChild(list);
+            }
+
+            // The server always supplies suggested_url, even when no smaller
+            // selection fits (suggested_limit is null and the URL is the same
+            // failing request). Only offer the link when a narrowed limit is
+            // actually available.
+            if (plan.suggested_url && plan.suggested_limit) {
+                const link = document.createElement('a');
+                link.href = plan.suggested_url;
+                link.className = 'btn btn-sm btn-outline-primary mt-1';
+                link.dataset.suggestedExport = 'true';
+                link.textContent =
+                    'Try the suggested export (last ' + plan.suggested_limit + ' game(s))';
+                status.appendChild(link);
+            } else {
+                const guidance = document.createElement('p');
+                guidance.className = 'mb-0';
+                guidance.textContent =
+                    'Narrow the selection, or download individual reports from the Players page.';
+                status.appendChild(guidance);
+            }
         }
 
         function setBusy(busy) {
@@ -585,7 +652,7 @@
             }
 
             if (plan && plan.error === 'export_too_large') {
-                setStatus(plan.message + ' ' + (plan.hints || []).join(' '), 'text-danger');
+                renderExportTooLarge(plan);
                 setBusy(false);
                 return;
             }

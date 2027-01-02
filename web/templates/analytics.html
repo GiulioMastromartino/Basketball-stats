@@ -202,6 +202,31 @@
                 margin-top: 0.5rem;
             }
         
+            /* Player report buttons need a selected player; keep the
+               disabled state and the inline guidance readable. */
+            .header-player {
+                flex-wrap: wrap;
+            }
+            #reportPlayerFeedback {
+                flex: 1 1 100%;
+                margin: 0;
+                color: #b45309;
+                font-weight: 600;
+            }
+            #reportPlayerFeedback:empty {
+                display: none;
+            }
+            .analytics-action[disabled] {
+                opacity: 0.55;
+                cursor: not-allowed;
+                box-shadow: none;
+            }
+            .analytics-action[disabled]:hover,
+            .analytics-action[disabled]:focus {
+                transform: none;
+                box-shadow: none;
+            }
+
 </style>
 {% endblock %}
 
@@ -232,12 +257,13 @@
             <div class="header-actions">
                 <div class="header-player">
                     <label for="reportPlayer">Player</label>
-                    <select id="reportPlayer" class="report-player-select">
+                    <select id="reportPlayer" class="report-player-select" aria-describedby="reportPlayerFeedback">
                         <option value="">Select a player...</option>
                         {% for p in players %}
                         <option value="{{ p }}">{{ p }}</option>
                         {% endfor %}
                     </select>
+                    <small id="reportPlayerFeedback" class="small" role="status" aria-live="polite"></small>
                 </div>
 
                 <!-- Team PDF Report Button -->
@@ -276,16 +302,22 @@
 
                 <button
                     type="button"
+                    id="playerReportBtn"
                     onclick="openPlayerReport()"
                     class="analytics-action analytics-action--player"
+                    aria-describedby="reportPlayerFeedback"
+                    disabled
                 >
                     <i class="fas fa-user" aria-hidden="true"></i><span>Player Report</span>
                 </button>
 
                 <button
                     type="button"
+                    id="playerScoutingBtn"
                     onclick="openPlayerScouting()"
                     class="analytics-action analytics-action--scouting"
+                    aria-describedby="reportPlayerFeedback"
+                    disabled
                 >
                     <i class="fas fa-crosshairs" aria-hidden="true"></i><span>Scouting Card</span>
                 </button>
@@ -891,17 +923,59 @@
                 window.location.href = `/reports/clutch/report.pdf?game_type=${encodeURIComponent(getReportGameType())}`;
             }
 
+            function setReportPlayerFeedback(message) {
+                const feedback = document.getElementById("reportPlayerFeedback");
+                if (!feedback) return;
+                feedback.textContent = message || "";
+            }
+
+            function showPlayerSelectionFeedback(actionLabel) {
+                setReportPlayerFeedback(
+                    "Select a player first to open their " + actionLabel + "."
+                );
+                const select = document.getElementById("reportPlayer");
+                if (select) select.focus();
+            }
+
+            function syncPlayerReportControls() {
+                const player = getSelectedReportPlayer();
+                const hasPlayer = Boolean(player);
+                ["playerReportBtn", "playerScoutingBtn"].forEach(function (id) {
+                    const button = document.getElementById(id);
+                    if (!button) return;
+                    button.disabled = !hasPlayer;
+                    button.setAttribute("aria-disabled", hasPlayer ? "false" : "true");
+                });
+                setReportPlayerFeedback(
+                    hasPlayer
+                        ? ""
+                        : "Select a player to enable Player Report and Scouting Card."
+                );
+            }
+
             function openPlayerReport() {
                 const player = getSelectedReportPlayer();
-                if (!player) return;
+                if (!player) {
+                    showPlayerSelectionFeedback("Player Report");
+                    return;
+                }
                 window.location.href = `/reports/player/${encodeURIComponent(player)}/report.pdf?game_type=${encodeURIComponent(getReportGameType())}`;
             }
 
             function openPlayerScouting() {
                 const player = getSelectedReportPlayer();
-                if (!player) return;
+                if (!player) {
+                    showPlayerSelectionFeedback("Scouting Card");
+                    return;
+                }
                 window.location.href = `/reports/player/${encodeURIComponent(player)}/scouting.pdf?game_type=${encodeURIComponent(getReportGameType())}`;
             }
+
+            const reportPlayerSelect = document.getElementById("reportPlayer");
+            if (reportPlayerSelect) {
+                reportPlayerSelect.addEventListener("change", syncPlayerReportControls);
+            }
+            syncPlayerReportControls();
 
             function openSeasonTrends() {
                 const player = getSelectedReportPlayer();
