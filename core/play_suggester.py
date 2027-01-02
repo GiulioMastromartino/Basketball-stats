@@ -35,7 +35,7 @@ def _context_boost(play_type: str, tags: str, situation: str) -> float:
 
 def suggest_plays(team_id: int, situation: str = "", quarter=None,
                   limit: int = _DEFAULT_LIMIT,
-                  game_type: str = "ALL") -> dict:
+                  game_type: str = "ALL", season_id=None) -> dict:
     """Rank plays for ``situation`` (free text) + optional quarter.
 
     Returns ``{"situation", "plays": [...], "note"}``; each play carries
@@ -44,8 +44,8 @@ def suggest_plays(team_id: int, situation: str = "", quarter=None,
     from core.models import Play
 
     situation = (situation or "").lower().strip()
-    rows = {r["play_id"]: r for r in
-            play_effectiveness(team_id, game_type=game_type)}
+    rows = {r["play_id"]: r for r in play_effectiveness(
+        team_id, game_type=game_type, season_id=season_id)}
     plays = Play.query.filter_by(team_id=team_id, is_active=True).all()
 
     ranked = []

@@ -2468,7 +2468,7 @@ class AnalyticsService:
         return []
 
     @staticmethod
-    def compute_trend_alerts(team_id, last_n=3):
+    def compute_trend_alerts(team_id, last_n=3, season_id=None):
         """Compare last-N-games averages vs prior-N and emit performance alerts.
 
         Metrics (window aggregates via existing helpers): eFG% (calculate_efg_percent),
@@ -2478,7 +2478,7 @@ class AnalyticsService:
         per game. An alert fires only when |delta| >= its threshold. Returns []
         on insufficient history (fewer than 2*last_n team games), on windows
         with partial stat coverage, or when windows have no stats — never raises
-        for those cases.
+        for those cases. Optional ``season_id`` scopes both windows.
         """
         try:
             last_n = int(last_n)
@@ -2490,11 +2490,15 @@ class AnalyticsService:
         if team_id is None:
             return []
 
-        games = (
-            Game.query.filter(Game.team_id == team_id)
-            .order_by(Game.sort_date.desc(), Game.id.desc())
-            .all()
-        )
+        query = Game.query.filter(Game.team_id == team_id)
+        if season_id not in (None, "ALL"):
+            try:
+                query = query.filter(Game.season_id == int(season_id))
+            except (TypeError, ValueError):
+                pass
+        games = query.order_by(
+            Game.sort_date.desc(), Game.id.desc()
+        ).all()
         if len(games) < 2 * last_n:
             return []
         recent_games = games[:last_n]

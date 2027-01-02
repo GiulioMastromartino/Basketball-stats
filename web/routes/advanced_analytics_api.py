@@ -67,14 +67,30 @@ def _current_team_id():
     return session.get("current_team_id")
 
 
-def _team_game_ids(team_id, game_type="ALL"):
-    """Game ids owned by team_id, optionally filtered by game_type.
+def _current_season_id(team_id):
+    """Resolve the active request/session season scope for APIs."""
+    from core.services.season_service import resolve_request_season_id
+
+    try:
+        return resolve_request_season_id(team_id)
+    except Exception:
+        return "ALL"
+
+
+def _team_game_ids(team_id, game_type="ALL", season_id=None):
+    """Game ids owned by team_id, filtered by game_type and season.
+
+    When ``season_id`` is omitted the request/session season scope is used
+    (``?season=<id|ALL>``, then ``session['current_season_id']``), so the
+    sidebar season selector applies to every advanced/lineup endpoint.
 
     Always returns a list (possibly empty). Callers must pass the result
     down so an empty team never falls back to unfiltered global queries.
     """
     if team_id is None:
         return []
+    if season_id is None:
+        season_id = _current_season_id(team_id)
     q = Game.query.filter(Game.team_id == team_id)
     if game_type == "Season":
         q = q.filter(Game.game_type == "Season")
@@ -82,6 +98,11 @@ def _team_game_ids(team_id, game_type="ALL"):
         q = q.filter(Game.game_type == "Friendly")
     elif game_type == "Playoff":
         q = q.filter(Game.game_type == "Playoff")
+    if season_id not in (None, "ALL"):
+        try:
+            q = q.filter(Game.season_id == int(season_id))
+        except (TypeError, ValueError):
+            pass
     return [g.id for g in q.all()]
 
 
@@ -206,8 +227,11 @@ def get_player_advanced_stats(player_name):
     """Get advanced statistics for a player."""
     game_type = request.args.get("game_type", "ALL")
     team_id = _current_team_id()
+    season_id = _current_season_id(team_id)
 
-    stats = AnalyticsEngine.get_player_season_stats(player_name, game_type, team_id=team_id)
+    stats = AnalyticsEngine.get_player_season_stats(
+        player_name, game_type, team_id=team_id, season_id=season_id
+    )
 
     if not stats:
         return jsonify({"error": "No data found for player"}), 404
@@ -249,13 +273,28 @@ def get_player_usage(player_name):
     """Calculate true usage rate for a player."""
     game_type = request.args.get("game_type", "ALL")
     team_id = _current_team_id()
+    season_id = _current_season_id(team_id)
 
     from core.nl_queries import is_played_minutes
+
+    def _scope(q):
+        if game_type == "Season":
+            q = q.filter(Game.game_type == "Season")
+        elif game_type == "Friendly":
+            q = q.filter(Game.game_type == "Friendly")
+        elif game_type == "Playoff":
+            q = q.filter(Game.game_type == "Playoff")
+        if season_id not in (None, "ALL"):
+            try:
+                q = q.filter(Game.season_id == int(season_id))
+            except (TypeError, ValueError):
+                pass
+        return q
 
     # Fetch per-game rows and aggregate in Python: PlayerStat.minutes is a
     # String column ("MM:SS"), and DNP rows (zero/blank minutes per the shared
     # played-minutes predicate) are missed games, not games played.
-    player_query = (
+    player_query = _scope(
         db.session.query(
             PlayerStat.minutes,
             PlayerStat.fga,
@@ -265,12 +304,6 @@ def get_player_usage(player_name):
         .join(Game, PlayerStat.game_id == Game.id)
         .filter(PlayerStat.player_name == player_name, Game.team_id == team_id)
     )
-    if game_type == "Season":
-        player_query = player_query.filter(Game.game_type == "Season")
-    elif game_type == "Friendly":
-        player_query = player_query.filter(Game.game_type == "Friendly")
-    elif game_type == "Playoff":
-        player_query = player_query.filter(Game.game_type == "Playoff")
 
     def _is_played_usage_row(minutes):
         # Missing minutes (None/blank) are kept so the games*25 fallback
@@ -299,37 +332,28 @@ def get_player_usage(player_name):
     else:
         minutes = games * 25
 
-    # Get team totals (same team + game_type scope)
-    team_query = db.session.query(
-        func.sum(PlayerStat.fga).label("fga"),
-        func.sum(PlayerStat.fta).label("fta"),
-        func.sum(PlayerStat.tov).label("tov"),
-    ).join(Game, PlayerStat.game_id == Game.id).filter(Game.team_id == team_id)
-
-    if game_type == "Season":
-        team_query = team_query.filter(Game.game_type == "Season")
-    elif game_type == "Friendly":
-        team_query = team_query.filter(Game.game_type == "Friendly")
-    elif game_type == "Playoff":
-        team_query = team_query.filter(Game.game_type == "Playoff")
+    # Get team totals (same team + game_type + season scope)
+    team_query = _scope(
+        db.session.query(
+            func.sum(PlayerStat.fga).label("fga"),
+            func.sum(PlayerStat.fta).label("fta"),
+            func.sum(PlayerStat.tov).label("tov"),
+        )
+        .join(Game, PlayerStat.game_id == Game.id)
+        .filter(Game.team_id == team_id)
+    )
 
     team_result = team_query.first()
 
     # Team minutes = distinct team games represented in the same PlayerStat
     # sample as the team totals (5 players x 40 min per game). Count only
     # games with box-score rows, never stat-less Draft fixtures.
-    team_games_query = (
+    team_games_query = _scope(
         db.session.query(func.count(func.distinct(PlayerStat.game_id)))
         .select_from(PlayerStat)
         .join(Game, PlayerStat.game_id == Game.id)
         .filter(Game.team_id == team_id)
     )
-    if game_type == "Season":
-        team_games_query = team_games_query.filter(Game.game_type == "Season")
-    elif game_type == "Friendly":
-        team_games_query = team_games_query.filter(Game.game_type == "Friendly")
-    elif game_type == "Playoff":
-        team_games_query = team_games_query.filter(Game.game_type == "Playoff")
     team_games = int(team_games_query.scalar() or 0) or games
     usage = AdvancedPlayerStats.calculate_true_usage_rate(
         fga=player_fga,
@@ -376,6 +400,12 @@ def get_player_pps(player_name):
         query = query.filter(Game.game_type == "Friendly")
     elif game_type == "Playoff":
         query = query.filter(Game.game_type == "Playoff")
+    season_id = _current_season_id(team_id)
+    if season_id not in (None, "ALL"):
+        try:
+            query = query.filter(Game.season_id == int(season_id))
+        except (TypeError, ValueError):
+            pass
 
     result = query.first()
 
@@ -983,7 +1013,10 @@ def get_trend_alerts():
     if last_n < 1:
         last_n = 3
     last_n = min(last_n, 10)
-    alerts = AnalyticsService.compute_trend_alerts(team_id, last_n)
+    season_id = _current_season_id(team_id)
+    alerts = AnalyticsService.compute_trend_alerts(
+        team_id, last_n, season_id=season_id
+    )
     return jsonify({"team_id": team_id, "last_n": last_n, "alerts": alerts})
 
 
@@ -1497,6 +1530,7 @@ def get_all_lineups():
     min_minutes = request.args.get("min_minutes", 0, type=float)
     sort_by = request.args.get("sort_by", "total_seconds")
     team_id = _current_team_id()
+    season_id = _current_season_id(team_id)
 
     query = Lineup.query.filter(Lineup.team_id == team_id)
 
@@ -1518,10 +1552,11 @@ def get_all_lineups():
 
     lineups = query.all()
 
-    if game_type != "ALL":
-        # Only include lineups that actually appeared in this team's
-        # games of the requested type (cached totals mix all types).
-        allowed_ids = set(_team_game_ids(team_id, game_type))
+    if game_type != "ALL" or season_id != "ALL":
+        # Only include lineups that actually appeared in this team's games
+        # of the requested type/season (cached totals mix scopes).
+        allowed_ids = set(_team_game_ids(team_id, game_type,
+                                         season_id=season_id))
         if not allowed_ids:
             lineups = []
         else:
@@ -1574,15 +1609,24 @@ def get_lineup_card(lineup_id):
     lineup = _get_owned_lineup(lineup_id, team_id)
     if lineup is None:
         abort(404)
+    season_id = _current_season_id(team_id)
+    scoped_game_ids = (
+        None if season_id == "ALL"
+        else set(_team_game_ids(team_id, "ALL", season_id=season_id))
+    )
 
     # Get all segments for this lineup (only this team's games; legacy
     # shared lineups may have segments from other teams pointing at the
     # same row — never expose those).
-    segments = (
+    segments_q = (
         LineupSegment.query.join(Game, LineupSegment.game_id == Game.id)
         .filter(LineupSegment.lineup_id == lineup_id, Game.team_id == team_id)
-        .all()
     )
+    if scoped_game_ids is not None:
+        segments_q = segments_q.filter(
+            LineupSegment.game_id.in_(list(scoped_game_ids))
+        )
+    segments = segments_q.all()
 
     # Group by game
     games_data = {}
@@ -1691,8 +1735,12 @@ def get_lineup_card(lineup_id):
                 else 0,
             },
             "games": games_list,
-            "opponent_shots": get_opponent_shots_for_lineup(lineup_id),
-            "player_shots": get_player_shots_for_lineup(lineup_id),
+            "opponent_shots": get_opponent_shots_for_lineup(
+                lineup_id, game_ids=scoped_game_ids
+            ),
+            "player_shots": get_player_shots_for_lineup(
+                lineup_id, game_ids=scoped_game_ids
+            ),
         }
     )
 
@@ -1763,21 +1811,25 @@ def _coerce_shot_points(value):
     return None
 
 
-def get_opponent_shots_for_lineup(lineup_id):
+def get_opponent_shots_for_lineup(lineup_id, game_ids=None):
     """Get opponent shot locations for all segments in a lineup."""
     from core.models import GameEvent
 
     lineup = Lineup.query.get(lineup_id)
     if lineup is None:
         return []
-    segments = (
+    segments_q = (
         LineupSegment.query.join(Game, LineupSegment.game_id == Game.id)
         .filter(
             LineupSegment.lineup_id == lineup_id,
             Game.team_id == lineup.team_id,
         )
-        .all()
     )
+    if game_ids is not None:
+        segments_q = segments_q.filter(
+            LineupSegment.game_id.in_(list(game_ids))
+        )
+    segments = segments_q.all()
     if not segments:
         return []
 
@@ -1817,7 +1869,7 @@ def get_opponent_shots_for_lineup(lineup_id):
     return shots
 
 
-def get_player_shots_for_lineup(lineup_id):
+def get_player_shots_for_lineup(lineup_id, game_ids=None):
     """Get individual shot locations for all players in a lineup during its segments."""
     from core.models import ShotEvent, Lineup
 
@@ -1825,14 +1877,18 @@ def get_player_shots_for_lineup(lineup_id):
     if not lineup or not lineup.players:
         return {}
 
-    segments = (
+    segments_q = (
         LineupSegment.query.join(Game, LineupSegment.game_id == Game.id)
         .filter(
             LineupSegment.lineup_id == lineup_id,
             Game.team_id == lineup.team_id,
         )
-        .all()
     )
+    if game_ids is not None:
+        segments_q = segments_q.filter(
+            LineupSegment.game_id.in_(list(game_ids))
+        )
+    segments = segments_q.all()
     if not segments:
         return {p: [] for p in lineup.players}
 
@@ -2167,7 +2223,11 @@ def get_lineup_optimizer():
             400,
         )
     team_id = session.get("current_team_id")
-    result = rank_lineups_for_context(team_id, context)
+    game_type = request.args.get("game_type", "ALL")
+    season_id = _current_season_id(team_id)
+    result = rank_lineups_for_context(
+        team_id, context, game_type=game_type, season_id=season_id
+    )
     return jsonify(result)
 
 

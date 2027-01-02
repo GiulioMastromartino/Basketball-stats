@@ -1395,7 +1395,8 @@ class AnalyticsEngine:
         return sorted(rankings, key=lambda x: x["total_points"] or 0, reverse=True)
 
     @staticmethod
-    def get_player_season_stats(player_name: str, game_type: str = "ALL", team_id: int = None) -> Dict:
+    def get_player_season_stats(player_name: str, game_type: str = "ALL",
+                                team_id: int = None, season_id=None) -> Dict:
         """
         Get comprehensive season statistics for a player using aggregation.
 
@@ -1404,10 +1405,18 @@ class AnalyticsEngine:
             game_type: Filter by game type ('ALL', 'Season', 'Friendly')
             team_id: Optional team scope — when set, only games for this
                 team are included (prevents cross-team leakage).
+            season_id: Optional season scope (int id; None/'ALL' = all).
 
         Returns:
             Dictionary with all player statistics
         """
+        season_scopped = season_id not in (None, "ALL")
+        if season_scopped:
+            try:
+                season_id = int(season_id)
+            except (TypeError, ValueError):
+                season_scopped = False
+
         def _apply_scope(q):
             if team_id is not None:
                 q = q.filter(Game.team_id == team_id)
@@ -1417,10 +1426,14 @@ class AnalyticsEngine:
                 q = q.filter(Game.game_type == "Friendly")
             elif game_type == "Playoff":
                 q = q.filter(Game.game_type == "Playoff")
+            if season_scopped:
+                q = q.filter(Game.season_id == season_id)
             return q
 
         needs_game_join = (
-            game_type in ("Season", "Friendly", "Playoff") or team_id is not None
+            game_type in ("Season", "Friendly", "Playoff")
+            or team_id is not None
+            or season_scopped
         )
         stats_query = db.session.query(PlayerStat).filter(
             PlayerStat.player_name == player_name
@@ -1435,6 +1448,8 @@ class AnalyticsEngine:
                 stats_query = stats_query.filter(Game.game_type == "Playoff")
             if team_id is not None:
                 stats_query = stats_query.filter(Game.team_id == team_id)
+            if season_scopped:
+                stats_query = stats_query.filter(Game.season_id == season_id)
 
         played_stats = [
             s for s in stats_query.all() if is_played_minutes(s.minutes)

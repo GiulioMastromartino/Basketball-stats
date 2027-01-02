@@ -1116,10 +1116,19 @@ def upload_game():
                             continue
 
                         # Use service to handle the heavy lifting (supports Schema 4, lineups, plays, etc.)
+                        from core.services.season_service import (
+                            resolve_request_season_id,
+                        )
+                        raw_team = session.get("current_team_id")
+                        selected = resolve_request_season_id(
+                            raw_team, persist=False
+                        )
                         create_game_from_live_data(
                             data,
-                            team_id=session.get("current_team_id"),
-                            season_id=session.get("current_season_id") if session.get("current_season_id") != "ALL" else None,
+                            team_id=raw_team,
+                            season_id=(
+                                selected if selected != "ALL" else None
+                            ),
                         )
                         success_count += 1
 
@@ -2429,22 +2438,25 @@ def opponent_games(opponent_name):
 def advanced_analytics():
     """Advanced analytics dashboard"""
     team_id = session.get("current_team_id")
-    # Get players for filters
-    players = (
+    season_id = resolve_request_season_id(team_id)
+    # Get players for filters (season-scoped so the dropdown matches data)
+    players_q = (
         db.session.query(PlayerStat.player_name)
         .join(Game, PlayerStat.game_id == Game.id)
         .filter(Game.team_id == team_id)
-        .distinct()
-        .order_by(PlayerStat.player_name)
-        .all()
     )
+    games_q = Game.query.filter_by(team_id=team_id)
+    if season_id != "ALL":
+        players_q = players_q.filter(Game.season_id == int(season_id))
+        games_q = games_q.filter(Game.season_id == int(season_id))
+    players = players_q.distinct().order_by(PlayerStat.player_name).all()
     player_names = [p[0] for p in players]
 
-    # Get plays for filters
+    # Get plays for filters (team-level playbook has no season dimension)
     plays = Play.query.filter_by(team_id=team_id).order_by(Play.name).all()
 
     # Get games for filters
-    games = Game.query.filter_by(team_id=team_id).order_by(Game.sort_date.desc()).all()
+    games = games_q.order_by(Game.sort_date.desc()).all()
 
     return render_template(
         "advanced_analytics.html", players=player_names, plays=plays, games=games
@@ -2590,10 +2602,13 @@ def create_test_game():
         # After payload is ready, try to free any generation-time overhead
         gc.collect()
 
+        from core.services.season_service import resolve_request_season_id
+        raw_team = session.get("current_team_id")
+        selected = resolve_request_season_id(raw_team, persist=False)
         game = create_game_from_live_data(
             payload,
-            team_id=session.get("current_team_id"),
-            season_id=session.get("current_season_id") if session.get("current_season_id") != "ALL" else None,
+            team_id=raw_team,
+            season_id=selected if selected != "ALL" else None,
         )
 
         # Clear payload from memory after import
@@ -2691,6 +2706,7 @@ def gm_dashboard():
         "has_games": has_games,
     }
     from core import championship_catalog as catalog_mod
+    from core.services.season_service import normalize_convention
     return render_template(
         "gm/dashboard.html",
         org=org,
@@ -2699,7 +2715,9 @@ def gm_dashboard():
         my_orgs=my_orgs,
         checklist=checklist,
         is_auditor=bool(getattr(current_user, "is_auditor", False)),
-        champ_catalog=catalog_mod.catalog(),
+        champ_catalog=catalog_mod.catalog(
+            convention=normalize_convention(org.season_convention)
+        ),
     )
 
 
@@ -3081,6 +3099,13 @@ def create_season():
             end_date=request.form.get("end_date", ""),
             set_active=bool(request.form.get("set_active")),
         )
+        team = Team.query.get(team_id)
+        log_admin_action(
+            current_user, "season.create",
+            f"created season '{season.name}' ({season.start_date}–{season.end_date})",
+            target_type="season", target_id=season.id,
+            organization_id=getattr(team, "organization_id", None),
+        )
         flash(f"Season '{season.name}' created.", "success")
     except ValueError as e:
         flash(str(e), "danger")
@@ -3099,6 +3124,13 @@ def activate_season(season_id):
     try:
         season = activate_team_season(team_id, season_id)
         session["current_season_id"] = season.id
+        team = Team.query.get(team_id)
+        log_admin_action(
+            current_user, "season.activate",
+            f"activated season '{season.name}'",
+            target_type="season", target_id=season.id,
+            organization_id=getattr(team, "organization_id", None),
+        )
         flash(f"Season '{season.name}' is now active.", "success")
     except ValueError as e:
         flash(str(e), "danger")
@@ -3115,9 +3147,18 @@ def delete_season(season_id):
         flash("Select a team first.", "warning")
         return redirect(url_for("main.admin_panel", section="seasons"))
     try:
+        season = Season.query.filter_by(id=season_id, team_id=team_id).first()
+        season_label = season.name if season else str(season_id)
         delete_team_season(team_id, season_id)
         if session.get("current_season_id") == season_id:
             session.pop("current_season_id", None)
+        team = Team.query.get(team_id)
+        log_admin_action(
+            current_user, "season.delete",
+            f"deleted season '{season_label}'",
+            target_type="season", target_id=season_id,
+            organization_id=getattr(team, "organization_id", None),
+        )
         flash("Season deleted.", "success")
     except ValueError as e:
         flash(str(e), "danger")
@@ -3400,7 +3441,10 @@ def delete_team(team_id):
 def championship_options():
     """Dropdown catalog for championship tracking (GM dashboard)."""
     from core import championship_catalog as catalog_mod
-    return jsonify(catalog_mod.catalog())
+    from core.services.season_service import team_season_convention
+
+    convention = team_season_convention(session.get("current_team_id"))
+    return jsonify(catalog_mod.catalog(convention=convention))
 
 
 @main_bp.route("/teams/championship-gironi")
@@ -3482,7 +3526,10 @@ def verify_championship(team_id):
         return jsonify({"ok": False,
                         "message": "Invalid provider."}), 400
     provider = provider.strip()
-    ok, error, norm = catalog_mod.validate(provider, payload)
+    from core.services.season_service import team_season_convention
+    convention = team_season_convention(team.id)
+    ok, error, norm = catalog_mod.validate(provider, payload,
+                                           convention=convention)
     if not ok:
         return jsonify({"ok": False, "message": error}), 400
     try:
@@ -3493,7 +3540,9 @@ def verify_championship(team_id):
             # fip_api.fetch_games has no season parameter: the backend
             # publishes the current season only, so never verify/store a
             # calendar under a different season label.
-            current_season = catalog_mod.current_season_label()
+            current_season = catalog_mod.current_season_label(
+                convention=convention
+            )
             if norm["season_label"] != current_season:
                 return jsonify({
                     "ok": False, "games": 0, "standings": 0,
@@ -3636,14 +3685,19 @@ def track_championship(team_id):
     if denied:
         return denied
     provider = (request.form.get("provider") or "fip_api").strip()
-    ok, error, norm = catalog_mod.validate(provider, request.form.to_dict())
+    from core.services.season_service import team_season_convention
+    convention = team_season_convention(team.id)
+    ok, error, norm = catalog_mod.validate(
+        provider, request.form.to_dict(), convention=convention
+    )
     if not ok:
         flash(error, "danger")
         return _safe_next("main.gm_dashboard")
+    current_season = catalog_mod.current_season_label(convention=convention)
     if (norm["provider"] == "fip_api"
-            and norm["season_label"] != catalog_mod.current_season_label()):
+            and norm["season_label"] != current_season):
         flash(f"FIP pubblica solo la stagione corrente "
-              f"({catalog_mod.current_season_label()}).", "danger")
+              f"({current_season}).", "danger")
         return _safe_next("main.gm_dashboard")
     display = (request.form.get("display_name") or "").strip() \
         or catalog_mod.default_display_name(norm["provider"], norm)

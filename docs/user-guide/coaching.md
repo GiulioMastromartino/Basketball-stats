@@ -8,13 +8,18 @@ Season planning, drill selection, play effectiveness, plain-language answers, an
 
 ## Season Plan
 
-September–June calendar with load flags, built from your games-per-month.
+Calendar with load flags, built from your games-per-month. It follows the
+organization's season convention: **Sept–June** (Sep–Jun, 10 columns) or
+**Calendar** (Jan–Dec, 12 columns).
 
 ```
 GET /coaching/season-plan?season_id=ALL
 ```
 
-- `season_id` — a season id, or `ALL` (default).
+- `season_id` — a season id, or `ALL`. Defaults to the session season
+  selector, then the team's active season.
+- `game_type` is a separate filter (match category `Season`/`Friendly`/
+  `Playoff`), not the date-range season entity.
 - Response: month columns (`core/season_plan.py: build_season_plan`) with game counts and load flags (`load_flag`) so you can spot congested months before they happen.
 
 ```bash
@@ -75,6 +80,7 @@ GET /coaching/play-suggestions?situation=vs+zone&quarter=4&limit=5
 | `quarter` | Optional integer; non-integers return `400` |
 | `limit` | Default `5`, capped at 20 |
 | `game_type` | Default `ALL` |
+| `season_id` | Season id or `ALL`; defaults to session selector, then active season |
 
 ---
 
@@ -86,8 +92,12 @@ Rule-based answers over the existing analytics — no new math, just shortcuts.
 POST /coaching/nl-query
 Content-Type: application/json
 
-{"query": "best lineup vs zone", "game_type": "Season"}
+{"query": "best lineup vs zone", "game_type": "Season", "season_id": "ALL"}
 ```
+
+`query` is free text; `game_type` filters by match category and optional
+`season_id` filters by the date-range season (defaults to the session
+season selector, then the active season).
 
 Response shape: `{"intent", "answer", "data"}`. Unknown queries fall back to a list of supported examples. Supported intents (`core/nl_queries.py`):
 

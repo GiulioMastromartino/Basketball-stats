@@ -69,8 +69,16 @@ def export_team_pdf():
     if team_id is None:
         abort(404)
     try:
+        from core.services.season_service import resolve_request_season_id
+
+        selected = resolve_request_season_id(team_id, persist=False)
         generator = PlaysBasedPDFGenerator()
-        pdf_buffer = generator.generate_team_report_pdf(team_id=team_id)
+        if selected == "ALL":
+            pdf_buffer = generator.generate_team_report_pdf(team_id=team_id)
+        else:
+            pdf_buffer = generator.generate_team_report_pdf(
+                team_id=team_id, season_id=int(selected)
+            )
         
         filename = "Team_Statistical_Report.pdf"
         

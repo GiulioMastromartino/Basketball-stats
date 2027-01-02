@@ -4,9 +4,26 @@ from datetime import datetime
 
 from core.models import Game, Season, db
 
+VALID_CONVENTIONS = ("sept-june", "calendar")
+
+
+def normalize_convention(convention: str) -> str:
+    """Return a supported convention name, defaulting to Sept-June."""
+    value = (convention or "").strip().lower()
+    return value if value in VALID_CONVENTIONS else "sept-june"
+
 
 def _validate_range(start_date: str, end_date: str) -> None:
-    if not start_date or not end_date or start_date > end_date:
+    if not start_date or not end_date:
+        raise ValueError("Season dates are required (YYYY-MM-DD)")
+    try:
+        start = datetime.strptime(start_date, "%Y-%m-%d")
+        end = datetime.strptime(end_date, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        raise ValueError("Season dates must be valid YYYY-MM-DD dates")
+    if start.strftime("%Y-%m-%d") != start_date or end.strftime("%Y-%m-%d") != end_date:
+        raise ValueError("Season dates must be valid YYYY-MM-DD dates")
+    if start_date > end_date:
         raise ValueError("Season start_date must be on or before end_date (YYYY-MM-DD)")
 
 
@@ -33,6 +50,20 @@ def get_active_season(team_id: int):
     )
 
 
+def team_season_convention(team_id: int) -> str:
+    """Season convention inherited by a team from its organization."""
+    if team_id is None:
+        return "sept-june"
+    from core.models import Team
+
+    try:
+        team = db.session.get(Team, team_id)
+        org = getattr(team, "organization", None) if team else None
+        return normalize_convention(getattr(org, "season_convention", None))
+    except Exception:
+        return "sept-june"
+
+
 def create_season(team_id: int, name: str, start_date: str, end_date: str,
                   set_active: bool = False) -> Season:
     name = (name or "").strip()
@@ -47,7 +78,8 @@ def create_season(team_id: int, name: str, start_date: str, end_date: str,
     db.session.flush()
     if set_active or get_active_season(team_id) is None:
         set_active_season(team_id, season.id)
-    db.session.commit()
+    else:
+        db.session.commit()
     return season
 
 
@@ -72,6 +104,19 @@ def delete_season(team_id: int, season_id: int) -> None:
     if Game.query.filter_by(season_id=season.id).count():
         raise ValueError("Cannot delete a season that has games assigned")
     db.session.delete(season)
+    db.session.flush()
+    # Keep the team invariant: whenever a team has seasons, one is active.
+    remaining = (
+        Season.query.filter_by(team_id=team_id)
+        .order_by(Season.start_date.desc(), Season.id.desc())
+        .all()
+    )
+    if remaining:
+        active = next((s for s in remaining if s.is_active), remaining[0])
+        for other in remaining:
+            if other is not active:
+                other.is_active = False
+        active.is_active = True
     db.session.commit()
 
 
@@ -94,11 +139,19 @@ def resolve_season_id(team_id: int, season_id: int = None, sort_date: str = None
     """Resolve which season a game belongs to.
 
     Precedence: explicit season_id (validated against the team) >
-    date-range match > active season > None (unassigned).
+    date-range match > active season > None (unassigned). An invalid or
+    foreign explicit id never assigns NULL by itself: it falls through to
+    the date/active resolution so stale session state cannot orphan a game.
     """
     if season_id is not None:
-        season = get_season(season_id, team_id)
-        return season.id if season else None
+        try:
+            candidate = int(season_id)
+        except (TypeError, ValueError):
+            candidate = None
+        if candidate is not None:
+            season = get_season(candidate, team_id)
+            if season:
+                return season.id
     if team_id is None:
         return None
     matched = match_season_for_date(team_id, sort_date)
@@ -143,13 +196,20 @@ def resolve_request_season_id(team_id: int, persist: bool = True):
     return current_season_id_from_session(session, team_id)
 
 
-def season_name_for_date(sort_date: str) -> tuple[str, str, str]:
-    """Basketball season for a YYYY-MM-DD date: 1 Sept -> 30 June.
+def season_name_for_date(sort_date: str, convention: str = "sept-june") -> tuple[str, str, str]:
+    """Season bounds for a YYYY-MM-DD date under the org convention.
 
-    Returns (name, start_date, end_date), e.g. ("2025/2026", "2025-09-01",
-    "2026-06-30"). Name uses full years: yearStart/yearEnd.
+    Sept-June (default): 1 Sept -> 30 June, named ``yearStart/yearEnd``.
+    Calendar: 1 Jan -> 31 Dec, named ``year/year+1``.
     """
+    convention = normalize_convention(convention)
     year, month = int(sort_date[:4]), int(sort_date[5:7])
+    if convention == "calendar":
+        return (
+            f"{year}/{year + 1}",
+            f"{year}-01-01",
+            f"{year}-12-31",
+        )
     start_year = year if month >= 9 else year - 1
     end_year = start_year + 1
     return (
@@ -159,8 +219,9 @@ def season_name_for_date(sort_date: str) -> tuple[str, str, str]:
     )
 
 
-def ensure_default_season(team_id: int, sort_date: str = None) -> Season:
-    """Provision the team's season, following the Sept-June convention."""
+def ensure_default_season(team_id: int, sort_date: str = None,
+                          convention: str = None) -> Season:
+    """Provision the team's season using its organization convention."""
     active = get_active_season(team_id)
     if active:
         return active
@@ -168,7 +229,9 @@ def ensure_default_season(team_id: int, sort_date: str = None) -> Season:
     if existing:
         return set_active_season(team_id, existing[0].id)
     today = sort_date or datetime.utcnow().strftime("%Y-%m-%d")
-    name, start_date, end_date = season_name_for_date(today)
+    if convention is None:
+        convention = team_season_convention(team_id)
+    name, start_date, end_date = season_name_for_date(today, convention)
     return create_season(
         team_id,
         name=name,

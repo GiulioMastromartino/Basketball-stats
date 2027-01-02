@@ -71,6 +71,28 @@ Creates a sample test game with randomized data for development/testing.
 
 ---
 
+## Season scope vs game type
+
+Two independent filters appear across the API/UI:
+
+- **Season scope** (`?season=<season id|ALL>`, or the sidebar selector stored in
+  `session["current_season_id"]`): the date-range season entity
+  (`Game.season_id`). `ALL` means every season. Admin season labels use the
+  canonical `YYYY/YYYY` form (e.g. `2025/2026`); a new team's default season
+  follows its organization's `season_convention` (`sept-june` or `calendar`).
+  Games are auto-assigned to a season by date range, falling back to the
+  team's active season.
+- **Game type** (`game_type=Season|Friendly|Playoff|ALL`): the match category
+  stored on `Game.game_type`, unrelated to which season a game belongs to.
+
+Player pages, analytics APIs, reports (team/player/lineup/season-trends/
+clutch/scouting/scout), the home dashboard, coaching endpoints, and
+advanced/lineup APIs honor the season scope. `GET /reports/scout/...` and the
+coaching endpoints default to the session season selector, then the active
+season when no selector is set.
+
+---
+
 ## Player Endpoints
 
 ### Player Detail
@@ -535,12 +557,16 @@ mutations are GM/coach-only (`403` for auditors).
 GET  /coaching/season-plan?season_id=ALL
 GET  /coaching/drill-suggestions?game_type=Season&last_n=5&zone=
 GET  /coaching/play-effectiveness?game_type=ALL&season_id=ALL
-POST /coaching/nl-query                  {"query": "best lineup vs zone"}
-GET  /coaching/play-suggestions?situation=vs+zone&quarter=4&limit=5
+POST /coaching/nl-query                  {"query": "best lineup vs zone", "season_id": ALL}
+GET  /coaching/play-suggestions?situation=vs+zone&quarter=4&limit=5&season_id=ALL
 GET  /coaching/dev-goals
 POST /coaching/dev-goals                 {"player_name","metric","target","window"}
 DELETE /coaching/dev-goals/<id>
 ```
+
+All `/coaching` endpoints accept an optional `season_id` (`<id>` or `ALL`).
+When omitted they use the session season selector, then the team's active
+season (`season-plan` still defaults to active when nothing is selected).
 
 Supported NL intents: lineup by context (`vs_zone`, `vs_fast`,
 `protect_lead`, `need_stops`, `need_score`), top scorer, shooting,

@@ -60,20 +60,36 @@ _CONTEXT_LABELS = {
 }
 
 
-def _team_games(team_id, game_type="ALL", limit=10):
+def _season_filter(query, season_id):
+    """Apply an optional season id scope to a Game query."""
+    if season_id in (None, "ALL"):
+        return query
+    try:
+        sid = int(season_id)
+    except (TypeError, ValueError):
+        return query
+    from core.models import Game
+
+    return query.filter(Game.season_id == sid)
+
+
+def _team_games(team_id, game_type="ALL", limit=10, season_id=None):
     from core.models import Game
 
     query = Game.query.filter_by(team_id=team_id).order_by(
         Game.sort_date.desc())
     if game_type and game_type != "ALL":
         query = query.filter(Game.game_type == game_type)
+    query = _season_filter(query, season_id)
     return query.limit(limit).all()
 
 
-def _answer_lineup(team_id, context, game_type):
+def _answer_lineup(team_id, context, game_type, season_id=None):
     from core.services.lineup_service import rank_lineups_for_context
 
-    result = rank_lineups_for_context(team_id, context, game_type)
+    result = rank_lineups_for_context(
+        team_id, context, game_type, season_id=season_id
+    )
     lineups = result.get("lineups") or []
     if not lineups:
         reason = result.get("reason")
@@ -95,7 +111,7 @@ def _answer_lineup(team_id, context, game_type):
     }
 
 
-def _answer_top_scorer(team_id, game_type):
+def _answer_top_scorer(team_id, game_type, season_id=None):
     from collections import defaultdict
 
     from core.models import Game, PlayerStat
@@ -106,6 +122,7 @@ def _answer_top_scorer(team_id, game_type):
                             PlayerStat.minutes))
     if game_type and game_type != "ALL":
         query = query.filter(Game.game_type == game_type)
+    query = _season_filter(query, season_id)
     totals = defaultdict(lambda: [0.0, 0])
     for name, points, minutes in query.all():
         if not is_played_minutes(minutes):
@@ -131,8 +148,8 @@ def _answer_top_scorer(team_id, game_type):
     }
 
 
-def _answer_shooting(team_id, game_type):
-    games = _team_games(team_id, game_type)
+def _answer_shooting(team_id, game_type, season_id=None):
+    games = _team_games(team_id, game_type, season_id=season_id)
     if not games:
         return {"intent": "shooting",
                 "answer": "No games recorded yet.",
@@ -148,8 +165,8 @@ def _answer_shooting(team_id, game_type):
     }
 
 
-def _answer_turnovers(team_id, game_type):
-    games = _team_games(team_id, game_type)
+def _answer_turnovers(team_id, game_type, season_id=None):
+    games = _team_games(team_id, game_type, season_id=season_id)
     if not games:
         return {"intent": "turnovers",
                 "answer": "No games recorded yet.",
@@ -166,8 +183,8 @@ def _answer_turnovers(team_id, game_type):
     }
 
 
-def _answer_rebounding(team_id, game_type):
-    games = _team_games(team_id, game_type)
+def _answer_rebounding(team_id, game_type, season_id=None):
+    games = _team_games(team_id, game_type, season_id=season_id)
     if not games:
         return {"intent": "rebounding",
                 "answer": "No games recorded yet.",
@@ -183,8 +200,8 @@ def _answer_rebounding(team_id, game_type):
     }
 
 
-def _answer_form(team_id, game_type):
-    games = _team_games(team_id, game_type, limit=5)
+def _answer_form(team_id, game_type, season_id=None):
+    games = _team_games(team_id, game_type, limit=5, season_id=season_id)
     if not games:
         return {"intent": "form",
                 "answer": "No games recorded yet.",
@@ -200,7 +217,8 @@ def _answer_form(team_id, game_type):
     }
 
 
-def answer_query(query: str, team_id: int, game_type: str = "ALL") -> dict:
+def answer_query(query: str, team_id: int, game_type: str = "ALL",
+                 season_id=None) -> dict:
     """Answer a natural-language coaching question for a team."""
     text = (query or "").lower()
 
@@ -211,17 +229,17 @@ def answer_query(query: str, team_id: int, game_type: str = "ALL") -> dict:
             if keyword in text:
                 context = mapped
                 break
-        return _answer_lineup(team_id, context, game_type)
+        return _answer_lineup(team_id, context, game_type, season_id=season_id)
     if re.search(r"top scor|scoring leader|most points|who scores", text):
-        return _answer_top_scorer(team_id, game_type)
+        return _answer_top_scorer(team_id, game_type, season_id=season_id)
     if re.search(r"shoot|efg|three|3pt|free throw|ft%", text):
-        return _answer_shooting(team_id, game_type)
+        return _answer_shooting(team_id, game_type, season_id=season_id)
     if re.search(r"turnover|tov|sloppy|giveaway", text):
-        return _answer_turnovers(team_id, game_type)
+        return _answer_turnovers(team_id, game_type, season_id=season_id)
     if re.search(r"rebound|oreb|board", text):
-        return _answer_rebounding(team_id, game_type)
+        return _answer_rebounding(team_id, game_type, season_id=season_id)
     if re.search(r"form|trend|recent|last games|streak", text):
-        return _answer_form(team_id, game_type)
+        return _answer_form(team_id, game_type, season_id=season_id)
     return {
         "intent": "unknown",
         "answer": ("I can answer questions like: " + "; ".join(EXAMPLES)),

@@ -683,7 +683,7 @@ def player_scouting_card_pdf(player_name):
     game_type = _get_game_type()
 
     filename, pdf_bytes = generate_player_scouting_card_bytes(
-        player_name, game_type, team_id=team_id
+        player_name, game_type, team_id=team_id, season_id=_get_season_id()
     )
 
     if not pdf_bytes:
@@ -712,7 +712,7 @@ def season_trend_report_pdf():
     player_name = request.args.get("player", None)
 
     filename, pdf_bytes = generate_season_trend_report_bytes(
-        player_name, game_type, team_id=team_id
+        player_name, game_type, team_id=team_id, season_id=_get_season_id()
     )
 
     if not pdf_bytes:
@@ -739,7 +739,9 @@ def clutch_report_pdf():
         abort(404)
     game_type = _get_game_type(default="Season")
 
-    filename, pdf_bytes = generate_clutch_report_bytes(game_type, team_id=team_id)
+    filename, pdf_bytes = generate_clutch_report_bytes(
+        game_type, team_id=team_id, season_id=_get_season_id()
+    )
 
     if not pdf_bytes:
         return jsonify({"error": "No data for clutch report"}), 404
@@ -1015,7 +1017,10 @@ def opponent_scout_pdf(opponent):
         limit = int(request.args.get("limit", DEFAULT_LIMIT))
     except (TypeError, ValueError):
         limit = DEFAULT_LIMIT
-    context = build_scout(opponent, session.get('current_team_id'), limit)
+    context = build_scout(
+        opponent, session.get('current_team_id'), limit,
+        season_id=_get_season_id(),
+    )
 
     html = render_template("game_scout_pdf.html", **context)
 
