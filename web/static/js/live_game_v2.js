@@ -253,7 +253,7 @@
     if (!players.length) {
       var d = document.createElement("div");
       d.className = "v2-stub";
-      d.textContent = "No players — TODO(v2): empty roster state.";
+      d.textContent = "No players on the roster yet.";
       box.appendChild(d);
       return;
     }
@@ -358,9 +358,18 @@
     main.textContent =
       entry.team + " · #" + entry.num + " " + entry.name + " · " + entry.action + " · P" + entry.period + " · " + entry.clock;
     var sync = document.createElement("span");
+    var hasGame = getGameId() != null;
     sync.className = entry.synced ? "v2-sync-ok" : "v2-sync-pending";
-    sync.textContent = entry.synced ? "✓" : "pending";
-    sync.title = entry.synced ? "synced" : "pending sync";
+    if (entry.synced) {
+      sync.textContent = "✓";
+      sync.title = "synced";
+    } else if (!hasGame) {
+      sync.textContent = "local only";
+      sync.title = "Not syncing — no game selected; events stay on this device";
+    } else {
+      sync.textContent = "pending";
+      sync.title = "pending sync";
+    }
     row.appendChild(main);
     row.appendChild(sync);
     log.appendChild(row);
@@ -1293,6 +1302,21 @@
     }
   }
 
+  function initGameSelector() {
+    var sel = getEl("v2-game-select");
+    if (!sel) {
+      return;
+    }
+    sel.addEventListener("change", function () {
+      var val = String(sel.value || "").trim();
+      if (/^\d+$/.test(val)) {
+        window.location.assign("/live-v2?game_id=" + encodeURIComponent(val));
+      } else {
+        window.location.assign("/live-v2");
+      }
+    });
+  }
+
   function initLiveGameV2() {
     restore();
     buildRosters();
@@ -1304,6 +1328,10 @@
     renderRosters();
     initCourtTap();
     initActionPad();
+    initGameSelector();
+    // Returning to the page with a selected game should resync queued events
+    // even if the user has not recorded a new action yet.
+    flushPending();
     persist();
   }
 

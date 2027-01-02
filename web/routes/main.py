@@ -587,6 +587,32 @@ def live_game_v2():
         for p in plays_query
     ]
 
+    # Optional game context: only accept a game owned by the session's current
+    # team. Unknown, malformed, or cross-team ids fall back to "no game
+    # selected" (events stay local/non-syncing rather than leaking data).
+    team_games = (
+        Game.query.filter_by(team_id=team_id)
+        .order_by(Game.sort_date.desc(), Game.id.desc())
+        .all()
+    )
+    games_list = [
+        {"id": g.id, "date": g.date, "opponent": g.opponent}
+        for g in team_games
+    ]
+    selected_game = None
+    raw_game_id = (request.args.get("game_id") or "").strip()
+    if raw_game_id:
+        try:
+            requested_game_id = int(raw_game_id)
+        except (TypeError, ValueError):
+            requested_game_id = None
+        if requested_game_id is not None:
+            selected_game = next(
+                (g for g in games_list if g["id"] == requested_game_id), None
+            )
+        if selected_game is None:
+            flash("Selected game was not found for this team.", "warning")
+
     now_date = datetime.now().strftime("%Y-%m-%d")
     team_name = session.get("current_team_name") or "Team A"
     return render_template(
@@ -594,8 +620,11 @@ def live_game_v2():
         existing_players=existing_players,
         now_date=now_date,
         plays=plays_list,
+        games=games_list,
+        selected_game=selected_game,
+        game_id=selected_game["id"] if selected_game else None,
         team_name_a=team_name,
-        team_name_b="Opponent",
+        team_name_b=selected_game["opponent"] if selected_game else "Opponent",
         score_a=0,
         score_b=0,
         period=1,
