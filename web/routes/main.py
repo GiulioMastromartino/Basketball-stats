@@ -3548,10 +3548,19 @@ def verify_championship(team_id):
                                 "lookup) — combinazione inesistente oppure "
                                 "stagione non ancora iniziata."),
                 }), 400
+            try:
+                remaining = max(1.0, min(8.0, deadline - time.monotonic()))
+                standings_count = len(fip_api.fetch_standings(
+                    norm["comitato_codice"], norm["codice_campionato"],
+                    norm["codice_fase"], norm["codice_girone"],
+                    sesso=norm.get("sesso") or "M", timeout=remaining))
+            except Exception:
+                standings_count = 0
             return jsonify({
-                "ok": True, "games": total, "standings": 0,
+                "ok": True, "games": total, "standings": standings_count,
                 "message": (f"FIP OK: giornate 1-3 → {total} partite "
-                            f"(andata+ritorno). Full sync covers all giornate."),
+                            f"(andata+ritorno), {standings_count} squadre in "
+                            f"classifica. Full sync covers all giornate."),
             })
         from jobs.adapters import playbasket_html as pb
         season_year = (catalog_mod.season_year(norm["season_label"])

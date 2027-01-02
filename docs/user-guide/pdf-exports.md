@@ -14,6 +14,7 @@ Generate professional, publication-ready PDF reports for games, players, teams, 
 | **Advanced Summary** | `/reports/games/<id>/advanced_summary.pdf` | Advanced metrics, efficiency ratings |
 | **Visual Game Report** | `/reports/games/<id>/visual.pdf` | Score worm, quarterly flow, Four Factors |
 | **Evolution Report** | `/reports/games/<id>/evolution.pdf` | Team performance over time |
+| **Game Preparation** | `/reports/game-prep/<opponent>` | Multi-source pre-game brief: FIP / PlayBasket opponent snapshot, tracked opponent shot profile, our complete players / shooters / hot-cold zones, and head-to-head history |
 
 ### Player Reports
 
@@ -111,6 +112,32 @@ A compact one-page player profile:
 - **Shot Quality Analysis** — Expected vs actual points by zone
 - **Zone Efficiency** — Hot zone heatmap with color coding
 - **Consistency Index** — Coefficient of variation across games
+
+### Game Preparation
+
+The pre-game scouting brief combines three sources (each section degrades to
+an explicit **insufficient data** state when its rows are missing):
+
+- **Opponent snapshot** — from the FIP / PlayBasket sidecar cache: record,
+  standings position, PPG/OPPG, recent form, next fixture and all synced
+  championships that mention the opponent.
+- **Opponent shot profile & tracked players** — from local `GameEvent` rows
+  (`OPP_SCORE`/`OPP_MISS` plus v2 `AWAY` events): zone efficiency and
+  hot/cold verdicts, and per-player Complete / Shooter flags when opponent
+  attempts were attributed to player names.
+- **Our roster** — from local `PlayerStat` / `ShotEvent` rows: recent-window
+  per-game averages with **Complete** (meets ≥4 of 6 per-game dimensions:
+  8+ PTS, 4+ REB, 2+ AST, 1+ STL, 0.5+ BLK, 1+ 3PM) and **Shooter** flags,
+  plus where each player shoots well / not by zone (PPS compared with the
+  zone expected value, minimum 3 attempts).
+- **Head-to-head** — the existing local opponent scout summary.
+- **Shot maps** — a dedicated second page with team maps (opponent + ours)
+  and per-player court maps (circles = made, crosses = missed) plotted from
+  local shot coordinates; appears only when located shots exist.
+
+Open it from the opponent dossier (**Game Prep PDF**), from the Championship
+standings table, or directly at `/reports/game-prep/<opponent>` (optional
+`?limit=10` recent team games, `?meetings=5` head-to-head games).
 
 ### Game Summary
 

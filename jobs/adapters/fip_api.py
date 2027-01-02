@@ -19,6 +19,7 @@ import urllib.parse
 import urllib.request
 
 BASE = "https://backend.fip.it/api/v1/risultati"
+CLASSIFICA_BASE = "https://backend.fip.it/api/v1/classifica"
 RISULTATI_PAGE = "https://fip.it/risultati/"
 USER_AGENT = {"User-Agent": "BasketballStats/1.0 (+championship-tracker)"}
 BROWSER_UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
@@ -26,11 +27,71 @@ MAX_GIORNATE = 30
 EMPTY_LIMIT = 2
 
 
-def _get(params: dict) -> dict:
-    url = BASE + "?" + urllib.parse.urlencode(params)
+def _get_url(url: str, timeout: float = 25):
     request = urllib.request.Request(url, headers=USER_AGENT)
-    with urllib.request.urlopen(request, timeout=25) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.load(response)
+
+
+def _get(params: dict) -> dict:
+    return _get_url(BASE + "?" + urllib.parse.urlencode(params))
+
+
+def _safe_int(value) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def fetch_standings(comitato: str, campionato: str, fase: str = "1",
+                    girone: str = "", sesso: str = "M",
+                    timeout: float = 25) -> list[dict]:
+    """Fetch the official FIP standings for one girone.
+
+    Returns rows compatible with ``core.external_store.replace_standings``
+    (pos/team/pts/g/w/l/pf/ps). FIP publishes points for/against and
+    played/won/lost per team from ``/api/v1/classifica``.
+    """
+    params = {
+        "comitato_codice": comitato,
+        "sesso": sesso,
+        "codice_campionato": campionato,
+        "codice_fase": fase,
+        "codice_girone": girone,
+    }
+    try:
+        payload = _get_url(
+            CLASSIFICA_BASE + "?" + urllib.parse.urlencode(params),
+            timeout=timeout)
+    except Exception as exc:
+        raise RuntimeError(f"FIP standings fetch failed: {exc}") from exc
+    if not isinstance(payload, list):
+        # An error object / changed response shape is not an empty table.
+        # Raise so callers keep the last good standings snapshot instead of
+        # replacing it with nothing.
+        raise RuntimeError(
+            "FIP standings response was not a list: "
+            f"{type(payload).__name__}"
+        )
+    rows = []
+    for index, row in enumerate(payload, start=1):
+        if not isinstance(row, dict):
+            continue
+        team = (row.get("nome_squadra") or row.get("squadra_nome") or "").strip()
+        if not team:
+            continue
+        rows.append({
+            "pos": _safe_int(row.get("posizione")) or index,
+            "team": team,
+            "pts": _safe_int(row.get("punti_classifica")),
+            "g": _safe_int(row.get("disputate")),
+            "w": _safe_int(row.get("vinte")),
+            "l": _safe_int(row.get("perse")),
+            "pf": _safe_int(row.get("punti_segnati")),
+            "ps": _safe_int(row.get("punti_subiti")),
+        })
+    return rows
 
 
 def discover_gironi(comitato: str, campionato: str, fase: str = "1",

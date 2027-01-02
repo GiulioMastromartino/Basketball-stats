@@ -523,6 +523,9 @@ class ShotEvent(db.Model):
     x_loc = db.Column(db.Float, nullable=True)
     y_loc = db.Column(db.Float, nullable=True)
     zone = db.Column(db.String(50), nullable=True)
+    # Side of the shot when the writer knows it (live-v2 sends HOME/AWAY).
+    # NULL on legacy rows is treated as our team's shot.
+    team = db.Column(db.String(10), nullable=True)
     quarter = db.Column(db.Integer)
     play_id = db.Column(db.Integer, db.ForeignKey("plays.id"), nullable=True)
 

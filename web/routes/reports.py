@@ -1021,3 +1021,34 @@ def opponent_scout_pdf(opponent):
 
     safe = (context.get("opponent") or "opponent").replace(" ", "_")
     return _render_pdf(html, f"scout_{safe}.pdf")
+
+
+@reports_bp.route("/game-prep/<path:opponent>")
+@login_required
+@team_access_required
+def game_prep_pdf(opponent):
+    """Generate the multi-source game preparation PDF for an opponent."""
+    from core.game_prep import (
+        DEFAULT_RECENT_GAMES,
+        DEFAULT_SCOUT_LIMIT,
+        build_game_prep,
+    )
+
+    try:
+        limit = int(request.args.get("limit", DEFAULT_RECENT_GAMES))
+    except (TypeError, ValueError):
+        limit = DEFAULT_RECENT_GAMES
+    try:
+        scout_limit = int(request.args.get("meetings", DEFAULT_SCOUT_LIMIT))
+    except (TypeError, ValueError):
+        scout_limit = DEFAULT_SCOUT_LIMIT
+
+    context = build_game_prep(
+        opponent,
+        session.get("current_team_id"),
+        limit=limit,
+        scout_limit=scout_limit,
+    )
+    html = render_template("game_prep_pdf.html", **context)
+    safe = (context.get("opponent") or "opponent").replace(" ", "_")
+    return _render_pdf(html, f"game_prep_{safe}.pdf")

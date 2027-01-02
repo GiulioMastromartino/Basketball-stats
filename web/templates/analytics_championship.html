@@ -81,7 +81,9 @@
                 <thead class="bg-light"><tr><th class="ps-4">#</th><th>Team</th><th>Pts</th><th>G</th><th>W</th><th>L</th><th>PF</th><th>PS</th><th>Q</th></tr></thead>
                 <tbody>
                 {% for row in snapshot.standings %}
-                <tr><td class="ps-4">{{ row.pos }}</td><td><strong>{{ row.team }}</strong></td>
+                <tr><td class="ps-4">{{ row.pos }}</td><td><strong>{{ row.team }}</strong>
+                    <a class="small ms-2" href="{{ url_for('reports.game_prep_pdf', opponent=row.team) }}"
+                       title="Game preparation PDF for {{ row.team }}">Game prep PDF</a></td>
                     <td>{{ row.pts }}</td><td>{{ row.g }}</td><td>{{ row.w }}</td><td>{{ row.l }}</td>
                     <td>{{ row.pf }}</td><td>{{ row.ps }}</td><td>{{ row.q }}</td></tr>
                 {% else %}

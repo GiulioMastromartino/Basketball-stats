@@ -345,6 +345,9 @@ def post_event():
         )
 
     team = data.get("team")
+    team_side = (
+        str(team).strip().upper()[:10] if team is not None else None
+    ) or None
     number = data.get("number", data.get("jersey_number", data.get("jerseyNumber")))
     now_ms = int(time.time() * 1000)
     event = GameEvent(
@@ -379,6 +382,7 @@ def post_event():
                 x_loc=x_loc,
                 y_loc=y_loc,
                 zone=zone,
+                team=team_side,
                 quarter=period,
             )
             db.session.add(shot)

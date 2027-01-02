@@ -58,12 +58,31 @@ def sync_once() -> dict:
                 adapter = adapters.get(item.provider)
                 if adapter is None:
                     raise ValueError(f"Unknown provider {item.provider}")
+                refresh_standings = False
                 if item.provider == "fip_api":
                     games = adapter.fetch_games(
                         item.comitato_codice, item.codice_campionato,
                         item.codice_fase, item.codice_girone,
                         sesso=getattr(item, "sesso", None) or "M")
+                    fetch_standings = getattr(adapter, "fetch_standings", None)
                     standings = []
+                    if fetch_standings:
+                        try:
+                            standings = fetch_standings(
+                                item.comitato_codice,
+                                item.codice_campionato,
+                                item.codice_fase, item.codice_girone,
+                                sesso=getattr(item, "sesso", None) or "M")
+                            # FIP's JSON classifica endpoint is authoritative:
+                            # an explicit empty list means the girone has no
+                            # standings (clear the snapshot). Malformed shapes
+                            # raise in fetch_standings and leave the previous
+                            # snapshot untouched.
+                            refresh_standings = True
+                        except Exception as exc:
+                            logger.warning(
+                                "Standings fetch failed for %s (games still "
+                                "synced): %s", item.display_name, exc)
                 else:
                     season_year = (item.season_label.split("/")[-1].strip()
                                    if "/" in (item.season_label or "")
@@ -73,6 +92,10 @@ def sync_once() -> dict:
                         championship=item.codice_campionato or "DR4",
                         season=season_year or "2026",
                         girone=item.codice_girone or "M")
+                    # Unlike FIP's JSON endpoint, Playbasket standings come
+                    # from an HTML scrape where an empty table can mean a
+                    # transient/missing page; only replace when rows parse.
+                    refresh_standings = bool(standings)
                 champ_id = store.upsert_championship(
                     conn, provider=item.provider,
                     comitato=item.comitato_codice,
@@ -86,7 +109,7 @@ def sync_once() -> dict:
                         added += 1
                     elif outcome == "updated":
                         updated += 1
-                if standings:
+                if refresh_standings:
                     store.replace_standings(conn, champ_id, standings)
                 store.touch_checked(conn, champ_id)
                 store.log_sync(conn, champ_id, fetched=len(games),
