@@ -68,22 +68,29 @@ def _num(value, default=0):
     if isinstance(value, int):
         return value
     if isinstance(value, float):
+        if not math.isfinite(value):
+            return default
         return int(value)
     try:
-        return int(float(str(value).strip()))
-    except (TypeError, ValueError):
+        number = float(str(value).strip())
+    except (TypeError, ValueError, OverflowError):
         return default
+    if not math.isfinite(number):
+        return default
+    return int(number)
 
 
 def _make_num(value):
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return float(value)
+        number = float(value)
+        return number if math.isfinite(number) else None
     try:
-        return float(str(value).strip())
-    except (TypeError, ValueError):
+        number = float(str(value).strip())
+    except (TypeError, ValueError, OverflowError):
         return None
+    return number if math.isfinite(number) else None
 
 
 def _parse_detail(raw):
@@ -92,7 +99,8 @@ def _parse_detail(raw):
     if raw is None or isinstance(raw, bool):
         return {}
     if isinstance(raw, (int, float)):
-        return {"points": _num(raw)}
+        number = _make_num(raw)
+        return {"points": int(number)} if number is not None else {}
     if not isinstance(raw, str):
         return {}
     text = raw.strip()
@@ -110,7 +118,8 @@ def _parse_detail(raw):
     if isinstance(parsed, dict):
         return parsed
     if isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
-        return {"points": int(parsed)}
+        number = _make_num(parsed)
+        return {"points": int(number)} if number is not None else {}
     return {}
 
 
@@ -206,9 +215,46 @@ def _is_opponent_entry(entry, event_type, detail):
     team = _get(entry, "team", "side")
     if team is None:
         team = detail.get("team", detail.get("side"))
-    if isinstance(team, str) and team.strip().upper() in _OPPONENT_TEAM_VALUES:
-        return True
-    return False
+    if team is None or isinstance(team, bool):
+        return False
+    return str(team).strip().upper() in _OPPONENT_TEAM_VALUES
+
+
+def _opponent_player_keys(events):
+    """Player names attributed to opponent events (for ShotEvent filtering)."""
+    keys = set()
+    for entry in events or []:
+        event_type = _event_type(entry)
+        detail = _parse_detail(_get(entry, "detail", "Detail"))
+        if not _is_opponent_entry(entry, event_type, detail):
+            continue
+        player = _get(entry, "player_name", "player")
+        if player is None:
+            player = detail.get("player_name") or detail.get("player")
+        if player is not None:
+            key = str(player).strip().casefold()
+            if key:
+                keys.add(key)
+    return keys
+
+
+def filter_team_shot_events(shot_events, game_events=None):
+    """Drop ShotEvent rows that belong to attributed AWAY players.
+
+    The v2 live API historically wrote a ShotEvent for every shot, including
+    opponent AWAY events that share the player_name of their GameEvent.
+    """
+    shots = list(shot_events or [])
+    away_keys = _opponent_player_keys(game_events)
+    if not away_keys:
+        return shots
+    filtered = []
+    for shot in shots:
+        name = _get(shot, "player_name", "player", default="")
+        if str(name or "").strip().casefold() in away_keys:
+            continue
+        filtered.append(shot)
+    return filtered
 
 
 def opponent_records_from_events(events):
@@ -216,7 +262,8 @@ def opponent_records_from_events(events):
     records = []
     for entry in events or []:
         event_type = _event_type(entry)
-        detail = _parse_detail(_get(entry, "detail", "Detail"))
+        raw_detail = _get(entry, "detail", "Detail")
+        detail = _parse_detail(raw_detail)
         if not _is_opponent_entry(entry, event_type, detail):
             continue
 
@@ -279,22 +326,45 @@ def opponent_records_from_events(events):
             x_loc, y_loc = _shot_coords(entry, detail)
 
         if shot_type == "ft":
-            kind = "ft"
-            points = raw_points if raw_points else (1 if made else 0)
-            x_loc, y_loc = None, None
-            zone = None
-        else:
-            kind = "fg"
-            if made:
-                fallback = 3 if shot_type == "3pt" else 2
-                points = raw_points if raw_points > 0 else fallback
-            else:
-                points = 0
-            zone = zone_of(x_loc, y_loc) if (x_loc is not None and y_loc is not None) else None
+            try:
+                from core.services.lineup_service import parse_ft_event
+                ftm, fta = parse_ft_event(
+                    raw_detail if raw_detail is not None else detail,
+                    "made" if made else "missed",
+                )
+            except Exception:
+                ftm, fta = (1 if made else 0), 1
+            fta = max(0, _num(fta))
+            ftm = max(0, min(_num(ftm), fta))
+            if fta == 0 and made:
+                fta, ftm = 1, 1
+            for index in range(fta):
+                made_ft = index < ftm
+                records.append(
+                    {
+                        "kind": "ft",
+                        "made": made_ft,
+                        "shot_type": "ft",
+                        "points": 1 if made_ft else 0,
+                        "quarter": quarter,
+                        "x": None,
+                        "y": None,
+                        "zone": None,
+                        "player_name": player,
+                        "result": "made" if made_ft else "missed",
+                    }
+                )
+            continue
 
+        if made:
+            fallback = 3 if shot_type == "3pt" else 2
+            points = raw_points if raw_points > 0 else fallback
+        else:
+            points = 0
+        zone = zone_of(x_loc, y_loc) if (x_loc is not None and y_loc is not None) else None
         records.append(
             {
-                "kind": kind,
+                "kind": "fg",
                 "made": bool(made),
                 "shot_type": shot_type,
                 "points": points,
@@ -524,8 +594,17 @@ def _team_records_from_shot_events(shot_events):
     return records
 
 
-def build_team_shot_profile(shot_events, totals=None):
-    """Team shot profile from ShotEvent rows; authoritative totals optional."""
+def build_team_shot_profile(shot_events, totals=None, game_events=None):
+    """Team shot profile from ShotEvent rows; authoritative totals optional.
+
+    When ``game_events`` is supplied, ShotEvent rows attributed to named
+    AWAY players from v2 events are excluded so opponent attempts cannot
+    pollute the team zone profile.
+    """
+    team_shots = (
+        filter_team_shot_events(shot_events, game_events)
+        if game_events is not None else list(shot_events or [])
+    )
     return build_shooting_profile(
-        _team_records_from_shot_events(shot_events), totals=totals
+        _team_records_from_shot_events(team_shots), totals=totals
     )

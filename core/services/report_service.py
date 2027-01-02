@@ -1550,7 +1550,9 @@ def generate_game_pdf_bytes(game_id, team_id=None):
 
     opponent_shooting = build_opponent_shot_profile(events)
     team_shot_events = ShotEvent.query.filter_by(game_id=game_id).all()
-    team_shooting = build_team_shot_profile(team_shot_events, totals=team_stats)
+    team_shooting = build_team_shot_profile(
+        team_shot_events, totals=team_stats, game_events=events
+    )
     opponent_shot_chart = ""
     if opponent_shooting["has_located"]:
         opponent_sql_objects = [

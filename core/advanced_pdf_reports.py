@@ -286,7 +286,9 @@ class AdvancedPDFReports:
         )
         opponent_shooting = build_opponent_shot_profile(events)
         team_shot_events = ShotEvent.query.filter_by(game_id=game_id).all()
-        team_shooting = build_team_shot_profile(team_shot_events, totals=team_totals)
+        team_shooting = build_team_shot_profile(
+            team_shot_events, totals=team_totals, game_events=events
+        )
         shot_chart = generate_team_shot_chart([game_id], db.session)
         opponent_shot_chart = ""
         if opponent_shooting["has_located"]:

@@ -99,6 +99,12 @@ def _seed_game_with_shots(db_session, team_id, *, located_extra=True):
             shot_attempt="made", quarter=4, timestamp=1400,
             x_loc=20, y_loc=40,
         ),
+        # v2 live API also wrote a ShotEvent for the AWAY attempt; the team
+        # profile must exclude it via the AWAY player name.
+        ShotEvent(
+            game_id=game.id, player_name="Opp 1", shot_type="3pt",
+            result="made", points=3, x_loc=20, y_loc=40, quarter=4,
+        ),
         # Home event must never leak into the opponent profile.
         GameEvent(
             game_id=game.id, event_type="SHOT_2PT", player_name="Alice",
@@ -184,6 +190,66 @@ def test_opponent_profile_legacy_and_v2_events():
     assert quarters[2]["ftm"] == 1 and quarters[2]["fta"] == 2
 
 
+def test_non_finite_details_do_not_raise():
+    events = [
+        {"event_type": "OPP_SCORE", "quarter": 1,
+         "detail": '{"points": Infinity, "shot_type": "2pt"}',
+         "x_loc": 250, "y_loc": 50},
+        {"event_type": "OPP_SCORE", "quarter": 1,
+         "detail": '{"points": NaN, "shot_type": "3pt"}',
+         "x_loc": 20, "y_loc": 40},
+        {"event_type": "OPP_SCORE", "quarter": 2,
+         "detail": "Infinity"},
+    ]
+    profile = shot_stats.build_opponent_shot_profile(events)
+    assert profile["has_data"] is True
+    assert profile["points"] == 0
+    assert profile["fga"] == 3
+    assert profile["located"] == 2
+
+
+def test_batch_free_throw_details_are_counted():
+    events = [
+        {"event_type": "FT", "quarter": 1,
+         "detail": {"team": "AWAY", "ftm": 2, "fta": 2}},
+        {"event_type": "FT", "quarter": 2,
+         "detail": {"team": "AWAY", "ftm": 1, "fta": 3}},
+    ]
+    profile = shot_stats.build_opponent_shot_profile(events)
+    assert profile["points"] == 3
+    assert profile["ftm"] == 3
+    assert profile["fta"] == 5
+    assert profile["ft_pct"] == 60.0
+    assert profile["ts_pct"] == round(
+        3 / (2 * (0 + 0.44 * 5)) * 100, 1
+    )
+
+
+def test_numeric_team_side_token_is_recognized():
+    events = [
+        {"event_type": "SHOT_2PT", "quarter": 1, "team": 2,
+         "shot_attempt": "made", "x_loc": 250, "y_loc": 50,
+         "detail": {"shot_type": "2pt"}},
+    ]
+    profile = shot_stats.build_opponent_shot_profile(events)
+    assert profile["has_data"] is True
+    assert profile["fgm"] == 1
+    assert profile["points"] == 2
+
+
+def test_filter_team_shot_events_excludes_named_away_players():
+    shots = [
+        {"player_name": "Alice", "shot_type": "2pt"},
+        {"player_name": "Opp 1", "shot_type": "3pt"},
+    ]
+    events = [
+        {"event_type": "SHOT_3PT", "player_name": "Opp 1",
+         "detail": {"team": "AWAY"}},
+    ]
+    kept = shot_stats.filter_team_shot_events(shots, events)
+    assert [s["player_name"] for s in kept] == ["Alice"]
+
+
 def test_team_profile_uses_authoritative_totals():
     shots = [
         {"shot_type": "2pt", "result": "made", "points": 2,
@@ -239,6 +305,12 @@ def test_game_detail_exposes_opponent_efficiency_and_zones(
     assert team["fga"] == 9
     assert team["efg_pct"] == pytest.approx(55.6, abs=0.05)
     assert team["located"] == 2
+    # AWAY ShotEvent for "Opp 1" must not leak into team zone rows.
+    team_zones = {row["zone"]: row for row in team["zone_rows"]}
+    assert team_zones["paint"]["att"] == 1
+    assert team_zones["3pt"]["att"] == 1
+    assert len(team["located_shots"]) == 2
+    assert {s["player_name"] for s in team["located_shots"]} == {"Alice"}
 
 
 def test_game_detail_renders_expanded_opponent_shot_tab(
@@ -356,9 +428,16 @@ def test_advanced_game_summary_passes_opponent_shots_and_profile(
         auth_client, db_session, default_team, mocker):
     game = _seed_game_with_shots(db_session, default_team.id)
     captured = {}
+    from core.advanced_game_report import TeamBox
+
+    base_box = TeamBox(
+        pts=0, fgm=0, fga=1, tpm=0, tpa=0, ftm=0, fta=0,
+        orb=6, drb=7, trb=13, ast=2, stl=3, blk=4, tov=5,
+    )
 
     def fake_build(**kwargs):
         captured["opp_shots"] = kwargs["opp_shots"]
+        captured["opp_box"] = kwargs["opp_box"]
         return {"team": {}, "opp": {}, "players": []}
 
     def fake_render(template_name, **context):
@@ -368,6 +447,8 @@ def test_advanced_game_summary_passes_opponent_shots_and_profile(
 
     mocker.patch.object(reports_module, "build_advanced_game_report",
                         side_effect=fake_build)
+    mocker.patch.object(reports_module, "_get_opponent_box_score_from_events",
+                        return_value=base_box)
     mocker.patch.object(reports_module, "render_template",
                         side_effect=fake_render)
     mocker.patch.object(reports_module, "_render_pdf",
@@ -379,6 +460,12 @@ def test_advanced_game_summary_passes_opponent_shots_and_profile(
     assert response.status_code == 200
     assert len(captured["opp_shots"]) == 4
     assert captured["context"]["opponent_shooting"]["has_data"] is True
+    # Shooting fields come from tracked opponent shots; non-shot box fields
+    # are preserved instead of being zeroed.
+    box = captured["opp_box"]
+    assert box.fgm == 3 and box.fga == 5 and box.tpm == 1
+    assert box.orb == 6 and box.drb == 7 and box.trb == 13
+    assert box.ast == 2 and box.stl == 3 and box.blk == 4 and box.tov == 5
 
 
 def test_professional_report_includes_opponent_shot_section(

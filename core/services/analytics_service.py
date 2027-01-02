@@ -2267,7 +2267,9 @@ class AnalyticsService:
         )
         opponent_shooting = build_opponent_shot_profile(game_events)
         opponent_shot_data = opponent_shooting["located_shots"]
-        team_shooting = build_team_shot_profile(shot_events, totals=team_stats)
+        team_shooting = build_team_shot_profile(
+            shot_events, totals=team_stats, game_events=game_events
+        )
 
         try:
             top_game_lineups_off = LineupAnalytics.get_game_lineup_rankings(

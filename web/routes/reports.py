@@ -244,7 +244,16 @@ def advanced_game_summary_pdf(game_id):
         for s in stats
     ]
 
-    shot_events = ShotEvent.query.filter_by(game_id=game_id).all()
+    events = (
+        GameEvent.query.filter_by(game_id=game_id).order_by(GameEvent.timestamp).all()
+    )
+    from core.shot_stats import (
+        build_opponent_shot_profile,
+        filter_team_shot_events,
+    )
+    shot_events = filter_team_shot_events(
+        ShotEvent.query.filter_by(game_id=game_id).all(), events
+    )
     team_shots = [
         {"x": s.x_loc, "y": s.y_loc, "made": s.result == "made"}
         for s in shot_events
@@ -260,24 +269,13 @@ def advanced_game_summary_pdf(game_id):
             if s.result == "made":
                 zone_stats[zone]["makes"] += 1
 
-    events = (
-        GameEvent.query.filter_by(game_id=game_id).order_by(GameEvent.timestamp).all()
-    )
-
-    from core.shot_stats import build_opponent_shot_profile
     opponent_shooting = build_opponent_shot_profile(events)
     opp_shots = [
         {"x": s["x"], "y": s["y"], "made": s["made"]}
         for s in opponent_shooting["located_shots"]
     ]
     if opponent_shooting["has_data"]:
-        opp_orb = sum(
-            1 for event in events
-            if str(getattr(event, "event_type", "") or "").upper() == "OPP_OREB"
-        )
-        opp_drb = opp_box.drb if opp_box is not None else sum(
-            s.oreb or 0 for s in stats
-        )
+        base_opp_box = opp_box
         opp_box = TeamBox(
             pts=opponent_shooting["points"],
             fgm=opponent_shooting["fgm"],
@@ -286,13 +284,13 @@ def advanced_game_summary_pdf(game_id):
             tpa=opponent_shooting["tpa"],
             ftm=opponent_shooting["ftm"],
             fta=opponent_shooting["fta"],
-            orb=opp_orb,
-            drb=opp_drb,
-            trb=opp_orb + opp_drb,
-            ast=0,
-            stl=0,
-            blk=0,
-            tov=0,
+            orb=base_opp_box.orb,
+            drb=base_opp_box.drb,
+            trb=base_opp_box.trb,
+            ast=base_opp_box.ast,
+            stl=base_opp_box.stl,
+            blk=base_opp_box.blk,
+            tov=base_opp_box.tov,
         )
         team_poss = calculate_possessions(
             team_box.fga, team_box.fta, team_box.orb, team_box.tov
